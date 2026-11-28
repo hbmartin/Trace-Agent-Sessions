@@ -41,12 +41,20 @@ finally:original(signal.SIG_SETMASK,initial)
         self.assertEqual(result['interruptedSignal'],15)
         self.assertNotIn('fixtureCleanupErrors',result)
 
+    def test_captured_verification_files_are_materialized_before_timing(self):
+        workload=(ROOT/'Scripts/benchmark-link-discovery.swift').read_text()
+        prepare=workload.index('if !lexical { try workload!.prepareVerificationFiles() }')
+        timing=workload.index('let startCPU = processCPU(), startThread = threadCPU()')
+        self.assertLess(prepare,timing)
+        self.assertNotIn('prepareVerificationFiles',workload[timing:])
+
     def test_exported_instrumentation_is_idempotent_and_flag_gated(self):
         source = (ROOT/'Sources/TraceCore/Database/IndexDatabase.swift').read_text()
         result = MODULE.instrument(source, layout='connection-matcher')
         self.assertEqual(MODULE.instrument(result, layout='connection-matcher'), result)
         self.assertEqual(result.count(MODULE.probe('connection-matcher')), 1)
         self.assertIn('#if TRACE_CHECKPOINT_BENCHMARK', result)
+        self.assertIn('public func prepareVerificationFiles() throws', result)
         self.assertIn(MODULE.WRAPPED, result)
         self.assertIn('public func reconciliationBenchmarkQuery(', result)
         self.assertIn('public func reconciliationBenchmarkRoot(', result)

@@ -174,3 +174,9 @@ A former internal file proved missing by its own successful scan can settle even
 when its alias now points to a directory. Unavailable external identities remain
 protected. Top-level diagnostic-write failures retain the command's nonzero exit
 code; outside child ownership, signals collect into the same first-signal state.
+
+Captured scoped-verification measurements materialize the requested regular-file
+fixtures before timing. Lexical-only modes retain metadata-only fixtures. This
+keeps current eligibility validation in the measured path rather than bypassing
+it to accept nonexistent synthetic files. Reconciliation instrumentation v4
+adds this setup helper; row/counter meanings are unchanged.

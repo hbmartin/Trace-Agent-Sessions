@@ -40,6 +40,7 @@ private func threadCPU() -> Double {
             let before = footprint(), scopes = min(count, 1000)
             var workload: IndexDatabase.ReconciliationDiscoveryBenchmark? = .init(root: directory, count: count,
                 scopeCount: scopes, caseSensitive: mode == "discovery-sensitive", depth: mode == "lexical-deep" ? 6 : 1)
+            if !lexical { try workload!.prepareVerificationFiles() }
             let expectedBytes = workload!.expectedLexicalBytes
             let capturedSensitive = workload!.actualCaseSensitive
             let setup = footprint(), peak = OSAllocatedUnfairLock(initialState: setup)

@@ -69,6 +69,17 @@ def probe(layout):
                     isCaseSensitive: caseSensitive), relativeScope: .init(components: [name], caseSensitive: caseSensitive))
             }
         }
+        public func prepareVerificationFiles() throws {
+            // Verification now checks actual regular-file eligibility. Materialize
+            // only requested scopes, before callers start execution timing.
+            for file in files.prefix(scopes.count) {
+                try FileManager.default.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                guard FileManager.default.createFile(atPath: file.url.path, contents: Data()) else {
+                    throw NSError(domain: "ReconciliationDiscoveryFixture", code: 1,
+                        userInfo: [NSLocalizedDescriptionKey: "Could not create the captured verification fixture"])
+                }
+            }
+        }
         public var expectedLexicalBytes: Int { files.reduce(0) { $0 + $1.discoveryPath.utf8.count } }
         public func lexical() -> (accepted: Int, bytes: Int) {
             var accepted = 0, bytes = 0
@@ -162,7 +173,7 @@ def prepare(root, *, layout, allow_checkout=False):
             temporary.replace(path)
         finally:
             if temporary is not None: temporary.unlink(missing_ok=True)
-    return {'instrumentation': 'reconciliation-query-v3', 'layout': layout,
+    return {'instrumentation': 'reconciliation-query-v4', 'layout': layout,
             'counterDefinitions': {'decodedRows': 'materialized IndexedSourcePath values, not rows visited or physical I/O',
                 'fallbackQueries': 'executed fallback SELECT branches', 'classifications': 'cold or invalidated non-ASCII count queries',
                 'functionRegistrations': 'installed reconciliation matchers including connection setup; legacy layouts install once per fallback query',
