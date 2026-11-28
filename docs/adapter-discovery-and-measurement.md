@@ -121,8 +121,10 @@ semantics. Qualified failed-link targets are captured and revalidated; unknown
 subtree failures still withhold external absence. Cleanup and navigation share
 that qualification, including internal deletion proved by a successful scan.
 
-Case-level receipt persistence preserves interruption and cleanup failure as the
-primary outcome. Secondary write errors remain diagnostic; an unwritable receipt
+The first observed interruption has exit-code precedence. Cleanup and handler
+restoration failures stop the batch and remain recorded even during interruption.
+Receipt errors never replace the immutable command outcome; evidence failure
+still fails verification. Secondary write errors remain diagnostic; an unwritable receipt
 cannot be guaranteed to exist. Cleanup-benchmark signal masking restores the
 previous mask even if interruption occurs while blocking signals.
 
@@ -133,8 +135,37 @@ inputs before the retained-footprint sample. These targeted comparisons do not
 constitute the three-pair local performance acceptance.
 
 Verification may opt into an existing, task-owned absolute fixture directory with
-TRACE_TEST_FIXTURE_ROOT (Core/App fixtures) and TRACE_BENCHMARK_TMPDIR (native
-workloads). Both retain system-temporary-directory defaults when unset. Python
+TRACE_TEST_FIXTURE_ROOT (the opted-in Core/App fixture helpers, including their
+bounded session-file child) and TRACE_BENCHMARK_TMPDIR
+(`benchmark-link-discovery.swift`, `benchmark-incremental-reconciliation.swift`,
+and `benchmark-link-qualification.swift`). Both retain system-temporary-directory defaults when unset. Python
 fixture checks use their standard TMPDIR. Use the same explicit native workload
 root for baseline and candidate; record its volume and permission policy. No
 application setting, normal indexing path, or public Swift signature changes.
+
+
+## Link qualification follow-up
+
+A directory-target link fails at its lexical location; it does not withhold the
+whole target directory. Missing or unreadable links preserve their last verified
+file target. Without prior ownership, unresolved links conservatively withhold
+external absence. Publicly rebuilt, invalid candidates with unprovable lexical
+origin withhold root absence rather than authorizing deletion. Healthy explicit
+observations still qualify independently. Known internal deletion remains
+qualified by successful coverage of its own source scope.
+
+Link membership uses an actor-owned component index. Incremental maintenance
+visits scanned scopes and affected descendants; failures preserve their own
+memberships. Full scans and root-context changes still visit retained membership.
+
+Prepare paired link measurements with the same committed script in both exports:
+`prepare-link-qualification-benchmark.py --source-root /absolute/export --layout pr110`
+for pinned #110, and `--layout component-index` for this follow-up. Compile
+`benchmark-link-qualification.swift` with `TRACE_CHECKPOINT_BENCHMARK`. Its
+`membership`, `membership-prune`, `rich`, `legacy-1`, and `legacy-8` modes accept
+1,000 or 10,000 inputs. Locations count lexical memberships, including unavailable
+leaves. Canonicalization counts are function calls, not filesystem calls.
+Absorption CPU uses same-thread counters only around synchronous absorption;
+process CPU spans execution intervals. Setup, producer writes, validation and
+retained waits are outside those intervals. These targeted samples do not replace
+three-pair local performance acceptance.

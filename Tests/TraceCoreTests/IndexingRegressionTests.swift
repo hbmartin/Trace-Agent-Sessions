@@ -8,6 +8,142 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    func testDirectoryLinkFailureCannotWithholdWholeTargetDirectory() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root")
+        let sub = root.appendingPathComponent("sub")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("a.jsonl")
+        try Data(line(1).utf8).write(to: file)
+        try FileManager.default.createSymbolicLink(at: sub.appendingPathComponent("bad.jsonl"), withDestinationURL: root)
+        let source = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: db, sources: [source])
+        await coordinator.indexAll(scope: .proseOnly)
+        let initial = try await db.sessions(); XCTAssertEqual(initial.count, 1)
+        let reference = SessionNavigationReference(agent: source.agent.rawValue, root: root.path, path: file.path,
+            externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
+        try FileManager.default.removeItem(at: file)
+        let terminal = await coordinator.indexAllResult(scope: .proseOnly)
+        let rows = try await db.sessions(); XCTAssertTrue(rows.isEmpty)
+        XCTAssertEqual(terminal.failedFiles, 1)
+        XCTAssertTrue(try XCTUnwrap(terminal.navigationCoverage).covers(reference))
+    }
+
+    func testLostIntermediateExternalAliasRetainsLastSuccessfulTarget() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root"), external = parent.appendingPathComponent("external")
+        let actual = external.appendingPathComponent("2026")
+        for dir in [root, actual] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        let file = actual.appendingPathComponent("s.jsonl"), current = external.appendingPathComponent("current")
+        let alias = root.appendingPathComponent("alias.jsonl")
+        try Data(line(1).utf8).write(to: file)
+        try FileManager.default.createSymbolicLink(at: current, withDestinationURL: actual)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: current.appendingPathComponent("s.jsonl"))
+        let source = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: db, sources: [source])
+        await coordinator.indexAll(scope: .proseOnly)
+        let reference = SessionNavigationReference(agent: source.agent.rawValue, root: root.path, path: file.path,
+            externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
+        try FileManager.default.removeItem(at: current)
+        for reader in [coordinator, IndexCoordinator(database: db, sources: [source])] {
+            let terminal = await reader.indexAllResult(scope: .proseOnly)
+            let rows = try await db.sessions(); XCTAssertEqual(rows.count, 1)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+            XCTAssertFalse(try XCTUnwrap(terminal.navigationCoverage).covers(reference))
+        }
+        try FileManager.default.createSymbolicLink(at: current, withDestinationURL: actual)
+        let recovered = await coordinator.indexAllResult(scope: .proseOnly)
+        XCTAssertEqual(recovered.failedFiles, 0)
+        XCTAssertTrue(try XCTUnwrap(recovered.navigationCoverage).covers(reference))
+        try FileManager.default.removeItem(at: alias)
+        let removed = await coordinator.indexAllResult(scope: .proseOnly)
+        let rows = try await db.sessions(); XCTAssertTrue(rows.isEmpty)
+        XCTAssertTrue(try XCTUnwrap(removed.navigationCoverage).covers(reference))
+    }
+
+    func testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root")
+        let actual = root.appendingPathComponent(".hidden/2026")
+        try FileManager.default.createDirectory(at: actual, withIntermediateDirectories: true)
+        let current = root.appendingPathComponent("current"), file = actual.appendingPathComponent("s.jsonl")
+        try Data(line(1).utf8).write(to: file)
+        try FileManager.default.createSymbolicLink(at: current, withDestinationURL: actual)
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("alias.jsonl"), withDestinationURL: current.appendingPathComponent("s.jsonl"))
+        let source = WholeDiscoveryFallbackSource(base: ClaudeCodeSource(roots: [root]), rebuildPublicValues: true)
+        let db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite")), coordinator = IndexCoordinator(database: db, sources: [source])
+        await coordinator.indexAll(scope: .proseOnly)
+        let initial = try await db.sessions(); XCTAssertEqual(initial.count, 1)
+        try FileManager.default.removeItem(at: current)
+        let terminal = await coordinator.indexAllResult(scope: .proseOnly)
+        let rows = try await db.sessions(); XCTAssertEqual(rows.count, 1)
+        let reference = SessionNavigationReference(agent: source.agent.rawValue, root: root.path, path: file.path,
+            externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
+        XCTAssertFalse(try XCTUnwrap(terminal.navigationCoverage).covers(reference))
+        XCTAssertEqual(terminal.failedFiles, 1)
+    }
+
+    func testFailedCandidateCannotFallThroughIntoAnotherRoot() throws {
+        let parent = try directory(), a = parent.appendingPathComponent("A"), b = parent.appendingPathComponent("B")
+        let sub = a.appendingPathComponent("sub")
+        for dir in [sub, b] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        try FileManager.default.createSymbolicLink(at: b.appendingPathComponent("x.jsonl"), withDestinationURL: sub)
+        let source = ClaudeCodeSource(roots: [a, b])
+        let root = try XCTUnwrap(source.roots.first { $0.url.path == a.path }), context = root.mappingContext
+        let files = try source.discover()
+        XCTAssertEqual(files.filter { $0.discoveryFailure != nil }.count, 1)
+        let result = verifiedDiscoveryResult(.init(files: files), agent: source.agent, root: root,
+            capturedContext: context, currentContext: context, configuredRoots: source.roots, scopes: [root.rootScope(in: context)])
+        XCTAssertTrue(result.files.isEmpty)
+        XCTAssertTrue(result.failures.isEmpty, "The failure belongs to B and must not contaminate A")
+    }
+
+    func testIncrementalLinkMembershipTouchesOnlyAffectedScope() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root"), target = parent.appendingPathComponent("external.jsonl")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(line(1).utf8).write(to: target)
+        for index in 0..<1000 {
+            try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("link-\(index).jsonl"), withDestinationURL: target)
+        }
+        let selected = root.appendingPathComponent("selected.jsonl")
+        try Data(line(2).utf8).write(to: selected)
+        let source = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: db, sources: [source])
+        await coordinator.indexAll(scope: .proseOnly)
+        #if DEBUG
+        let before = await coordinator.linkMembershipStateForTesting(root: source.roots[0])
+        XCTAssertEqual(before.count, 1000)
+        #endif
+        let handle = try FileHandle(forWritingTo: selected); try handle.seekToEnd(); try handle.write(contentsOf: Data(line(3).utf8)); try handle.close()
+        let update = await coordinator.refreshResult(paths: [selected.path], scope: .proseOnly)
+        XCTAssertEqual(update.failedFiles, 0); XCTAssertEqual(update.indexedFiles, 1)
+        #if DEBUG
+        let after = await coordinator.linkMembershipStateForTesting(root: source.roots[0])
+        XCTAssertEqual(after.count, 1000); XCTAssertLessThan(after.visits - before.visits, 32)
+        #endif
+        for index in 0..<500 { try FileManager.default.removeItem(at: root.appendingPathComponent("link-\(index).jsonl")) }
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("bad.jsonl"), withDestinationURL: parent.appendingPathComponent("missing"))
+        let full = await coordinator.indexAllResult(scope: .proseOnly)
+        XCTAssertEqual(full.failedFiles, 1)
+        #if DEBUG
+        let pruned = await coordinator.linkMembershipStateForTesting(root: source.roots[0])
+        XCTAssertEqual(pruned.count, 501, "An unrelated failure must not retain vanished aliases")
+        #endif
+        let rows = try await db.sessions(); XCTAssertFalse(rows.isEmpty)
+    }
+
+    func testFixtureRootValidationRejectsInvalidOverrides() throws {
+        let root = try directory(), key = "TRACE_TEST_FIXTURE_ROOT"
+        XCTAssertEqual(try TraceTestHooks.fixtureRoot(for: key, environment: [:]), FileManager.default.temporaryDirectory)
+        XCTAssertEqual(try TraceTestHooks.fixtureRoot(for: key, environment: [key: root.path]).path, root.path)
+        let file = root.appendingPathComponent("file"); try Data().write(to: file)
+        for value in ["", "relative", root.appendingPathComponent("missing").path, file.path, "/bad\0root"] {
+            XCTAssertThrowsError(try TraceTestHooks.fixtureRoot(for: key, environment: [key: value]))
+        }
+        let protected = root.appendingPathComponent("readonly")
+        try FileManager.default.createDirectory(at: protected, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: protected.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: protected.path) }
+        XCTAssertThrowsError(try TraceTestHooks.fixtureRoot(for: key, environment: [key: protected.path]))
+    }
+
     func testLegacyDiscoveryKeepsHealthyFilesAndDefersUnavailableLinkReads() throws {
         let parent = try directory()
         for agent in AgentKind.allCases {
@@ -55,13 +191,17 @@ final class IndexingRegressionTests: XCTestCase {
                 let coordinator = fresh ? IndexCoordinator(database: database, sources: [source]) : initial
                 let terminal = await coordinator.indexAllResult(scope: .proseOnly)
                 let rows = try await database.sessions()
-                XCTAssertEqual(rows.map(\.sourcePath), [TraceFileIO.canonicalPath(unavailable.path).path])
+                if fresh {
+                    XCTAssertEqual(rows.count, 2, "Without prior ownership, an unavailable external chain cannot prove unrelated absence")
+                } else {
+                    XCTAssertEqual(rows.map(\.sourcePath), [TraceFileIO.canonicalPath(unavailable.path).path])
+                }
                 let coverage = try XCTUnwrap(terminal.navigationCoverage)
                 func reference(_ url: URL) -> SessionNavigationReference {
                     .init(agent: source.agent.rawValue, root: root.path, path: TraceFileIO.canonicalPath(url.path).path,
                         externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
                 }
-                XCTAssertTrue(coverage.covers(reference(removed)))
+                XCTAssertEqual(coverage.covers(reference(removed)), !fresh)
                 XCTAssertFalse(coverage.covers(reference(unavailable)))
                 XCTAssertEqual(terminal.failedFiles, 1)
             }
@@ -1318,7 +1458,7 @@ final class IndexingRegressionTests: XCTestCase {
 
     func testNavigationCoveragePaysCanonicalFilesystemRootRequirements() throws {
         for rootPath in ["/", "/tmp"] {
-            let directory = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
+            let directory = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT")).appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: directory) }
             let database = try IndexDatabase(url: directory.appendingPathComponent("index.sqlite"))
@@ -1350,7 +1490,7 @@ final class IndexingRegressionTests: XCTestCase {
     func testNavigationObservationsQualifyProviderAndConfiguredRoot() throws {
         for reverse in [false, true] {
             for fullScan in [false, true] {
-                let directory = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
+                let directory = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT")).appendingPathComponent(UUID().uuidString)
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 defer { try? FileManager.default.removeItem(at: directory) }
                 let database = try IndexDatabase(url: directory.appendingPathComponent("index.sqlite"))
@@ -1396,7 +1536,7 @@ final class IndexingRegressionTests: XCTestCase {
     }
 
     func testNavigationObservationsKeepConfiguredAliasesIndependent() throws {
-        let directory = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
+        let directory = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT")).appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let target = directory.appendingPathComponent("target"), alias = directory.appendingPathComponent("alias")
@@ -1422,7 +1562,7 @@ final class IndexingRegressionTests: XCTestCase {
     }
 
     func testNavigationEmptyFullScanRetiresGlobalEnrollmentAndDisplacedRoster() throws {
-        let directory = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
+        let directory = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT")).appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let database = try IndexDatabase(url: directory.appendingPathComponent("index.sqlite"))
@@ -4120,7 +4260,7 @@ final class IndexingRegressionTests: XCTestCase {
     private func directory() throws -> URL {
         // Codex metadata lives beside its sessions root. Own that parent too,
         // rather than discovering metadata in the shared system temp directory.
-        let namespace = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory).appendingPathComponent("TraceRegressionNamespace-\(UUID())")
+        let namespace = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT")).appendingPathComponent("TraceRegressionNamespace-\(UUID())")
         let url = namespace.appendingPathComponent("TraceRegression-\(UUID())")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: namespace) }
@@ -6610,7 +6750,7 @@ final class IndexingRegressionTests: XCTestCase {
     }
 
     func testDiscoveryDistinguishesMissingAndUnreadableRoots() throws {
-        let missing = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory)
+        let missing = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT"))
             .appendingPathComponent("TraceMissing-\(UUID().uuidString)")
         XCTAssertTrue(try ClaudeCodeSource(roots: [missing]).discover().isEmpty)
 
@@ -8951,11 +9091,12 @@ private struct DirectoryOnlyDiscoverySource: SessionSource {
 private struct WholeDiscoveryFallbackSource: SessionSource {
     let base: ClaudeCodeSource
     var replacement: [DiscoveredSourceFile]? = nil
+    var rebuildPublicValues = false
     var agent: AgentKind { base.agent }
     var roots: [SourceRoot] { base.roots }
     func discover() throws -> [DiscoveredSourceFile] {
-        if let replacement { return replacement }
-        return try base.discover()
+        let files = try replacement ?? base.discover()
+        return rebuildPublicValues ? files.map { .init(agent: $0.agent, root: $0.root, url: $0.url, format: $0.format) } : files
     }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> {
         base.records(in: file, from: offset, through: boundary)

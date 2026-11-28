@@ -1,0 +1,54 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location('link_measurement', ROOT/'Scripts/prepare-link-qualification-benchmark.py')
+MODULE = importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(MODULE)
+
+class LinkQualificationInstrumentationTests(unittest.TestCase):
+    def test_explicit_layouts_use_same_logical_metrics_and_synchronous_cpu(self):
+        candidate = (ROOT/'Sources/TraceCore/Indexing/IndexCoordinator.swift').read_text()
+        baseline = candidate.replace('private final class DiscoveredLinks', 'private struct DiscoveredLinks')
+        for layout,source in [('component-index',candidate),('pr110',baseline)]:
+            with self.subTest(layout=layout):
+                value = MODULE.transform(source,kind='coordinator',layout=layout)
+                self.assertEqual(MODULE.transform(value,kind='coordinator',layout=layout),value)
+                self.assertEqual(value.count(MODULE.ABSORB_PROBE),1)
+                expected='value.targets.count' if layout=='pr110' else 'value.count'
+                self.assertIn(expected,value)
+                self.assertIn('CLOCK_THREAD_CPUTIME_ID',value)
+                self.assertNotIn('await',MODULE.ABSORB_PROBE)
+        with self.assertRaisesRegex(ValueError,'layout|anchor'):
+            MODULE.transform(candidate,kind='coordinator',layout='pr110')
+        fileio=(ROOT/'Sources/TraceCore/Support/FileIO.swift').read_text()
+        measured=MODULE.transform(fileio,kind='fileio',layout='component-index')
+        self.assertEqual(MODULE.transform(measured,kind='fileio',layout='component-index'),measured)
+        self.assertEqual(measured.count(MODULE.CANONICAL_CALL),1)
+
+    def test_missing_duplicate_and_conflicting_anchors_fail_before_output(self):
+        coordinator=(ROOT/'Sources/TraceCore/Indexing/IndexCoordinator.swift').read_text()
+        fileio=(ROOT/'Sources/TraceCore/Support/FileIO.swift').read_text()
+        for bad in [fileio.replace(MODULE.CANONICAL_ANCHOR,''),fileio+MODULE.CANONICAL_ANCHOR]:
+            with self.subTest(bad=bad[-80:]),tempfile.TemporaryDirectory() as temp:
+                root=Path(temp)
+                a=root/'Sources/TraceCore/Indexing/IndexCoordinator.swift';a.parent.mkdir(parents=True);a.write_text(coordinator)
+                b=root/'Sources/TraceCore/Support/FileIO.swift';b.parent.mkdir(parents=True);b.write_text(bad)
+                with self.assertRaises(ValueError):MODULE.prepare(root,layout='component-index')
+                self.assertEqual(a.read_text(),coordinator)
+                self.assertEqual(b.read_text(),bad)
+        measured=MODULE.transform(coordinator,kind='coordinator',layout='component-index')
+        with self.assertRaises(ValueError):MODULE.transform(measured.replace(MODULE.ABSORB_PROBE,''),kind='coordinator',layout='component-index')
+
+    def test_preparation_is_export_only_and_repetition_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            for name in ['Sources/TraceCore/Indexing/IndexCoordinator.swift','Sources/TraceCore/Support/FileIO.swift']:
+                p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes((ROOT/name).read_bytes())
+            first=MODULE.prepare(root,layout='component-index');again=MODULE.prepare(root,layout='component-index')
+            for name,record in first['files'].items():
+                self.assertEqual(record['instrumentedSHA256'],again['files'][name]['instrumentedSHA256'])
+                self.assertEqual(record['instrumentedSHA256'],again['files'][name]['inputSHA256'])
+            (root/'.git').mkdir()
+            with self.assertRaisesRegex(ValueError,'exported'):MODULE.prepare(root,layout='component-index')

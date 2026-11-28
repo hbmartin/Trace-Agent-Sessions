@@ -13,6 +13,20 @@ public enum TraceTestHooks {
     public static let showsTestControls = isUITesting && environment["TRACE_TEST_SHOWCASE"] != "1"
     private static let consumedFailures = OSAllocatedUnfairLock(initialState: Set<String>())
 
+    /// Optional, explicit fixture placement for unit processes and CLI workloads.
+    /// This never changes application storage or creates the supplied parent.
+    public static func fixtureRoot(for key: String, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> URL {
+        guard let raw = environment[key] else { return FileManager.default.temporaryDirectory }
+        var directory: ObjCBool = false
+        guard !raw.isEmpty, raw.hasPrefix("/"), !raw.utf8.contains(0),
+              FileManager.default.fileExists(atPath: raw, isDirectory: &directory), directory.boolValue,
+              FileManager.default.isWritableFile(atPath: raw) else {
+            throw NSError(domain: "TraceVerification", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                "\(key) must name an existing, writable absolute directory"])
+        }
+        return URL(fileURLWithPath: raw, isDirectory: true).standardizedFileURL
+    }
+
     public static func failOnce(for key: String) -> Bool {
         guard isUITesting, environment[key] == "1" else { return false }
         return consumedFailures.withLock { $0.insert(key).inserted }

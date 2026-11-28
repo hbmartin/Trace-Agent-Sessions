@@ -345,11 +345,30 @@ def wait_owned_child(child: subprocess.Popen, timeout: float, pending_signals: l
         time.sleep(.02)
 
 
+class VerificationEvidenceFailed(OSError):
+    def __init__(self, outcome: dict, errors: list[BaseException]):
+        self.exit_code = outcome["exitCode"] or 1
+        self.command_outcome = dict(outcome)
+        super().__init__("Command outcome: " + json.dumps(outcome) + "; evidence errors: " +
+                         "; ".join(map(error_description, errors)))
+
+
 class Runner:
     def __init__(self, output: Path, metadata: dict):
         output.mkdir(parents=True, exist_ok=False)
         self.output, self.receipt = output, dict(metadata, phases=[], tests=[], status="running")
+        self.pending_signals: list[int] = []
         self.save()
+
+    def observe_signal(self, error_or_signal):
+        signum = error_or_signal.signum if isinstance(error_or_signal, RunInterrupted) else (
+            signal.SIGINT if isinstance(error_or_signal, KeyboardInterrupt) else error_or_signal)
+        if not self.pending_signals:
+            self.pending_signals.append(signum)
+        return RunInterrupted(self.pending_signals[0])
+
+    def interrupt(self, signum, frame):
+        raise self.observe_signal(signum)
 
     def save(self) -> None:
         temporary = self.output / "verification.json.tmp"
@@ -359,109 +378,167 @@ class Runner:
     def command(self, label: str, args: list[str], timeout: int) -> int:
         phase = {"label": label, "command": args, "log": label + ".log", "stderrLog": label + ".stderr.log", "status": "running"}
         self.receipt["phases"].append(phase)
-        pending_signals, handlers, receipt_errors = [], {}, []
+        handlers, receipt_errors, restoration_errors, report_errors = {}, [], [], []
         child = None
         failure = cleanup_error = None
         code = 1
         start = time.monotonic()
 
         def collect(signum, frame):
-            pending_signals.append(signum)
+            self.observe_signal(signum)
+
+        def capture_outcome():
+            if "commandOutcome" in phase:
+                return
+            if isinstance(failure, subprocess.TimeoutExpired):
+                value = dict(status="timeout", exitCode=124, error=error_description(failure))
+            elif isinstance(failure, (RunInterrupted, KeyboardInterrupt)):
+                interruption = self.observe_signal(failure)
+                value = dict(status="interrupted", exitCode=128 + interruption.signum, error=error_description(interruption))
+            elif failure is not None:
+                value = dict(status="launch-failed" if child is None else "failed", exitCode=1, error=error_description(failure))
+            else:
+                value = dict(status="passed" if code == 0 else "failed", exitCode=code)
+            phase["commandOutcome"] = value
 
         def settle():
-            nonlocal code
-            interruption = (RunInterrupted(pending_signals[0]) if pending_signals else
-                failure if isinstance(failure, RunInterrupted) else
-                RunInterrupted(signal.SIGINT) if isinstance(failure, KeyboardInterrupt) else None)
-            if interruption is not None:
-                code = 128 + interruption.signum
-                phase.update(status="interrupted", error=error_description(interruption))
-                if child is None and failure is not None:
-                    phase["launchError"] = error_description(failure) if not str(failure) else str(failure)
-            elif isinstance(failure, subprocess.TimeoutExpired):
-                code = 124
-                phase.update(status="timeout", error=error_description(failure))
-            elif failure is not None:
-                phase.update(status="launch-failed" if child is None else "failed", error=error_description(failure))
-            else:
-                phase["status"] = "passed" if code == 0 else "failed"
+            capture_outcome()
+            outcome = phase["commandOutcome"]
+            phase.update(outcome)
             if receipt_errors:
                 phase["receiptErrors"] = [error_description(error) for error in receipt_errors]
-                if interruption is None:
-                    code = 1
-                    phase.update(status="failed", error=error_description(receipt_errors[0]))
+            if report_errors:
+                phase["reportErrors"] = [error_description(error) for error in report_errors]
+            if restoration_errors:
+                phase["handlerRestorationErrors"] = [error_description(error) for error in restoration_errors]
             if cleanup_error is not None:
-                phase.update(status="cleanup-failed", cleanupError=error_description(cleanup_error))
-                if interruption is None:
-                    code = 1
-            phase.update(exitCode=code, elapsedSeconds=time.monotonic() - start)
-            return interruption
+                phase["cleanupError"] = error_description(cleanup_error)
+            if cleanup_error is not None or restoration_errors:
+                phase.update(status="cleanup-failed", exitCode=1)
+            if self.pending_signals:
+                interruption = self.observe_signal(self.pending_signals[0])
+                phase.update(status="interrupted", exitCode=128 + interruption.signum, error=error_description(interruption))
+                if child is None and failure is not None:
+                    phase["launchError"] = str(failure) or error_description(failure)
+            # Publish status/code before the clock read; a late signal cannot
+            # strand a running phase or replace the already-observed signal.
+            phase["elapsedSeconds"] = time.monotonic() - start
+
+        def settle_safely():
+            try:
+                settle()
+            except (RunInterrupted, KeyboardInterrupt) as error:
+                interruption = self.observe_signal(error)
+                phase.update(status="interrupted", exitCode=128 + interruption.signum,
+                             error=error_description(interruption))
+                phase.setdefault("elapsedSeconds", 0)
 
         def save_phase():
             try:
                 self.save()
             except (RunInterrupted, KeyboardInterrupt) as error:
-                pending_signals.append(error.signum if isinstance(error, RunInterrupted) else signal.SIGINT)
+                self.observe_signal(error)
             except Exception as error:
                 receipt_errors.append(error)
 
-        try:
-            # Collect throughout ownership of the child, including receipt writes.
-            # A second signal cannot jump over cleanup or handler installation.
-            for sig in (signal.SIGINT, signal.SIGTERM):
-                handlers[sig] = signal.signal(sig, collect)
+        def report(message, *, diagnostics=False):
             try:
-                self.save()
+                print(message, file=sys.stderr if diagnostics else sys.stdout, flush=True)
+            except (RunInterrupted, KeyboardInterrupt) as error:
+                self.observe_signal(error)
+            except Exception as error:
+                report_errors.append(error)
+
+        try:
+            try:
+                # Installation belongs to the same terminal-outcome boundary as
+                # launch, wait and owned-child retirement.
+                for sig in (signal.SIGINT, signal.SIGTERM):
+                    handlers[sig] = signal.getsignal(sig)
+                    signal.signal(sig, collect)
+                if self.pending_signals:
+                    raise self.observe_signal(self.pending_signals[0])
+                try:
+                    self.save()
+                except (RunInterrupted, KeyboardInterrupt):
+                    raise
+                except Exception as error:
+                    receipt_errors.append(error)
+                    raise
                 print(f"Starting {label}", flush=True)
                 with (self.output / phase["log"]).open("w") as log, (self.output / phase["stderrLog"]).open("w") as diagnostics:
                     child = subprocess.Popen(args, stdout=log, stderr=diagnostics, start_new_session=True)
                     phase["processGroupID"] = child.pid
-                    code = wait_owned_child(child, timeout, pending_signals)
+                    code = wait_owned_child(child, timeout, self.pending_signals)
             except BaseException as error:
                 failure = error
+                if isinstance(error, (RunInterrupted, KeyboardInterrupt)):
+                    self.observe_signal(error)
             finally:
                 if child is not None:
                     try:
                         cleanup_child(child)
                     except BaseException as error:
                         cleanup_error = error
-            settle()
+                        if isinstance(error, (RunInterrupted, KeyboardInterrupt)):
+                            self.observe_signal(error)
+            settle_safely()
             save_phase()
         finally:
-            # Restore every handler even when one restoration fails. The child
-            # has already retired; collected signals are adjudicated afterward.
-            mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+            mask = None
+            try:
+                # Read before mutation so failure during blocking still restores
+                # the prior mask. Every installed handler is attempted regardless.
+                mask = signal.pthread_sigmask(signal.SIG_BLOCK, set())
+                signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+            except (RunInterrupted, KeyboardInterrupt) as error:
+                self.observe_signal(error)
+            except BaseException as error:
+                restoration_errors.append(error)
             try:
                 for sig, handler in handlers.items():
                     try:
                         signal.signal(sig, handler)
                     except (RunInterrupted, KeyboardInterrupt) as error:
-                        pending_signals.append(error.signum if isinstance(error, RunInterrupted) else signal.SIGINT)
+                        self.observe_signal(error)
                     except BaseException as error:
-                        if failure is None:
-                            failure = error
+                        restoration_errors.append(error)
             finally:
-                try:
-                    signal.pthread_sigmask(signal.SIG_SETMASK, mask)
-                except (RunInterrupted, KeyboardInterrupt) as error:
-                    pending_signals.append(error.signum if isinstance(error, RunInterrupted) else signal.SIGINT)
-        settle()
+                if mask is not None:
+                    try:
+                        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+                    except (RunInterrupted, KeyboardInterrupt) as error:
+                        self.observe_signal(error)
+                    except BaseException as error:
+                        restoration_errors.append(error)
+        settle_safely()
         save_phase()
-        interruption = settle()
+        settle_safely()
         if receipt_errors:
-            print("Could not persist command receipt: " + "; ".join(map(error_description, receipt_errors)), file=sys.stderr)
-        print(f"Finished {label}: {phase['status']} ({phase['elapsedSeconds']:.1f}s)", flush=True)
-        if interruption is not None:
-            if cleanup_error is not None:
-                interruption.cleanup_error = error_description(cleanup_error)
+            report("Could not persist command receipt: " + "; ".join(map(error_description, receipt_errors)), diagnostics=True)
+        report(f"Finished {label}: {phase['status']} ({phase['elapsedSeconds']:.1f}s)")
+        # Re-adjudicate signals delivered during final reporting, without
+        # repeating launch, cleanup, or an unbounded persistence loop.
+        before = (phase["status"], phase["exitCode"])
+        settle_safely()
+        if before != (phase["status"], phase["exitCode"]):
+            save_phase()
+            settle_safely()
+        if self.pending_signals:
+            interruption = self.observe_signal(self.pending_signals[0])
+            if cleanup_error is not None or restoration_errors:
+                interruption.cleanup_error = "; ".join(map(error_description,
+                    ([cleanup_error] if cleanup_error is not None else []) + restoration_errors))
             raise interruption from (receipt_errors[0] if receipt_errors else failure)
-        if cleanup_error is not None:
-            raise CleanupFailed(error_description(cleanup_error)) from failure
-        if receipt_errors:
-            raise receipt_errors[0] from failure
+        if cleanup_error is not None or restoration_errors:
+            detail = "; ".join(map(error_description,
+                ([cleanup_error] if cleanup_error is not None else []) + restoration_errors))
+            raise CleanupFailed(detail) from failure
+        if receipt_errors or report_errors:
+            raise VerificationEvidenceFailed(phase["commandOutcome"], receipt_errors + report_errors) from failure
         if failure is not None and not isinstance(failure, subprocess.TimeoutExpired):
             raise failure
-        return code
+        return phase["exitCode"]
 
 
 class UnsupportedInterpreter(ValueError):
@@ -504,6 +581,8 @@ def run_case(runner: Runner, base: list[str], selector: str, index: int, timeout
         test["passed"] = code == 0
         test["status"] = "passed" if test["passed"] else "failed"
     except (RunInterrupted, KeyboardInterrupt, CleanupFailed) as error:
+        if isinstance(error, (RunInterrupted, KeyboardInterrupt)):
+            runner.observe_signal(error)
         test.update(status="interrupted" if not isinstance(error, CleanupFailed) else "cleanup-failed", error=error_description(error))
         raise
     except Exception as error:
@@ -512,9 +591,12 @@ def run_case(runner: Runner, base: list[str], selector: str, index: int, timeout
         active_error = sys.exception()
         try:
             runner.save()
-        except (RunInterrupted, KeyboardInterrupt) as save_signal:
+        except (RunInterrupted, KeyboardInterrupt) as error:
+            interruption = runner.observe_signal(error)
             if not isinstance(active_error, (RunInterrupted, KeyboardInterrupt)):
-                raise
+                if isinstance(active_error, CleanupFailed):
+                    interruption.cleanup_error = error_description(active_error)
+                raise interruption from active_error
             active_error.add_note("A later interruption arrived during case receipt persistence")
         except Exception as save_error:
             if not isinstance(active_error, (RunInterrupted, KeyboardInterrupt, CleanupFailed)):
@@ -597,7 +679,7 @@ def main() -> int:
         return 2
     handlers = {}
     def interrupt(signum, frame):
-        raise RunInterrupted(signum)
+        runner.interrupt(signum, frame)
     original_cwd = Path.cwd()
     initial_inputs = None
     original_artifacts = None
@@ -670,8 +752,13 @@ def main() -> int:
         runner.receipt["status"] = "prepared" if args.prepare_only else "passed" if len(runner.receipt["tests"]) == len(tests) and all(t["passed"] for t in runner.receipt["tests"]) else "failed"
         exit_code = 0 if runner.receipt["status"] in ("passed", "prepared") else 1
     except (RunInterrupted, KeyboardInterrupt) as error:
-        runner.receipt.update(status="interrupted", error=error_description(error))
-        exit_code = 128 + error.signum if isinstance(error, RunInterrupted) else 130
+        interruption = runner.observe_signal(error)
+        runner.receipt.update(status="interrupted", error=error_description(interruption))
+        exit_code = 128 + interruption.signum
+    except VerificationEvidenceFailed as error:
+        runner.receipt.update(status="failed", error=error_description(error))
+        print(error_description(error), file=sys.stderr)
+        exit_code = error.exit_code
     except UnsupportedInterpreter as error:
         runner.receipt.update(status="failed", error=error_description(error))
         print(str(error), file=sys.stderr)
@@ -680,10 +767,10 @@ def main() -> int:
         runner.receipt.update(status="failed", error=error_description(error))
         print(error_description(error), file=sys.stderr)
     finally:
-        pending_signals = []
+        pending_signals = runner.pending_signals
         try:
             for sig in handlers:
-                signal.signal(sig, lambda signum, frame: pending_signals.append(signum))
+                signal.signal(sig, lambda signum, frame: runner.observe_signal(signum))
             exit_code = finalize_verification(runner, repo, derived_data, initial_inputs,
                 original_artifacts, pending_signals, exit_code)
         finally:

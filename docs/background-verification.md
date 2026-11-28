@@ -12,10 +12,13 @@ the UI target and verify the selected identifiers through compiled XCTest
 discovery before requesting desktop time. Reuse that DerivedData directory for
 the selected run so compilation is already complete.
 
+Use Python 3.13 or later (the examples use `python3.13`). The executable
+shebang also works when `python3` on PATH meets that requirement.
+
 Prepare a dedicated Debug build and record its provenance before desktop time:
 
 ```sh
-python3 Scripts/run-selected-ui-verification.py \
+python3.13 Scripts/run-selected-ui-verification.py \
   --selection /absolute/path/within/repo/selected-ui-tests.json \
   --derived-data /absolute/path/to/new/PreparedUI \
   --output /absolute/path/to/new/preparation-attempt --prepare-only
@@ -24,7 +27,7 @@ python3 Scripts/run-selected-ui-verification.py \
 Then reuse those products without building or changing their manifests:
 
 ```sh
-python3 Scripts/run-selected-ui-verification.py \
+python3.13 Scripts/run-selected-ui-verification.py \
   --selection /absolute/path/within/repo/selected-ui-tests.json \
   --derived-data /absolute/path/to/PreparedUI \
   --output /absolute/path/to/new/local-ui-attempt

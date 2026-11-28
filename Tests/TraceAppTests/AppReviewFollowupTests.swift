@@ -30,6 +30,24 @@ final class AppReviewFollowupTests: XCTestCase {
         XCTAssertNil(f.model.settings.lastSessionID)
     }
 
+    func testDirectoryTargetLinkDoesNotHoldDeletedSelectedReader() async throws {
+        let f = try await fixture(count: 1), target = f.root.appendingPathComponent("sessions.jsonl")
+        let alias = f.root.appendingPathComponent("alias.jsonl")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: f.root)
+        await f.coordinator.indexAll(scope: .proseOnly)
+        await f.model.refreshSummariesForTesting()
+        let selected = try XCTUnwrap(f.model.sessions.first)
+        f.model.selectSession(selected.id)
+        try await wait { !f.model.messages.isEmpty }
+        try FileManager.default.removeItem(at: target)
+        let terminal = await f.coordinator.indexAllResult(scope: .proseOnly)
+        XCTAssertEqual(terminal.failedFiles, 1)
+        await f.model.receiveProgress(terminal)
+        try await wait { f.model.selectedSessionID == nil }
+        XCTAssertTrue(f.model.messages.isEmpty)
+        XCTAssertNil(f.model.settings.lastSessionID)
+    }
+
     func testTranscriptPreparationPreservesExternalFileLinkOwnerAndControls() async throws {
         let f = try await fixture(count: 1), outside = f.root.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".jsonl")
         try Data("{}\n".utf8).write(to: outside)
@@ -1763,7 +1781,7 @@ final class AppReviewFollowupTests: XCTestCase {
 
     func testCheckpointFailureDoesNotBlockHealthySiblingOrSeedMissingRowAsFailure() async throws {
         let f = try await fixture(count: 2, grouping: .byRoot)
-        let other = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory).appendingPathComponent("TraceHealthyCheckpoint-\(UUID())")
+        let other = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT")).appendingPathComponent("TraceHealthyCheckpoint-\(UUID())")
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: other) }
         let source = ClaudeCodeSource(roots: [f.root, other])
@@ -5139,7 +5157,7 @@ final class AppReviewFollowupTests: XCTestCase {
     }
 
     private func fixture(count: Int = 430, grouping: WatcherGroupingPolicy = .byVolume, failUnrelated: Bool = false) async throws -> Fixture {
-        let root = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory).appendingPathComponent("TraceAppReview-\(UUID())")
+        let root = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT")).appendingPathComponent("TraceAppReview-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let file = root.appendingPathComponent("sessions.jsonl")
         var data = Data()
@@ -8071,7 +8089,7 @@ final class AppReviewFollowupTests: XCTestCase {
     private func twoRootHealthFixture() async throws -> (Fixture, URL) {
         let f = try await fixture(count: 2)
         await f.model.prepareToTerminate()
-        let removed = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory).appendingPathComponent("TraceRemovedHealth-\(UUID())")
+        let removed = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT")).appendingPathComponent("TraceRemovedHealth-\(UUID())")
         try FileManager.default.createDirectory(at: removed, withIntermediateDirectories: true)
         try line(99).write(to: removed.appendingPathComponent("removed.jsonl"))
         addTeardownBlock { try? FileManager.default.removeItem(at: removed) }
