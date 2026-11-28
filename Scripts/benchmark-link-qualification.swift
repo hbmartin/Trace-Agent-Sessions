@@ -110,7 +110,9 @@ private struct CapturedLegacySource: SessionSource {
                 let startCPU = processCPU(), startThread = threadCPU(), start = ContinuousClock.now
                 let observed: (Int,Int)
                 if mode == "membership" {
-                    let result = await coordinator!.refreshResult(paths: selectedPath, scope: .proseOnly)
+                    // Empty reconciliation scopes preserve the ordinary
+                    // changed-path execution through the public API.
+                    let result = await coordinator!.reconcile(paths: [], changedPaths: selectedPath, scope: .proseOnly, activity: .fileChanges)
                     observed = (result.indexedFiles, result.failedFiles)
                 } else if mode == "membership-prune" {
                     let result = await coordinator!.indexAllResult(scope: .proseOnly)
