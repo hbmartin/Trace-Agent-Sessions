@@ -8,6 +8,27 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    func testDirectoryRetargetSettlesProvenMissingFormerInternalFile() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let target = root.appendingPathComponent("a.jsonl"), alias = root.appendingPathComponent("alias.jsonl")
+        try Data(line(1).utf8).write(to: target)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+        let source = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: db, sources: [source])
+        await coordinator.indexAll(scope: .proseOnly)
+        let before = try await db.sessions(); XCTAssertEqual(before.count, 1)
+        try FileManager.default.removeItem(at: target)
+        try FileManager.default.removeItem(at: alias)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: root)
+        let terminal = await coordinator.indexAllResult(scope: .proseOnly)
+        let rows = try await db.sessions(); XCTAssertTrue(rows.isEmpty)
+        let reference = SessionNavigationReference(agent: source.agent.rawValue, root: root.path, path: target.path,
+            externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
+        XCTAssertTrue(try XCTUnwrap(terminal.navigationCoverage).covers(reference))
+        XCTAssertEqual(terminal.failedFiles, 1)
+    }
+
     func testDirectoryLinkFailureCannotWithholdWholeTargetDirectory() async throws {
         let parent = try directory(), root = parent.appendingPathComponent("root")
         let sub = root.appendingPathComponent("sub")

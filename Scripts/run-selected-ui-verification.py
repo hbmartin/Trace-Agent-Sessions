@@ -370,6 +370,14 @@ class Runner:
     def interrupt(self, signum, frame):
         raise self.observe_signal(signum)
 
+    def report_error(self, message: str) -> None:
+        try:
+            print(message, file=sys.stderr)
+        except (RunInterrupted, KeyboardInterrupt) as error:
+            self.observe_signal(error)
+        except Exception as error:
+            self.receipt.setdefault("diagnosticErrors", []).append(error_description(error))
+
     def save(self) -> None:
         temporary = self.output / "verification.json.tmp"
         temporary.write_text(json.dumps(self.receipt, indent=2) + "\n")
@@ -679,13 +687,17 @@ def main() -> int:
         return 2
     handlers = {}
     def interrupt(signum, frame):
-        runner.interrupt(signum, frame)
+        # Outside owned commands, collect into the same run state. A second
+        # signal cannot jump out of an exception report or final settlement.
+        runner.observe_signal(signum)
     original_cwd = Path.cwd()
     initial_inputs = None
     original_artifacts = None
     exit_code = 1
     try:
-        handlers = {sig: signal.signal(sig, interrupt) for sig in (signal.SIGINT, signal.SIGTERM)}
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            handlers[sig] = signal.getsignal(sig)
+            signal.signal(sig, interrupt)
         require_supported_python()
         os.chdir(repo)
         selection = (repo / args.selection).resolve()
@@ -757,15 +769,15 @@ def main() -> int:
         exit_code = 128 + interruption.signum
     except VerificationEvidenceFailed as error:
         runner.receipt.update(status="failed", error=error_description(error))
-        print(error_description(error), file=sys.stderr)
         exit_code = error.exit_code
+        runner.report_error(error_description(error))
     except UnsupportedInterpreter as error:
         runner.receipt.update(status="failed", error=error_description(error))
-        print(str(error), file=sys.stderr)
         exit_code = 2
+        runner.report_error(str(error))
     except Exception as error:
         runner.receipt.update(status="failed", error=error_description(error))
-        print(error_description(error), file=sys.stderr)
+        runner.report_error(error_description(error))
     finally:
         pending_signals = runner.pending_signals
         try:

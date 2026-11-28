@@ -194,27 +194,7 @@ func verifiedDiscoveryResult(
         // Failure presence always excludes the candidate, even when its error
         // belongs to another configured root. Public wrappers may reconstruct
         // values, so private evidence is an optimization, never admission proof.
-        var candidateFailure = file.discoveryFailure
-        if candidateFailure == nil {
-            let type = (try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType
-            if type != .typeRegular {
-                let failure = DiscoveryFailure(agent: file.agent, root: file.root,
-                    path: file.discoveryPath, message: "The source file is not currently available")
-                candidateFailure = failure
-            }
-        }
-        if let failure = candidateFailure {
-            if file.discoveryFailure == nil {
-                // Rebuilding a public value can erase its lexical origin too.
-                // A now-invalid canonical spelling cannot identify the former
-                // target, including targets hidden from normal enumeration.
-                if file.agent == agent && (sameRoot(file.root) ||
-                    (acceptsRoot(file.root, path: file.discoveryPath) &&
-                     root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext) != nil)) {
-                    qualifiedFailures.append(.init(failure: failure, scope: root.rootScope(in: capturedContext)))
-                }
-                continue
-            }
+        if let failure = file.discoveryFailure {
             if file.agent == agent, acceptsRoot(file.root, path: file.discoveryPath),
                let lexical = root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext),
                scannedScopes.contains(where: { $0.intersects(lexical.relativeScope) }) {
@@ -256,6 +236,17 @@ func verifiedDiscoveryResult(
                 qualifiedFailures += scopes.map { .init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
                     message: "The adapter returned an incompatible source identity"), scope: $0) }
             }
+            continue
+        }
+        let regular = canonicalMember
+            ? ((try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType == .typeRegular)
+            : targetType == .typeRegular
+        guard regular else {
+            // Public reconstruction can erase lexical origin. Validate identity
+            // first, then withhold unprovable membership rather than treating an
+            // unavailable canonical spelling as authoritative empty discovery.
+            qualifiedFailures.append(.init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
+                message: "Could not verify the unavailable source membership"), scope: root.rootScope(in: capturedContext)))
             continue
         }
         files.append(.init(agent: agent, root: root.url, canonicalPath: file.canonicalPath,

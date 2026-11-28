@@ -21,6 +21,36 @@ spec.loader.exec_module(module)
 
 
 class BackgroundUIVerificationTests(unittest.TestCase):
+    def test_main_evidence_report_failure_preserves_timeout_exit(self):
+        class BrokenDiagnostics:
+            def write(self, value): raise OSError("stderr unavailable")
+            def flush(self): pass
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"attempt"
+            failure=module.VerificationEvidenceFailed(dict(status="timeout",exitCode=124,error="original timeout"),[OSError("receipt unwritable")])
+            with patch.object(module.sys,'argv',['runner','--selection','Tests/Verification/ui-smoke.json','--output',str(output)]),patch.dict(os.environ,{'CI':'false','GITHUB_ACTIONS':'false'}),patch.object(module.Runner,'command',side_effect=failure),contextlib.redirect_stderr(BrokenDiagnostics()):
+                self.assertEqual(module.main(),124)
+            receipt=json.loads((output/'verification.json').read_text())
+            self.assertEqual(receipt['status'],'failed')
+            self.assertIn('original timeout',receipt['error'])
+            self.assertIn('stderr unavailable',receipt['diagnosticErrors'][0])
+
+    def test_main_late_signal_during_failure_reporting_keeps_first_signal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"attempt"
+            def fail(runner,*args,**kwargs):
+                runner.observe_signal(signal.SIGTERM)
+                raise OSError('original failure')
+            real=module.Runner.report_error
+            def reporting(runner,message):
+                signal.getsignal(signal.SIGINT)(signal.SIGINT,None)
+                real(runner,message)
+            with patch.object(module.sys,'argv',['runner','--selection','Tests/Verification/ui-smoke.json','--output',str(output)]),patch.dict(os.environ,{'CI':'false','GITHUB_ACTIONS':'false'}),patch.object(module.Runner,'command',fail),patch.object(module.Runner,'report_error',reporting):
+                self.assertEqual(module.main(),143)
+            receipt=json.loads((output/'verification.json').read_text())
+            self.assertEqual(receipt['status'],'interrupted')
+            self.assertIn('SIGTERM',receipt['error'])
+
     def test_receipt_errors_preserve_timeout_and_child_outcomes(self):
         from unittest.mock import Mock
         for result in (0, 7, 'timeout', 'launch'):

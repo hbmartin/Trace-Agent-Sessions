@@ -114,7 +114,7 @@ private struct CapturedLegacySource: SessionSource {
                     observed = (result.indexedFiles, result.failedFiles)
                 } else if mode == "membership-prune" {
                     let result = await coordinator!.indexAllResult(scope: .proseOnly)
-                    observed = (result.failedFiles, result.unresolvedDiscoveryFailures)
+                    observed = (result.failedFiles, result.phase == .complete ? 0 : 1)
                 } else if mode == "rich" {
                     let result = try source.discoverResult(scopedTo: [root.path])
                     observed = (result.files.count, result.failures.count)
@@ -123,15 +123,16 @@ private struct CapturedLegacySource: SessionSource {
                 if !mode.hasPrefix("membership") { executionCPU += threadCPU() - startThread }
                 elapsed += duration; process += cpu; latencies.append(duration)
                 // All validation is outside the measured intervals.
-                let expected = mode == "rich" ? (count/10,count-count/10) : mode == "membership-prune" ? (1,1) : (1,0)
+                let expected = mode == "rich" ? (count/10,count-count/10) : mode == "membership-prune" ? (1,0) : (1,0)
                 correct = correct && observed == expected
             }
             let state = await coordinator?.linkQualificationBenchmarkState()
             if let state {
                 executionCPU = state.absorptionThreadCPU - absorptionBefore
                 correct = correct && state.locations == (mode == "membership-prune" ? count/2 + 1 : count + 1)
-                let sessions = try await database!.statistics().sessionCount
-                correct = correct && sessions == 2
+                let statistics = try await database!.statistics()
+                correct = correct && statistics.sessionCount == 2
+                correct = correct && statistics.messageCount == (mode == "membership" ? iterations + 2 : 2)
             }
             let calls = TraceFileIO.linkQualificationBenchmarkCanonicalCalls - canonicalBefore
             legacy = nil; selectedPath.removeAll(); latencies.sort()

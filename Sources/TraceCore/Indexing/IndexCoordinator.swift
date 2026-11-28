@@ -300,7 +300,7 @@ public actor IndexCoordinator {
                         missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
                             || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
                     }
-                    if !provenInternalDeletion(prior, missing: state == .missing && missing) {
+                    if !provenInternalDeletion(prior, missing: missing) {
                         uncovered.insert(root.navigationScope(forStoredPath: prior, in: context))
                     }
                 }

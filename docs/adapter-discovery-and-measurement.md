@@ -169,3 +169,8 @@ Absorption CPU uses same-thread counters only around synchronous absorption;
 process CPU spans execution intervals. Setup, producer writes, validation and
 retained waits are outside those intervals. These targeted samples do not replace
 three-pair local performance acceptance.
+
+A former internal file proved missing by its own successful scan can settle even
+when its alias now points to a directory. Unavailable external identities remain
+protected. Top-level diagnostic-write failures retain the command's nonzero exit
+code; outside child ownership, signals collect into the same first-signal state.
