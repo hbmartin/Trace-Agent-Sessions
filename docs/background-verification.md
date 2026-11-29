@@ -108,3 +108,13 @@ checkouts explicitly.
 Finalization failures fail verification and retain terminal diagnostics while always
 restoring signal handlers and the invocation directory. Every phase identifies
 both stdout and stderr logs; summary parsing uses stdout only.
+
+
+Setup metadata commands (`git`, including nested dependency capture, and `xcrun`)
+use the same owned-child lifecycle as test commands with a 30-second watchdog.
+Cancellation joins their bounded cleanup before final receipt settlement; input
+hashing checks cancellation between blocks. Operational work is interruptible;
+cleanup and terminal reporting retain first-signal deferral. A signal-killed child
+records its raw negative return code separately from its normalized shell exit
+status (for example, raw `-9`, exit `137`). Cancellation before launch does not
+record a launch failure.

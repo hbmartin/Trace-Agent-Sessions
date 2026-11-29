@@ -7,6 +7,9 @@ import os
 import re
 import tempfile
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from benchmark_workload_bundle import planned_bundle, install_bundle
 
 BEGIN = "// BEGIN RECONCILIATION ROW MEASUREMENT"
 END = "// END RECONCILIATION ROW MEASUREMENT"
@@ -158,6 +161,7 @@ def original_source(source, *, layout):
 def prepare(root, *, layout, allow_checkout=False):
     if (root / '.git').exists() and not allow_checkout:
         raise ValueError('Use an exported source tree, not a Git checkout')
+    bundle = planned_bundle(root)
     path = root / 'Sources/TraceCore/Database/IndexDatabase.swift'
     incoming = path.read_bytes()
     source = incoming.decode('utf-8')
@@ -173,7 +177,7 @@ def prepare(root, *, layout, allow_checkout=False):
             temporary.replace(path)
         finally:
             if temporary is not None: temporary.unlink(missing_ok=True)
-    return {'instrumentation': 'reconciliation-query-v4', 'layout': layout,
+    return {'instrumentation': 'reconciliation-query-v4', 'layout': layout, 'workloadBundle': install_bundle(bundle),
             'counterDefinitions': {'decodedRows': 'materialized IndexedSourcePath values, not rows visited or physical I/O',
                 'fallbackQueries': 'executed fallback SELECT branches', 'classifications': 'cold or invalidated non-ASCII count queries',
                 'functionRegistrations': 'installed reconciliation matchers including connection setup; legacy layouts install once per fallback query',

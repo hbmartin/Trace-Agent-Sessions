@@ -35,6 +35,7 @@ class LinkQualificationInstrumentationTests(unittest.TestCase):
                 root=Path(temp)
                 a=root/'Sources/TraceCore/Indexing/IndexCoordinator.swift';a.parent.mkdir(parents=True);a.write_text(coordinator)
                 b=root/'Sources/TraceCore/Support/FileIO.swift';b.parent.mkdir(parents=True);b.write_text(bad)
+                (root/'Sources/TraceCore/SessionSource.swift').write_bytes((ROOT/'Sources/TraceCore/SessionSource.swift').read_bytes())
                 with self.assertRaises(ValueError):MODULE.prepare(root,layout='component-index')
                 self.assertEqual(a.read_text(),coordinator)
                 self.assertEqual(b.read_text(),bad)
@@ -44,7 +45,7 @@ class LinkQualificationInstrumentationTests(unittest.TestCase):
     def test_preparation_is_export_only_and_repetition_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
-            for name in ['Sources/TraceCore/Indexing/IndexCoordinator.swift','Sources/TraceCore/Support/FileIO.swift']:
+            for name in ['Sources/TraceCore/Indexing/IndexCoordinator.swift','Sources/TraceCore/Support/FileIO.swift','Sources/TraceCore/SessionSource.swift']:
                 p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes((ROOT/name).read_bytes())
             first=MODULE.prepare(root,layout='component-index');again=MODULE.prepare(root,layout='component-index')
             for name,record in first['files'].items():
@@ -52,3 +53,25 @@ class LinkQualificationInstrumentationTests(unittest.TestCase):
                 self.assertEqual(record['instrumentedSHA256'],again['files'][name]['inputSHA256'])
             (root/'.git').mkdir()
             with self.assertRaisesRegex(ValueError,'exported'):MODULE.prepare(root,layout='component-index')
+
+    def test_verification_counter_is_idempotent_and_preserves_actual_queries(self):
+        source=(ROOT/'Sources/TraceCore/SessionSource.swift').read_text()
+        value=MODULE.transform(source,kind='session-source',layout='component-index')
+        self.assertEqual(MODULE.transform(value,kind='session-source',layout='component-index'),value)
+        section=value[value.index('func verifiedDiscoveryResult('):value.index('func sourceFormat(')]
+        self.assertEqual(section.count('linkQualificationRegularAttributes(atPath: file.url.path)'),2)
+        self.assertIn('file.capturedRegularNonLink ||',section)
+        for bad in [source.replace('FileManager.default.attributesOfItem(atPath: file.url.path)','missing',1), value.replace(MODULE.SOURCE_PROBE,'// LINK QUALIFICATION TYPE CHECKS conflicting')]:
+            with self.assertRaises(ValueError):MODULE.transform(bad,kind='session-source',layout='component-index')
+
+    def test_older_verifier_layout_has_one_explicit_type_check(self):
+        source=(ROOT/'Sources/TraceCore/SessionSource.swift').read_text()
+        start=source.index('        let regular = canonicalMember\n')
+        end=source.index('        files.append(.init',start)
+        baseline=source[:start]+source[end:]
+        value=MODULE.transform(baseline,kind='session-source',layout='pr110')
+        self.assertEqual(MODULE.transform(value,kind='session-source',layout='pr110'),value)
+        section=value[value.index('func verifiedDiscoveryResult('):value.index('func sourceFormat(')]
+        self.assertEqual(section.count('linkQualificationRegularAttributes(atPath: file.url.path)'),1)
+        with self.assertRaises(ValueError):MODULE.transform(source,kind='session-source',layout='pr110')
+        with self.assertRaises(ValueError):MODULE.transform(baseline,kind='session-source',layout='component-index')

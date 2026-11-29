@@ -1,0 +1,13 @@
+{
+  "status": "unrun-publication-requested",
+  "acceptedRecordedSamples": 0,
+  "publicationRequest": {
+    "recordedAt": "2026-11-29T18:46:10.617638+00:00",
+    "instruction": "open ready PR",
+    "context": "User requested publication after being informed that required targeted measurements were waiting on desktop-idle confirmation.",
+    "targetedMeasurements": "unrun",
+    "acceptedPerformanceSamples": 0,
+    "local10PercentAcceptanceClaim": false,
+    "publicationWithIncompleteGate": true
+  }
+}

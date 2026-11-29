@@ -6,6 +6,9 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from benchmark_workload_bundle import planned_bundle, install_bundle
 
 MARKER = '// LINK QUALIFICATION MEASUREMENT v1'
 MEMBER_ANCHOR = '    private var discoveredLinks: [String: DiscoveredLinks] = [:]'
@@ -43,6 +46,25 @@ CANONICAL_PROBE = '''    #if TRACE_CHECKPOINT_BENCHMARK
     // LINK QUALIFICATION MEASUREMENT v1
     private static let linkMeasurementCanonicalCalls = OSAllocatedUnfairLock(initialState: 0)
     public static var linkQualificationBenchmarkCanonicalCalls: Int { linkMeasurementCanonicalCalls.withLock { $0 } }
+    private static let linkMeasurementTypeChecks = OSAllocatedUnfairLock(initialState: 0)
+    public static var linkQualificationBenchmarkTypeChecks: Int { linkMeasurementTypeChecks.withLock { $0 } }
+    static func linkQualificationBenchmarkRecordTypeCheck() { linkMeasurementTypeChecks.withLock { $0 += 1 } }
+    public struct LinkVerificationBenchmark: Sendable {
+        let root: SourceRoot
+        let context: SourceRootPathContext
+        let result: DiscoveryResult
+        public init(root url: URL) throws {
+            let source = ClaudeCodeSource(roots: [url])
+            root = source.roots[0]; context = root.mappingContext
+            result = try source.discoverResult(scopedTo: nil)
+        }
+        public func run() -> (accepted: Int, failures: Int) {
+            let value = verifiedDiscoveryResult(result, agent: root.agent, root: root,
+                capturedContext: context, currentContext: root.mappingContext,
+                configuredRoots: [root], scopes: [root.rootScope(in: context)])
+            return (value.files.count, value.failures.count)
+        }
+    }
     #endif
 '''
 CANONICAL_CALL = '''        #if TRACE_CHECKPOINT_BENCHMARK
@@ -51,9 +73,35 @@ CANONICAL_CALL = '''        #if TRACE_CHECKPOINT_BENCHMARK
 '''
 
 
+SOURCE_PROBE = """// LINK QUALIFICATION TYPE CHECKS v1
+private func linkQualificationRegularAttributes(atPath path: String) throws -> [FileAttributeKey: Any] {
+    #if TRACE_CHECKPOINT_BENCHMARK
+    TraceFileIO.linkQualificationBenchmarkRecordTypeCheck()
+    #endif
+    return try FileManager.default.attributesOfItem(atPath: path)
+}
+
+"""
+
+
 def transform(source, *, kind, layout):
     if layout not in ('pr110', 'component-index'):
         raise ValueError('Unsupported explicit layout: ' + layout)
+    if kind == 'session-source':
+        expected_calls = 1 if layout == 'pr110' else 2
+        start = source.index('func verifiedDiscoveryResult(')
+        end = source.index('func sourceFormat(', start)
+        section = source[start:end]
+        call = 'FileManager.default.attributesOfItem(atPath: file.url.path)'
+        replacement = 'linkQualificationRegularAttributes(atPath: file.url.path)'
+        if SOURCE_PROBE in source:
+            exactly(source, SOURCE_PROBE)
+            if section.count(replacement) != expected_calls or call in section:
+                raise ValueError('Conflicting verification type-check instrumentation')
+            return source
+        if 'LINK QUALIFICATION TYPE CHECKS' in source or section.count(call) != expected_calls:
+            raise ValueError('Missing or duplicate verification type-check anchors')
+        return source[:start] + SOURCE_PROBE + section.replace(call, replacement) + source[end:]
     if kind == 'coordinator':
         expected = coordinator_probe(layout)
         if MARKER in source:
@@ -89,8 +137,10 @@ def atomic_write(path, value):
 def prepare(root, *, layout):
     if (root / '.git').exists():
         raise ValueError('Use an exported source tree, not a Git checkout')
+    bundle = planned_bundle(root)
     files = [('Sources/TraceCore/Indexing/IndexCoordinator.swift', 'coordinator'),
-             ('Sources/TraceCore/Support/FileIO.swift', 'fileio')]
+             ('Sources/TraceCore/Support/FileIO.swift', 'fileio'),
+             ('Sources/TraceCore/SessionSource.swift', 'session-source')]
     outputs = []
     for name, kind in files:
         path = root / name; original = path.read_text()
@@ -101,10 +151,11 @@ def prepare(root, *, layout):
         atomic_write(path, result)
         records[str(path.relative_to(root))] = {'inputSHA256': hashlib.sha256(original.encode()).hexdigest(),
                                                'instrumentedSHA256': hashlib.sha256(result.encode()).hexdigest()}
-    return {'layout': layout, 'instrumentation': MARKER, 'files': records,
+    return {'layout': layout, 'instrumentation': MARKER, 'files': records, 'workloadBundle': install_bundle(bundle),
             'definitions': {'locations': 'retained lexical link locations, including unavailable leaves',
                 'absorptionThreadCPU': 'same-thread CPU inside synchronous discovery absorption only',
-                'canonicalCalls': 'canonicalPath invocations, not syscalls; synchronized counter overhead is included'}}
+                'canonicalCalls': 'canonicalPath invocations, not syscalls; synchronized counter overhead is included',
+                'verificationTypeChecks': 'verification attribute-query calls, not syscalls; synchronous counter overhead included'}}
 
 
 def main():

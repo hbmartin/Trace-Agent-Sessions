@@ -8,6 +8,84 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    func testVerifiedNonRegularRetargetRetiresFormerExternalTarget() async throws {
+        for otherAlias in [false, true] {
+            let parent = try directory(), root = parent.appendingPathComponent("root"), external = parent.appendingPathComponent("external")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: external, withIntermediateDirectories: true)
+            let target = external.appendingPathComponent("a.jsonl"), alias = root.appendingPathComponent("alias.jsonl")
+            let other = root.appendingPathComponent("other.jsonl")
+            try Data(line(1).utf8).write(to: target)
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+            if otherAlias { try FileManager.default.createSymbolicLink(at: other, withDestinationURL: target) }
+            let source = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let coordinator = IndexCoordinator(database: db, sources: [source])
+            await coordinator.indexAll(scope: .proseOnly)
+            let before = try await db.sessions(); XCTAssertEqual(before.count, 1)
+            try FileManager.default.removeItem(at: alias)
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: external)
+            let first = await coordinator.indexAllResult(scope: .proseOnly)
+            let after = try await db.sessions(); XCTAssertEqual(after.count, otherAlias ? 1 : 0)
+            XCTAssertEqual(first.failedFiles, 1)
+            if otherAlias { try FileManager.default.removeItem(at: other) }
+            for _ in 0..<2 {
+                let update = await coordinator.indexAllResult(scope: .proseOnly)
+                let rows = try await db.sessions(); XCTAssertTrue(rows.isEmpty)
+                let reference = SessionNavigationReference(agent: source.agent.rawValue, root: root.path, path: target.path,
+                    externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
+                XCTAssertTrue(try XCTUnwrap(update.navigationCoverage).covers(reference))
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
+        }
+    }
+
+    func testNonRegularLinkWithoutPriorOwnershipKeepsExternalAbsenceUnproven() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root"), external = parent.appendingPathComponent("external")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: external, withIntermediateDirectories: true)
+        let target = external.appendingPathComponent("a.jsonl"), alias = root.appendingPathComponent("alias.jsonl")
+        try Data(line(1).utf8).write(to: target)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+        let source = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        await IndexCoordinator(database: db, sources: [source]).indexAll(scope: .proseOnly)
+        try FileManager.default.removeItem(at: alias)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: external)
+        let reader = IndexCoordinator(database: db, sources: [source])
+        for _ in 0..<2 {
+            let update = await reader.indexAllResult(scope: .proseOnly)
+            let rows = try await db.sessions(); XCTAssertEqual(rows.count, 1)
+            let reference = SessionNavigationReference(agent: source.agent.rawValue, root: root.path, path: target.path,
+                externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
+            XCTAssertFalse(try XCTUnwrap(update.navigationCoverage).covers(reference))
+        }
+    }
+
+    func testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("x.jsonl"), other = root.appendingPathComponent("y.jsonl")
+        try Data(line(1).utf8).write(to: file); try Data(line(2).utf8).write(to: other)
+        let base = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        await IndexCoordinator(database: db, sources: [base]).indexAll(scope: .proseOnly)
+        let initial = try await db.sessions(); XCTAssertEqual(initial.count, 2)
+        let captured = try XCTUnwrap(base.discoverResult(scopedTo: nil).files.first { $0.url.path == file.path })
+        XCTAssertTrue(captured.capturedRegularNonLink)
+        try FileManager.default.removeItem(at: file); try FileManager.default.removeItem(at: other)
+        let context = base.roots[0].mappingContext
+        let verified = verifiedDiscoveryResult(.init(files: [captured]), agent: base.agent, root: base.roots[0],
+            capturedContext: context, currentContext: context, configuredRoots: base.roots, scopes: [base.roots[0].rootScope(in: context)])
+        XCTAssertEqual(verified.files.count, 1, "Captured type is not re-read after enumeration")
+        XCTAssertTrue(verified.failures.isEmpty)
+        let reader = IndexCoordinator(database: db, sources: [CapturedOrdinarySource(base: base, file: captured)])
+        let update = await reader.indexAllResult(scope: .proseOnly)
+        let remaining = try await db.sessions(); XCTAssertEqual(remaining.map(\.sourcePath), [file.path])
+        XCTAssertEqual(update.failedFiles, 1)
+        let reference = SessionNavigationReference(agent: base.agent.rawValue, root: root.path, path: other.path,
+            externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
+        XCTAssertTrue(try XCTUnwrap(update.navigationCoverage).covers(reference))
+    }
+
+
     func testDirectoryRetargetSettlesProvenMissingFormerInternalFile() async throws {
         let parent = try directory(), root = parent.appendingPathComponent("root")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -9158,4 +9236,18 @@ private struct SubtreeDiscoveryFailureSource: SessionSource {
     func hydrate(fileURL: URL, format: SourceFormat, locator: RecordLocator) throws -> HydratedMessage {
         try base.hydrate(fileURL: fileURL, format: format, locator: locator)
     }
+}
+
+private struct CapturedOrdinarySource: SessionSource {
+    let base: ClaudeCodeSource
+    let file: DiscoveredSourceFile
+    var agent: AgentKind { base.agent }
+    var roots: [SourceRoot] { base.roots }
+    var supportsFileScopedDiscovery: Bool { base.supportsFileScopedDiscovery }
+    func discover() throws -> [DiscoveredSourceFile] { [file] }
+    func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult { .init(files: [file]) }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> { base.records(in: file, from: offset, through: boundary) }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialSessionID: String?) -> AsyncThrowingStream<ParsedRecord, Error> { base.records(in: file, from: offset, through: boundary, initialSessionID: initialSessionID) }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialContext: SourceReadContext) -> AsyncThrowingStream<ParsedRecord, Error> { base.records(in: file, from: offset, through: boundary, initialContext: initialContext) }
+    func hydrate(fileURL: URL, format: SourceFormat, locator: RecordLocator) throws -> HydratedMessage { try base.hydrate(fileURL: fileURL, format: format, locator: locator) }
 }

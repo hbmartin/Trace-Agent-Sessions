@@ -1,0 +1,58 @@
+{
+  "candidate": "8980589c9d5ee567ca381d99358ab7f4fa3a5bf4",
+  "nativeEquivalentCandidate": "3d53efb64b3ddfd7bc924acb2deead1bcecf08a1",
+  "baseline": "14a30051eeb968127f6073dc61f20e2d9be08fbf",
+  "selector": "TraceCoreTests.SidecarDependencyTests/testStartupRebuildsStaleSnapshotAndRechecksAfterActivation",
+  "fixedRepetitions": 3,
+  "qualification": "Three predetermined alternating baseline/candidate Debug pairs; all retained. Baseline normal Sources match pinned111 except declared benchmark transformations whose instrumentation is disabled; standalone workload bundle is outside native targets. No failure-rate/root-cause inference.",
+  "runs": [
+    {
+      "label": "watcher-control-1-baseline",
+      "revision": "baseline",
+      "exitCode": 0,
+      "executed": 1,
+      "assertionFailures": 0,
+      "assertions": []
+    },
+    {
+      "label": "watcher-control-1-candidate",
+      "revision": "candidate",
+      "exitCode": 0,
+      "executed": 1,
+      "assertionFailures": 0,
+      "assertions": []
+    },
+    {
+      "label": "watcher-control-2-candidate",
+      "revision": "candidate",
+      "exitCode": 0,
+      "executed": 1,
+      "assertionFailures": 0,
+      "assertions": []
+    },
+    {
+      "label": "watcher-control-2-baseline",
+      "revision": "baseline",
+      "exitCode": 0,
+      "executed": 1,
+      "assertionFailures": 0,
+      "assertions": []
+    },
+    {
+      "label": "watcher-control-3-baseline",
+      "revision": "baseline",
+      "exitCode": 0,
+      "executed": 1,
+      "assertionFailures": 0,
+      "assertions": []
+    },
+    {
+      "label": "watcher-control-3-candidate",
+      "revision": "candidate",
+      "exitCode": 0,
+      "executed": 1,
+      "assertionFailures": 0,
+      "assertions": []
+    }
+  ]
+}
