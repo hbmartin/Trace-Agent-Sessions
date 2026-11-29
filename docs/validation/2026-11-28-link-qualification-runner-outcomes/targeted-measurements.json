@@ -1,0 +1,29 @@
+{
+  "candidate": "238c18079c01c43efb9accaa8fb6c6b57c64fa48",
+  "baseline": "8976b921c1d1217c7984e3a830558b31711639a5",
+  "status": "omitted-by-user",
+  "acceptedSamples": 0,
+  "warmupsPerRevisionPerScenario": 1,
+  "recordedSamplesPerRevisionPerScenario": 5,
+  "plannedScenarios": 17,
+  "plannedTotalAttempts": 204,
+  "local10PercentAcceptanceClaim": false,
+  "definitions": {
+    "qualification": "Actual coordinator membership/partial prune; actual rich enumeration; captured default legacy discovery filtering with one/eight scopes.",
+    "capturedVerification": "Requested regular files are materialized before timing; up to 1000 scopes; both captured case policies.",
+    "canonicalPathCalls": "Instrumented function calls, not a count of filesystem syscalls.",
+    "cpu": "Process CPU is separate from instrumented same-thread synchronous membership/verification CPU.",
+    "footprint": "Physical footprint sampled by native workload; signed retained growth retained.",
+    "cleanup": "Each revision uses its own runner implementation under identical workload code."
+  },
+  "raw": "/Volumes/Pro2T/TraceValidation/link-qualification-runner-outcomes-followup/paired-measurements.json",
+  "omission": {
+    "recordedAt": "2026-11-29T15:17:42.961585+00:00",
+    "clientDate": "2026-11-29",
+    "instruction": "Skip measurements and open the ready PR with that limitation documented.",
+    "targetedMeasurements": "omitted by explicit user instruction",
+    "acceptedPerformanceSamples": 0,
+    "local10PercentAcceptanceClaim": false,
+    "preparedArtifacts": "v3 optimized baseline/candidate builds, transformed-input verification and compiled tools retained; no accepted measurement run"
+  }
+}

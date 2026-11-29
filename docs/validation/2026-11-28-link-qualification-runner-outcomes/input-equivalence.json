@@ -1,0 +1,33 @@
+{
+  "candidate": "238c18079c01c43efb9accaa8fb6c6b57c64fa48",
+  "nativeCandidate": "5951bd6a701a3fd013f27207d612a3612e165217",
+  "nativeInputChanges": [],
+  "harnessAndDocumentationChanges": [
+    "Scripts/benchmark-link-discovery.swift",
+    "Scripts/benchmark-link-qualification.swift",
+    "Scripts/prepare-reconciliation-benchmark.py",
+    "Tests/Scripts/test_reconciliation_benchmark.py",
+    "docs/adapter-discovery-and-measurement.md"
+  ],
+  "sourceHashCount": 143,
+  "nativeRule": "Normal Sources, native tests, and configuration are byte-identical. Standalone harness/preparer, Python harness test and documentation changes were revalidated separately.",
+  "pairedExports": {
+    "baseline": {
+      "revision": "8976b921c1d1217c7984e3a830558b31711639a5",
+      "source": "/Volumes/Pro2T/TraceValidation/link-qualification-runner-outcomes-followup/baseline-v3-source",
+      "sourceCount": 38
+    },
+    "candidate": {
+      "revision": "238c18079c01c43efb9accaa8fb6c6b57c64fa48",
+      "source": "/Volumes/Pro2T/TraceValidation/link-qualification-runner-outcomes-followup/candidate-v3-source",
+      "sourceCount": 38
+    }
+  },
+  "fullPerFileExportVerification": "/Volumes/Pro2T/TraceValidation/link-qualification-runner-outcomes-followup/final-input-verification.json",
+  "vendor": {
+    "checkedInputs": 3015,
+    "changed": [],
+    "headUnchanged": true,
+    "statusUnchanged": true
+  }
+}
