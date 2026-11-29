@@ -88,6 +88,7 @@ def transform(source, *, kind, layout):
     if layout not in ('pr110', 'component-index'):
         raise ValueError('Unsupported explicit layout: ' + layout)
     if kind == 'session-source':
+        expected_calls = 1 if layout == 'pr110' else 2
         start = source.index('func verifiedDiscoveryResult(')
         end = source.index('func sourceFormat(', start)
         section = source[start:end]
@@ -95,10 +96,10 @@ def transform(source, *, kind, layout):
         replacement = 'linkQualificationRegularAttributes(atPath: file.url.path)'
         if SOURCE_PROBE in source:
             exactly(source, SOURCE_PROBE)
-            if section.count(replacement) != 2 or call in section:
+            if section.count(replacement) != expected_calls or call in section:
                 raise ValueError('Conflicting verification type-check instrumentation')
             return source
-        if 'LINK QUALIFICATION TYPE CHECKS' in source or section.count(call) != 2:
+        if 'LINK QUALIFICATION TYPE CHECKS' in source or section.count(call) != expected_calls:
             raise ValueError('Missing or duplicate verification type-check anchors')
         return source[:start] + SOURCE_PROBE + section.replace(call, replacement) + source[end:]
     if kind == 'coordinator':

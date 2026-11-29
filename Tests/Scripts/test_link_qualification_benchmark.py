@@ -63,3 +63,15 @@ class LinkQualificationInstrumentationTests(unittest.TestCase):
         self.assertIn('file.capturedRegularNonLink ||',section)
         for bad in [source.replace('FileManager.default.attributesOfItem(atPath: file.url.path)','missing',1), value.replace(MODULE.SOURCE_PROBE,'// LINK QUALIFICATION TYPE CHECKS conflicting')]:
             with self.assertRaises(ValueError):MODULE.transform(bad,kind='session-source',layout='component-index')
+
+    def test_older_verifier_layout_has_one_explicit_type_check(self):
+        source=(ROOT/'Sources/TraceCore/SessionSource.swift').read_text()
+        start=source.index('        let regular = canonicalMember\n')
+        end=source.index('        files.append(.init',start)
+        baseline=source[:start]+source[end:]
+        value=MODULE.transform(baseline,kind='session-source',layout='pr110')
+        self.assertEqual(MODULE.transform(value,kind='session-source',layout='pr110'),value)
+        section=value[value.index('func verifiedDiscoveryResult('):value.index('func sourceFormat(')]
+        self.assertEqual(section.count('linkQualificationRegularAttributes(atPath: file.url.path)'),1)
+        with self.assertRaises(ValueError):MODULE.transform(source,kind='session-source',layout='pr110')
+        with self.assertRaises(ValueError):MODULE.transform(baseline,kind='session-source',layout='component-index')
