@@ -1,0 +1,112 @@
+{
+  "indexing-first": {
+    "executed": 293,
+    "skipped": 1,
+    "assertionFailures": 0
+  },
+  "app-final": {
+    "executed": 9,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "source-metadata-final": {
+    "executed": 67,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "watcher-sidecar-final": {
+    "executed": 40,
+    "skipped": 0,
+    "assertionFailures": 1
+  },
+  "release-behavior-final": {
+    "executed": 18,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "private-var-supplement": {
+    "executed": 1,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "ownership-core-1": {
+    "executed": 10,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "ownership-core-2": {
+    "executed": 10,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "ownership-core-3": {
+    "executed": 10,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "ownership-core-4": {
+    "executed": 10,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "ownership-core-5": {
+    "executed": 10,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "ownership-app-1": {
+    "executed": 3,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "ownership-app-2": {
+    "executed": 3,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "ownership-app-3": {
+    "executed": 3,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "ownership-app-4": {
+    "executed": 3,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "ownership-app-5": {
+    "executed": 3,
+    "skipped": 0,
+    "assertionFailures": 0
+  },
+  "scripts-harness-final": {
+    "executed": 183,
+    "skipped": 0,
+    "failures": 0
+  },
+  "ownership-scripts-1": {
+    "executed": 10,
+    "skipped": 0,
+    "failures": 0
+  },
+  "ownership-scripts-2": {
+    "executed": 10,
+    "skipped": 0,
+    "failures": 0
+  },
+  "ownership-scripts-3": {
+    "executed": 10,
+    "skipped": 0,
+    "failures": 0
+  },
+  "ownership-scripts-4": {
+    "executed": 10,
+    "skipped": 0,
+    "failures": 0
+  },
+  "ownership-scripts-5": {
+    "executed": 10,
+    "skipped": 0,
+    "failures": 0
+  }
+}
