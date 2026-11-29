@@ -177,3 +177,8 @@ func compileFileLocationPreparation(_ path: String, root: TraceFileIO.CanonicalP
     _ = location.isWithin(root)
     _ = location.matchesCanonicalPath(TraceFileIO.canonicalPath(path))
 }
+
+func compileFixturePlacementClient() throws {
+    _ = try TraceTestHooks.fixtureRoot(for: "TRACE_EXTERNAL_CLIENT_FIXTURE_ROOT")
+    _ = try TraceTestHooks.fixtureRoot(for: "TRACE_EXTERNAL_CLIENT_FIXTURE_ROOT", environment: [:])
+}

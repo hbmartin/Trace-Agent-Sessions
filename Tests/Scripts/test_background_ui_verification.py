@@ -21,6 +21,134 @@ spec.loader.exec_module(module)
 
 
 class BackgroundUIVerificationTests(unittest.TestCase):
+    def test_main_evidence_report_failure_preserves_timeout_exit(self):
+        class BrokenDiagnostics:
+            def write(self, value): raise OSError("stderr unavailable")
+            def flush(self): pass
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"attempt"
+            failure=module.VerificationEvidenceFailed(dict(status="timeout",exitCode=124,error="original timeout"),[OSError("receipt unwritable")])
+            with patch.object(module.sys,'argv',['runner','--selection','Tests/Verification/ui-smoke.json','--output',str(output)]),patch.dict(os.environ,{'CI':'false','GITHUB_ACTIONS':'false'}),patch.object(module.Runner,'command',side_effect=failure),contextlib.redirect_stderr(BrokenDiagnostics()):
+                self.assertEqual(module.main(),124)
+            receipt=json.loads((output/'verification.json').read_text())
+            self.assertEqual(receipt['status'],'failed')
+            self.assertIn('original timeout',receipt['error'])
+            self.assertIn('stderr unavailable',receipt['diagnosticErrors'][0])
+
+    def test_main_late_signal_during_failure_reporting_keeps_first_signal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"attempt"
+            def fail(runner,*args,**kwargs):
+                runner.observe_signal(signal.SIGTERM)
+                raise OSError('original failure')
+            real=module.Runner.report_error
+            def reporting(runner,message):
+                signal.getsignal(signal.SIGINT)(signal.SIGINT,None)
+                real(runner,message)
+            with patch.object(module.sys,'argv',['runner','--selection','Tests/Verification/ui-smoke.json','--output',str(output)]),patch.dict(os.environ,{'CI':'false','GITHUB_ACTIONS':'false'}),patch.object(module.Runner,'command',fail),patch.object(module.Runner,'report_error',reporting):
+                self.assertEqual(module.main(),143)
+            receipt=json.loads((output/'verification.json').read_text())
+            self.assertEqual(receipt['status'],'interrupted')
+            self.assertIn('SIGTERM',receipt['error'])
+
+    def test_receipt_errors_preserve_timeout_and_child_outcomes(self):
+        from unittest.mock import Mock
+        for result in (0, 7, 'timeout', 'launch'):
+            with self.subTest(result=result), tempfile.TemporaryDirectory() as temp:
+                runner = module.Runner(Path(temp)/'attempt', {})
+                save, calls = runner.save, 0
+                def persist():
+                    nonlocal calls
+                    calls += 1
+                    if calls == 2: raise OSError('injected persistence failure')
+                    save()
+                wait = subprocess.TimeoutExpired('fixture', 1) if result == 'timeout' else None
+                launch = OSError('original launch failure') if result == 'launch' else None
+                with patch.object(runner, 'save', side_effect=persist), patch.object(module.subprocess, 'Popen', side_effect=launch, return_value=Mock(pid=123)), patch.object(module, 'cleanup_child'), patch.object(module, 'wait_owned_child', side_effect=wait, return_value=result if isinstance(result,int) else 1):
+                    with self.assertRaises(module.VerificationEvidenceFailed) as caught:
+                        runner.command('fixture', ['fixture'], 1)
+                phase = runner.receipt['phases'][0]
+                expected = 124 if result == 'timeout' else 1 if result == 'launch' else result
+                self.assertEqual(phase['exitCode'], expected)
+                self.assertEqual(phase['commandOutcome']['exitCode'], expected)
+                self.assertEqual(caught.exception.exit_code, expected or 1)
+                self.assertIn('persistence failure', phase['receiptErrors'][0])
+                if result == 'timeout': self.assertEqual(phase['status'], 'timeout')
+                if result == 'launch': self.assertIn('original launch failure', phase['error'])
+
+    def test_handler_restoration_failure_is_fatal_after_timeout(self):
+        from unittest.mock import Mock
+        real = signal.signal
+        previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT,signal.SIGTERM)}
+        injected = False
+        def install(sig, handler):
+            nonlocal injected
+            if sig == signal.SIGINT and handler == previous[sig] and not injected:
+                injected = True
+                raise OSError('restore rejected')
+            return real(sig, handler)
+        try:
+            with tempfile.TemporaryDirectory() as temp:
+                runner = module.Runner(Path(temp)/'attempt', {})
+                with patch.object(module.signal,'signal',side_effect=install),patch.object(module.subprocess,'Popen',return_value=Mock(pid=123)),patch.object(module,'wait_owned_child',side_effect=subprocess.TimeoutExpired('fixture',1)),patch.object(module,'cleanup_child'):
+                    with self.assertRaisesRegex(module.CleanupFailed,'restore rejected'):
+                        runner.command('fixture',['fixture'],1)
+                phase=runner.receipt['phases'][0]
+                self.assertEqual(phase['commandOutcome']['exitCode'],124)
+                self.assertEqual(phase['status'],'cleanup-failed')
+                self.assertIn('restore rejected',phase['handlerRestorationErrors'][0])
+        finally:
+            for sig,handler in previous.items():real(sig,handler)
+
+    def test_handler_installation_interruption_settles_without_launch(self):
+        real=signal.signal
+        previous={sig:signal.getsignal(sig) for sig in (signal.SIGINT,signal.SIGTERM)}
+        def install(sig,handler):
+            if sig==signal.SIGTERM and getattr(handler,'__name__','')=='collect':
+                raise module.RunInterrupted(signal.SIGINT)
+            return real(sig,handler)
+        with tempfile.TemporaryDirectory() as temp:
+            runner=module.Runner(Path(temp)/'attempt',{})
+            with patch.object(module.signal,'signal',side_effect=install),patch.object(module.subprocess,'Popen') as launch:
+                with self.assertRaises(module.RunInterrupted):runner.command('fixture',['fixture'],1)
+            launch.assert_not_called()
+            self.assertEqual(runner.receipt['phases'][0]['status'],'interrupted')
+            self.assertEqual(runner.receipt['phases'][0]['exitCode'],130)
+            self.assertTrue(all(signal.getsignal(sig)==handler for sig,handler in previous.items()))
+
+    def test_late_post_unmask_signal_keeps_first_signal_and_cleanup(self):
+        from unittest.mock import Mock
+        real_mask, real_clock=signal.pthread_sigmask,time.monotonic
+        unmasked=False;injected=False
+        def mask(how,signals):
+            nonlocal unmasked
+            result=real_mask(how,signals)
+            if how==signal.SIG_SETMASK:unmasked=True
+            return result
+        def clock():
+            nonlocal injected
+            if unmasked and not injected:
+                injected=True;raise module.RunInterrupted(signal.SIGINT)
+            return real_clock()
+        def wait(child,timeout,pending):pending.append(signal.SIGTERM);return 0
+        with tempfile.TemporaryDirectory() as temp:
+            runner=module.Runner(Path(temp)/'attempt',{})
+            with patch.object(module.subprocess,'Popen',return_value=Mock(pid=123)),patch.object(module,'wait_owned_child',side_effect=wait),patch.object(module,'cleanup_child',side_effect=module.CleanupFailed('unconfirmed child')),patch.object(module.signal,'pthread_sigmask',side_effect=mask),patch.object(module.time,'monotonic',side_effect=clock):
+                with self.assertRaises(module.RunInterrupted) as caught:runner.command('fixture',['fixture'],1)
+            self.assertTrue(injected);self.assertEqual(caught.exception.signum,signal.SIGTERM)
+            self.assertIn('unconfirmed child',caught.exception.cleanup_error)
+            self.assertEqual(runner.receipt['phases'][0]['exitCode'],143)
+
+    def test_run_owned_first_signal_prevents_successor_launch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runner=module.Runner(Path(temp)/'attempt',{})
+            runner.observe_signal(signal.SIGTERM)
+            with self.assertRaises(module.RunInterrupted) as first:runner.interrupt(signal.SIGINT,None)
+            self.assertEqual(first.exception.signum,signal.SIGTERM)
+            with patch.object(module.subprocess,'Popen') as launch:
+                with self.assertRaises(module.RunInterrupted) as caught:runner.command('successor',['fixture'],1)
+            launch.assert_not_called();self.assertEqual(caught.exception.signum,signal.SIGTERM)
+
     def test_case_final_save_cannot_replace_interruption_or_cleanup_failure(self):
         for failure in (module.RunInterrupted(signal.SIGTERM), KeyboardInterrupt(), module.CleanupFailed("unconfirmed group")):
             with self.subTest(failure=type(failure).__name__), tempfile.TemporaryDirectory() as temp:
@@ -196,7 +324,10 @@ else:
                 with patch.object(runner, 'save', side_effect=save), patch.object(module.subprocess, 'Popen', return_value=Mock(pid=123)), \
                      patch.object(module, 'wait_owned_child', return_value=0), patch.object(module, 'cleanup_child'), contextlib.redirect_stderr(io.StringIO()):
                     with self.assertRaisesRegex(OSError, 'receipt write failure'): runner.command('fixture', ['fixture'], 1)
-                self.assertIn(runner.receipt['phases'][0]['status'], ('failed', 'launch-failed'))
+                phase = runner.receipt['phases'][0]
+                self.assertEqual(phase['status'], 'launch-failed' if failed_save == 1 else 'passed')
+                self.assertEqual(phase['exitCode'], 1 if failed_save == 1 else 0)
+                self.assertTrue(phase['receiptErrors'])
 
     def test_signal_during_launch_failure_save_is_not_lost(self):
         with tempfile.TemporaryDirectory() as temp:

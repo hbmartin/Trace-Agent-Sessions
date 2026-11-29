@@ -34,12 +34,13 @@ private func threadCPU() -> Double {
                 throw NSError(domain: "LinkDiscovery.arguments", code: 1)
             }
             let mode = args[3], lexical = mode.hasPrefix("lexical-")
-            let directory = (ProcessInfo.processInfo.environment["TRACE_BENCHMARK_TMPDIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory).appendingPathComponent("TraceLexical-" + UUID().uuidString, isDirectory: true)
+            let directory = (try TraceTestHooks.fixtureRoot(for: "TRACE_BENCHMARK_TMPDIR")).appendingPathComponent("TraceLexical-" + UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: directory) }
             let before = footprint(), scopes = min(count, 1000)
             var workload: IndexDatabase.ReconciliationDiscoveryBenchmark? = .init(root: directory, count: count,
                 scopeCount: scopes, caseSensitive: mode == "discovery-sensitive", depth: mode == "lexical-deep" ? 6 : 1)
+            if !lexical { try workload!.prepareVerificationFiles() }
             let expectedBytes = workload!.expectedLexicalBytes
             let capturedSensitive = workload!.actualCaseSensitive
             let setup = footprint(), peak = OSAllocatedUnfairLock(initialState: setup)

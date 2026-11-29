@@ -23,23 +23,24 @@ public protocol SessionSource: Sendable {
     func hydrate(fileURL: URL, format: SourceFormat, locator: RecordLocator) throws -> HydratedMessage
 }
 
+enum FileLinkTargetState: Hashable, Sendable { case missing, nonRegular, unavailable }
 enum DiscoveryFailureEvidence: Hashable, Sendable {
     case unknown
-    case fileLink(target: TraceFileIO.CanonicalPath?, missing: Bool)
+    case fileLink(target: TraceFileIO.CanonicalPath?, state: FileLinkTargetState)
 }
 
 private func fileLinkEvidence(at path: String) -> DiscoveryFailureEvidence {
     let target = SourceRoot.discoveryLinkTarget(URL(fileURLWithPath: path, isDirectory: false))
-    var missing = false
-    if let target {
-        do { _ = try FileManager.default.attributesOfItem(atPath: target.path) }
-        catch {
-            let error = error as NSError
-            missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
-                || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
-        }
+    guard let target else { return .fileLink(target: nil, state: .unavailable) }
+    do {
+        let type = try FileManager.default.attributesOfItem(atPath: target.path)[.type] as? FileAttributeType
+        return .fileLink(target: target, state: type == .typeRegular ? .unavailable : .nonRegular)
+    } catch {
+        let error = error as NSError
+        let missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
+            || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
+        return .fileLink(target: target, state: missing ? .missing : .unavailable)
     }
-    return .fileLink(target: target, missing: missing)
 }
 
 private func revalidatedLinkFailure(_ failure: DiscoveryFailure) -> DiscoveryFailure {
@@ -170,7 +171,11 @@ func verifiedDiscoveryResult(
         return acceptsRoot(failure.root, path: failure.path)
     }.map { failure in
         var rebased: DiscoveryFailure
-        if root.scope(forRawPath: failure.path, in: capturedContext) == nil,
+        if case .fileLink = failure.evidence,
+           let lexical = root.lexicalDiscoveryScope(failure.path, in: capturedContext) {
+            rebased = DiscoveryFailure(agent: agent, root: root.url, path: failure.path, message: failure.message,
+                kind: failure.kind, requestedScope: lexical)
+        } else if root.scope(forRawPath: failure.path, in: capturedContext) == nil,
            let lexical = root.lexicalDiscoveryScope(failure.path, in: capturedContext) {
             rebased = DiscoveryFailure(agent: agent, root: root.url, path: failure.path, message: failure.message,
                 kind: failure.kind, requestedScope: lexical)
@@ -186,11 +191,22 @@ func verifiedDiscoveryResult(
     }
     var files: [DiscoveredSourceFile] = []
     for file in result.files {
-        if let failure = file.discoveryFailure,
-           file.agent == agent, acceptsRoot(file.root, path: file.discoveryPath),
-           let lexical = root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext) {
-            if scannedScopes.contains(where: { $0.intersects(lexical.relativeScope) }) {
+        // Failure presence always excludes the candidate, even when its error
+        // belongs to another configured root. Public wrappers may reconstruct
+        // values, so private evidence is an optimization, never admission proof.
+        if let failure = file.discoveryFailure {
+            if file.agent == agent, acceptsRoot(file.root, path: file.discoveryPath),
+               let lexical = root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext),
+               scannedScopes.contains(where: { $0.intersects(lexical.relativeScope) }) {
                 qualifiedFailures.append(.init(failure: revalidatedLinkFailure(failure), scope: lexical))
+            } else if file.agent == agent, sameRoot(file.root),
+                      scopes.contains(where: { $0.relativeScope.isRoot }) {
+                // A wrapper can lose lexical origin as well as failure metadata.
+                // An unverifiable failed value cannot authorize empty discovery.
+                qualifiedFailures += scopes.filter { $0.relativeScope.isRoot }.map {
+                    .init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
+                        message: "Could not verify the unavailable source membership"), scope: $0)
+                }
             }
             continue
         }
@@ -220,6 +236,17 @@ func verifiedDiscoveryResult(
                 qualifiedFailures += scopes.map { .init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
                     message: "The adapter returned an incompatible source identity"), scope: $0) }
             }
+            continue
+        }
+        let regular = canonicalMember
+            ? ((try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType == .typeRegular)
+            : targetType == .typeRegular
+        guard regular else {
+            // Public reconstruction can erase lexical origin. Validate identity
+            // first, then withhold unprovable membership rather than treating an
+            // unavailable canonical spelling as authoritative empty discovery.
+            qualifiedFailures.append(.init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
+                message: "Could not verify the unavailable source membership"), scope: root.rootScope(in: capturedContext)))
             continue
         }
         files.append(.init(agent: agent, root: root.url, canonicalPath: file.canonicalPath,
@@ -254,7 +281,11 @@ func normalizedDiscoveryFailures(
         let scope: SourceRootScope?
         let requested = failure.requestedScope
             ?? failure.requestedScopePath.flatMap { root.scope(forRawPath: $0, in: context) }
-        if let requested,
+        if case .fileLink = failure.evidence, let requested {
+            // The failed input is the lexical link, not the directory or file
+            // spelling to which its unavailable target happens to resolve.
+            scope = requested
+        } else if let requested,
            let mapped,
            !requested.relativeScope.intersects(mapped.relativeScope) {
             scope = requested
@@ -297,7 +328,15 @@ public struct DiscoveryResult: Sendable {
     public var failures: [DiscoveryFailure]
 
     // Legacy array discovery defers these candidates to individual reads.
-    var rejectedFileLinks: [DiscoveredSourceFile] = []
+    struct RejectedFileLink: Sendable {
+        let agent: AgentKind, root: URL, url: URL, format: SourceFormat, failure: DiscoveryFailure
+        func materialize() -> DiscoveredSourceFile {
+            var value = DiscoveredSourceFile(agent: agent, root: root, url: url, format: format)
+            value.discoveryFailure = failure
+            return value
+        }
+    }
+    var rejectedFileLinks: [RejectedFileLink] = []
     public init(files: [DiscoveredSourceFile] = [], failures: [DiscoveryFailure] = []) {
         self.files = files
         self.failures = failures
@@ -338,19 +377,22 @@ public extension SessionSource {
     func discover(scopedTo paths: Set<String>) throws -> [DiscoveredSourceFile] {
         guard !paths.isEmpty else { return [] }
         let matcher = DiscoveryScopeMatcher(paths.map(TraceFileIO.canonicalPath))
-        let contexts = roots.map { ($0, $0.mappingContext) }
+        let contexts = roots.map { root in
+            let context = root.mappingContext
+            return (root, context, matcher.contains(context.scanPath))
+        }
         var rootIdentities: [String: TraceFileIO.CanonicalPath] = [:]
         return try discover().filter { file in
             if matcher.contains(file.canonicalPath) { return true }
             // Preserve lexical membership until verification proves identity and
             // target type. Resolving the leaf here would discard external links.
-            return contexts.contains { root, context in
+            return contexts.contains { root, context, includesRoot in
                 if root.lexicalDiscoveryScope(file.discoveryPath, in: context)
                     .map({ matcher.contains($0.scanPath) }) == true { return true }
                 // A whole-root result claiming this root must reach verification
                 // even when its membership is unproven. Silently dropping it
                 // would turn identity failure into authoritative empty discovery.
-                guard matcher.contains(context.scanPath) else { return false }
+                guard includesRoot else { return false }
                 if file.root.path == root.url.path { return true }
                 let identity = rootIdentities[file.root.path] ?? TraceFileIO.canonicalPath(file.root.path)
                 rootIdentities[file.root.path] = identity
@@ -378,7 +420,7 @@ public extension SessionSource {
         }) {
             throw SessionSourceError.unreadableDirectory(failure.path, failure.message)
         }
-        return result.files + result.rejectedFileLinks
+        return result.files + result.rejectedFileLinks.map { $0.materialize() }
     }
 
     func discoverFilesResult(
@@ -388,7 +430,7 @@ public extension SessionSource {
     ) throws -> DiscoveryResult {
         let manager = FileManager.default
         var files: [DiscoveredSourceFile] = []
-        var rejectedFileLinks: [DiscoveredSourceFile] = []
+        var rejectedFileLinks: [DiscoveryResult.RejectedFileLink] = []
         var failures: [DiscoveryFailure] = []
 
         func itemTypeIfPresent(for url: URL) throws -> FileAttributeType? {
@@ -462,20 +504,12 @@ public extension SessionSource {
                     let resolved = url.resolvingSymlinksInPath()
                     let type = (try? manager.attributesOfItem(atPath: resolved.path)[.type]) as? FileAttributeType
                     if type != .typeRegular {
-                        let target = SourceRoot.discoveryLinkTarget(url)
-                        var missing = false
-                        if let target {
-                            do { missing = try itemTypeIfPresent(for: URL(fileURLWithPath: target.path, isDirectory: false)) == nil }
-                            catch { /* A previously qualified identity stays unpaid. */ }
-                        }
                         let scope = root.lexicalDiscoveryScope(url.path, in: context) ?? rootScope
                         var failure = DiscoveryFailure(agent: agent, root: root.url, path: url.path,
                             message: "The source link target is not currently available", requestedScope: scope)
-                        failure.evidence = .fileLink(target: target, missing: missing)
+                        failure.evidence = fileLinkEvidence(at: url.path)
                         failures.append(failure)
-                        var candidate = DiscoveredSourceFile(agent: agent, root: root.url, url: url, format: format)
-                        candidate.discoveryFailure = failure
-                        rejectedFileLinks.append(candidate)
+                        rejectedFileLinks.append(.init(agent: agent, root: root.url, url: url, format: format, failure: failure))
                         return
                     }
                 }

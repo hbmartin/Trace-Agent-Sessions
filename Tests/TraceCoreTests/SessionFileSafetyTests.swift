@@ -5,7 +5,7 @@ import XCTest
 
 final class SessionFileSafetyTests: XCTestCase {
     private func directory() throws -> URL {
-        let root = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory).appendingPathComponent("TraceSafeSession-\(UUID())")
+        let root = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT")).appendingPathComponent("TraceSafeSession-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         return root
@@ -49,8 +49,8 @@ final class SessionFileSafetyTests: XCTestCase {
             // XCTest's injected session configuration would attach this child to
             // the parent's runner and wait forever instead of running standalone.
             let inherited = ProcessInfo.processInfo.environment
-            var environment = inherited.filter { ["PATH", "HOME", "TMPDIR", "DEVELOPER_DIR"].contains($0.key) }
-            environment["LLVM_PROFILE_FILE"] = (ProcessInfo.processInfo.environment["TRACE_TEST_FIXTURE_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory)
+            var environment = inherited.filter { ["PATH", "HOME", "TMPDIR", "DEVELOPER_DIR", "TRACE_TEST_FIXTURE_ROOT"].contains($0.key) }
+            environment["LLVM_PROFILE_FILE"] = (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT"))
                 .appendingPathComponent("trace-session-child-\(UUID()).profraw").path
             environment["TRACE_SESSION_FILE_CHILD"] = "1"
             child.environment = environment
@@ -65,9 +65,13 @@ final class SessionFileSafetyTests: XCTestCase {
             let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             XCTAssertEqual(child.terminationStatus, 0, "Session-file rejection must be bounded: \(log)")
             XCTAssertTrue(log.contains("Executed 1 test"), "The child must execute the requested regression")
+            if inherited["TRACE_TEST_FIXTURE_ROOT"] != nil {
+                XCTAssertTrue(log.contains("SESSION_FILE_FIXTURE_ROOT:" + (try TraceTestHooks.fixtureRoot(for: "TRACE_TEST_FIXTURE_ROOT")).path), log)
+            }
             return
         }
         let root = try directory(), fifo = root.appendingPathComponent("session.json")
+        print("SESSION_FILE_FIXTURE_ROOT:" + root.deletingLastPathComponent().path)
         XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
         let link = root.appendingPathComponent("alias.jsonl")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: fifo)

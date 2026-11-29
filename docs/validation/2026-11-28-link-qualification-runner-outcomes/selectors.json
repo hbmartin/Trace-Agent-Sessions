@@ -1,0 +1,51 @@
+{
+  "core": [
+    "testDirectoryLinkFailureCannotWithholdWholeTargetDirectory",
+    "testLostIntermediateExternalAliasRetainsLastSuccessfulTarget",
+    "testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource",
+    "testFailedCandidateCannotFallThroughIntoAnotherRoot",
+    "testIncrementalLinkMembershipTouchesOnlyAffectedScope",
+    "testFixtureRootValidationRejectsInvalidOverrides",
+    "testDirectoryRetargetSettlesProvenMissingFormerInternalFile"
+  ],
+  "release": [
+    "testDirectoryLinkFailureCannotWithholdWholeTargetDirectory",
+    "testLostIntermediateExternalAliasRetainsLastSuccessfulTarget",
+    "testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource",
+    "testFailedCandidateCannotFallThroughIntoAnotherRoot",
+    "testIncrementalLinkMembershipTouchesOnlyAffectedScope",
+    "testFixtureRootValidationRejectsInvalidOverrides",
+    "testDirectoryRetargetSettlesProvenMissingFormerInternalFile",
+    "testLegacyDiscoveryKeepsHealthyFilesAndDefersUnavailableLinkReads",
+    "testIsolatedBrokenLinkDoesNotProtectAnUnrelatedRemovedExternalLink",
+    "testDeletedInternalTargetSettlesDespiteRemainingBrokenAlias",
+    "testRetargetedFailedLinkCannotReuseCapturedFailureQualification",
+    "testDuplicateConfiguredRootsCannotTrapVerification",
+    "testLexicalDiscoveryMappingPreservesLiteralComponentsAndCapturedCase",
+    "testReconciliationRejectsMismatchedRootAgentForEveryQueryPolicy",
+    "testUnreadableIntermediateLinkCannotAuthorizeExternalAbsence"
+  ],
+  "races": [
+    "testDirectoryLinkFailureCannotWithholdWholeTargetDirectory",
+    "testLostIntermediateExternalAliasRetainsLastSuccessfulTarget",
+    "testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource",
+    "testFailedCandidateCannotFallThroughIntoAnotherRoot",
+    "testRetargetedFailedLinkCannotReuseCapturedFailureQualification",
+    "testUnreadableIntermediateLinkCannotAuthorizeExternalAbsence",
+    "testUnknownFailedSubtreeWithholdsExternalAbsenceButObservedSiblingQualifies",
+    "testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry",
+    "testPathCacheRollbackAndCommittedCheckpointFailure",
+    "testDirectoryRetargetSettlesProvenMissingFormerInternalFile"
+  ],
+  "app": [
+    "testDirectoryTargetLinkDoesNotHoldDeletedSelectedReader",
+    "testDeletedInternalTargetWithBrokenAliasSettlesSelectedReader",
+    "testTranscriptPreparationPreservesExternalFileLinkOwnerAndControls",
+    "testLiveMetadataIngressEnrollsConfiguredSourceBeforeFallbackPreparation",
+    "testMetadataOutsideTranscriptRootsDoesNotAccumulateNavigationWork",
+    "testCancelledTerminalDeliveryBeforeAdmissionDoesNotPublishOrRead",
+    "testLatestBookmarkAnchorOrExplicitClearWinsOverResetCapture",
+    "testSafetyResetWithoutFileEventsSettlesMissingTargetAndRemapsBookmark"
+  ],
+  "repetitions": 5
+}

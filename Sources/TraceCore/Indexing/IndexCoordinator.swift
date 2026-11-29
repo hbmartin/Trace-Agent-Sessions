@@ -146,22 +146,92 @@ struct ReconciliationLivePaths {
 }
 
 public actor IndexCoordinator {
-    private struct DiscoveredLinks {
-        let context: SourceRootPathContext
-        var targets: [String: String] = [:]
-        var ancestorScopes: Set<RootRelativeScope> = []
-
-        init(_ targets: [String: String], root: SourceRoot, context: SourceRootPathContext) {
-            self.context = context
-            merge(targets, root: root)
+    // Actor-owned component index. Incremental requests touch only their scope;
+    // failed leaves retain the last *successful* target, never a guessed spelling.
+    private final class DiscoveredLinks {
+        struct Entry { let location: String; var target: String? }
+        private final class Node {
+            var children: [String: Node] = [:]
+            var entry: Entry?
+            var count = 0
         }
-        mutating func merge(_ incoming: [String: String], root: SourceRoot) {
-            for (location, target) in incoming {
-                let isNew = targets.updateValue(target, forKey: location) == nil
-                guard isNew, let scope = root.lexicalDiscoveryScope(location, in: context) else { continue }
-                for count in 0...scope.relativeScope.components.count {
-                    ancestorScopes.insert(.init(components: Array(scope.relativeScope.components.prefix(count)),
-                        caseSensitive: context.scanPath.isCaseSensitive))
+        let context: SourceRootPathContext
+        private let root: SourceRoot
+        private let tree = Node()
+        #if DEBUG
+        var maintenanceVisits = 0
+        #endif
+        var count: Int { tree.count }
+        init(root: SourceRoot, context: SourceRootPathContext) { self.root = root; self.context = context }
+        private func components(_ scope: RootRelativeScope) -> [String] {
+            scope.components.map { TraceFileIO.comparisonKey($0, caseSensitive: context.scanPath.isCaseSensitive) }
+        }
+        private func node(_ scope: RootRelativeScope) -> Node? {
+            var current = tree
+            for component in components(scope) {
+                guard let child = current.children[component] else { return nil }
+                current = child
+            }
+            return current
+        }
+        func hasLink(below scope: RootRelativeScope) -> Bool { (node(scope)?.count ?? 0) > 0 }
+        func entries(in scope: RootRelativeScope) -> [Entry] {
+            guard let start = node(scope) else { return [] }
+            var pending = [start], result: [Entry] = []
+            while let next = pending.popLast() {
+                if let entry = next.entry { result.append(entry) }
+                pending.append(contentsOf: next.children.values)
+            }
+            return result
+        }
+        func record(location: String, successfulTarget: String?) {
+            guard let scope = root.lexicalDiscoveryScope(location, in: context) else { return }
+            var current = tree, ancestors = [tree]
+            for component in components(scope.relativeScope) {
+                #if DEBUG
+                maintenanceVisits += 1
+                #endif
+                if current.children[component] == nil { current.children[component] = Node() }
+                current = current.children[component]!
+                ancestors.append(current)
+            }
+            if current.entry == nil { for ancestor in ancestors { ancestor.count += 1 } }
+            current.entry = .init(location: location, target: successfulTarget ?? current.entry?.target)
+        }
+        func prune(scanned: Set<RootRelativeScope>, failed: Set<RootRelativeScope>) {
+            func pruneNode(_ node: Node, _ path: [String], _ exclusions: [RootRelativeScope]) {
+                #if DEBUG
+                maintenanceVisits += 1
+                #endif
+                let scope = RootRelativeScope(components: path, caseSensitive: context.scanPath.isCaseSensitive)
+                if exclusions.contains(where: { $0.contains(scope) }) { return }
+                let descendants = exclusions.filter { scope.contains($0) }
+                if descendants.isEmpty {
+                    node.children.removeAll(); node.entry = nil; node.count = 0
+                    return
+                }
+                if node.entry != nil { node.entry = nil; node.count -= 1 }
+                for key in Array(node.children.keys) {
+                    let child = node.children[key]!, before = child.count
+                    pruneNode(child, path + [key], descendants)
+                    node.count += child.count - before
+                    if child.count == 0 { node.children.removeValue(forKey: key) }
+                }
+            }
+            for scope in scanned {
+                let parts = components(scope)
+                var current = tree, chain: [(Node, String, Node)] = []
+                for part in parts {
+                    guard let child = current.children[part] else { break }
+                    chain.append((current, part, child)); current = child
+                }
+                guard chain.count == parts.count else { continue }
+                let before = current.count
+                pruneNode(current, parts, Array(failed))
+                let delta = current.count - before
+                for (parent, key, child) in chain.reversed() {
+                    parent.count += delta
+                    if child.count == 0 { parent.children.removeValue(forKey: key) }
                 }
             }
         }
@@ -170,10 +240,21 @@ public actor IndexCoordinator {
 
     private func linkMembership(for root: SourceRoot, in context: SourceRootPathContext) -> DiscoveredLinks {
         if let current = discoveredLinks[root.id], current.context == context { return current }
-        let refreshed = DiscoveredLinks(discoveredLinks[root.id]?.targets ?? [:], root: root, context: context)
+        let refreshed = DiscoveredLinks(root: root, context: context)
+        if let previous = discoveredLinks[root.id] {
+            for entry in previous.entries(in: .init(components: [], caseSensitive: previous.context.scanPath.isCaseSensitive)) {
+                refreshed.record(location: entry.location, successfulTarget: entry.target)
+            }
+        }
         discoveredLinks[root.id] = refreshed
         return refreshed
     }
+    #if DEBUG
+    func linkMembershipStateForTesting(root: SourceRoot) -> (count: Int, visits: Int) {
+        let value = linkMembership(for: root, in: root.mappingContext)
+        return (value.count, value.maintenanceVisits)
+    }
+    #endif
     private struct SourceFileKey: Hashable {
         let agent: AgentKind
         let comparisonPath: String
@@ -192,25 +273,46 @@ public actor IndexCoordinator {
     // Deletion and navigation use the same captured discovery qualification.
     private static func uncoveredDiscoveryScopes(
         _ failures: [NormalizedDiscoveryFailure], root: SourceRoot,
-        context: SourceRootPathContext, scanned: Set<RootRelativeScope>, links: [String: String]
+        context: SourceRootPathContext, scanned: Set<RootRelativeScope>, links: DiscoveredLinks
     ) -> Set<RootRelativeScope> {
         var uncovered = Set(failures.map(\.relativeScope))
+        func provenInternalDeletion(_ target: String, missing: Bool) -> Bool {
+            missing && root.relativeScope(forStoredPath: target, in: context).map { path in
+                scanned.contains { $0.contains(path) }
+            } == true
+        }
         for failure in failures {
+            let priorTargets = links.entries(in: failure.relativeScope).compactMap(\.target)
             switch failure.failure.evidence {
-            case let .fileLink(target?, missing):
-                let internalScope = root.relativeScope(forStoredPath: target.path, in: context)
-                let provesInternalDeletion = missing && internalScope.map { path in scanned.contains { $0.contains(path) } } == true
-                if !provesInternalDeletion { uncovered.insert(root.navigationScope(forStoredPath: target.path, in: context)) }
-            case .fileLink(nil, _), .unknown:
-                for (location, target) in links {
-                    if root.lexicalDiscoveryScope(location, in: context).map({ failure.relativeScope.contains($0.relativeScope) }) == true {
-                        uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
+            case let .fileLink(target, state):
+                if state != .nonRegular, let target,
+                   !provenInternalDeletion(target.path, missing: state == .missing) {
+                    uncovered.insert(root.navigationScope(forStoredPath: target.path, in: context))
+                }
+                for prior in priorTargets {
+                    // A missing internal former target can settle only under its
+                    // own successful discovery scope. Unavailable intermediates
+                    // must not convert a prior identity into a guessed new one.
+                    var missing = false
+                    do { _ = try FileManager.default.attributesOfItem(atPath: prior) }
+                    catch {
+                        let error = error as NSError
+                        missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
+                            || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
+                    }
+                    if !provenInternalDeletion(prior, missing: missing) {
+                        uncovered.insert(root.navigationScope(forStoredPath: prior, in: context))
                     }
                 }
-                let type = (try? FileManager.default.attributesOfItem(atPath: failure.failure.path)[.type]) as? FileAttributeType
-                if type != .typeRegular {
+                if state != .nonRegular && (target == nil || priorTargets.isEmpty) {
                     uncovered.insert(.init(components: ["\0external"], caseSensitive: true))
                 }
+            case .unknown:
+                for target in priorTargets {
+                    uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
+                }
+                let type = (try? FileManager.default.attributesOfItem(atPath: failure.failure.path)[.type]) as? FileAttributeType
+                if type != .typeRegular { uncovered.insert(.init(components: ["\0external"], caseSensitive: true)) }
             }
         }
         return uncovered
@@ -780,22 +882,14 @@ public actor IndexCoordinator {
                 let prior = linkMembership(for: root, in: mappingContext)
                 let scannedScopes = Set(scopes.map(\.relativeScope))
                 let uncovered = Self.uncoveredDiscoveryScopes(result.failures, root: root,
-                    context: mappingContext, scanned: scannedScopes, links: prior.targets)
-                // A failed leaf remains known, but successful enumeration can
-                // retire unrelated vanished aliases even when another leaf failed.
+                    context: mappingContext, scanned: scannedScopes, links: prior)
+                prior.prune(scanned: scannedScopes, failed: Set(result.failures.map(\.relativeScope)))
+                for (location, target) in links { prior.record(location: location, successfulTarget: target) }
                 for failure in result.failures {
-                    if case let .fileLink(target?, _) = failure.failure.evidence,
-                       let lexical = root.lexicalDiscoveryScope(failure.failure.path, in: mappingContext) {
-                        links[lexical.scanPath.path] = target.path
+                    if case .fileLink = failure.failure.evidence {
+                        prior.record(location: failure.failure.path, successfulTarget: nil)
                     }
                 }
-                var retained = prior.targets.filter { location, _ in
-                    guard let lexical = root.lexicalDiscoveryScope(location, in: mappingContext) else { return false }
-                    return !scannedScopes.contains(where: { $0.contains(lexical.relativeScope) })
-                        || result.failures.contains(where: { $0.relativeScope.contains(lexical.relativeScope) })
-                }
-                retained.merge(links, uniquingKeysWith: { _, new in new })
-                discoveredLinks[root.id] = .init(retained, root: root, context: mappingContext)
                 discoveryAttempts.append(.init(
                     source: source, root: root, mappingContext: mappingContext,
                     scannedScopes: scannedScopes, capturedScopes: scopes.map(\.scanPath),
@@ -823,7 +917,7 @@ public actor IndexCoordinator {
                     capturedScopes: scopes.map(\.scanPath),
                     failures: deduplicatedNormalizedDiscoveryFailures(failures),
                     uncoveredScopes: Self.uncoveredDiscoveryScopes(failures, root: root, context: mappingContext,
-                        scanned: Set(scopes.map(\.relativeScope)), links: linkMembership(for: root, in: mappingContext).targets)
+                        scanned: Set(scopes.map(\.relativeScope)), links: linkMembership(for: root, in: mappingContext))
                 ))
             }
 
@@ -866,7 +960,7 @@ public actor IndexCoordinator {
                             let membership = linkMembership(for: root, in: context)
                             let scopes = Self.minimalRootScopes(
                                 discoveryPaths.compactMap {
-                                    root.lexicalDiscoveryScope($0, in: context).map { membership.ancestorScopes.contains($0.relativeScope) } == true
+                                    root.lexicalDiscoveryScope($0, in: context).map { membership.hasLink(below: $0.relativeScope) } == true
                                         ? root.rootScope(in: context)
                                         : root.reconciliationScope(forRawPath: $0, in: context)
                                 }

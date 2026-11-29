@@ -1,0 +1,37 @@
+{
+  "baseline": "8976b921c1d1217c7984e3a830558b31711639a5",
+  "candidate": "5951bd6a701a3fd013f27207d612a3612e165217",
+  "selector": "TraceCoreTests.SidecarDependencyTests/testRelevantChangesSurviveWatcherReplacement",
+  "configuration": "Debug for both",
+  "fixedRepetitions": 3,
+  "qualification": "Three predetermined runs retained regardless of pass/fail; no root-cause or failure-rate claim. Export has flag-gated instrumentation disabled and an unused synchronized fixture helper.",
+  "runs": [
+    {
+      "label": "baseline-sidecar-reproduction-1",
+      "exitCode": 0,
+      "executed": 1,
+      "assertionFailures": 0,
+      "assertions": []
+    },
+    {
+      "label": "baseline-sidecar-reproduction-2",
+      "exitCode": 1,
+      "executed": 1,
+      "assertionFailures": 1,
+      "assertions": [
+        {
+          "file": "SidecarDependencyTests.swift",
+          "line": 889,
+          "message": "XCTAssertTrue failed - unrelated traffic must not reach the callback"
+        }
+      ]
+    },
+    {
+      "label": "baseline-sidecar-reproduction-3",
+      "exitCode": 0,
+      "executed": 1,
+      "assertionFailures": 0,
+      "assertions": []
+    }
+  ]
+}
