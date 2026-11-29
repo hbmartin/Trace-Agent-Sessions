@@ -141,7 +141,7 @@ bounded session-file child) and TRACE_BENCHMARK_TMPDIR
 and `benchmark-link-qualification.swift`). Both retain system-temporary-directory defaults when unset. Python
 fixture checks use their standard TMPDIR. Use the same explicit native workload
 root for baseline and candidate; record its volume and permission policy. No
-application setting, normal indexing path, or public Swift signature changes.
+application setting or normal indexing path changes. `TraceTestHooks.fixtureRoot(for:environment:)` is an additive public verification helper; there is no breaking public API change.
 
 
 ## Link qualification follow-up
@@ -180,3 +180,36 @@ fixtures before timing. Lexical-only modes retain metadata-only fixtures. This
 keeps current eligibility validation in the measured path rather than bypassing
 it to accept nonexistent synthetic files. Reconciliation instrumentation v4
 adds this setup helper; row/counter meanings are unchanged.
+
+
+## Verified retargets and standalone workloads
+
+A revalidated directory/nonregular target retires the alias's known former file;
+other live aliases retain their ownership. The lexical location remains tracked.
+Missing or unreadable targets preserve prior identities, and unknown former
+ownership continues withholding external absence. Built-in ordinary discovery
+carries private captured type provenance; verification reuses it without another
+attribute query. Reconstructed public values still require conservative validation.
+If an ordinary file disappears afterward, ingestion fences that file without
+blocking unrelated deletion cleanup.
+
+Both committed preparers stage a hashed workload bundle containing the three
+Swift workloads and `Scripts/BenchmarkFixtureRoot.swift`. Run the current
+preparer against each exported baseline/candidate tree. Compile the shared file
+alongside the selected workload, for example:
+
+```sh
+xcrun swiftc -O -parse-as-library -DTRACE_CHECKPOINT_BENCHMARK \
+  -F "$PRODUCTS" -F "$PRODUCTS/PackageFrameworks" -I "$PRODUCTS" \
+  -framework TraceCore -framework GRDB \
+  "$EXPORT/Scripts/BenchmarkFixtureRoot.swift" \
+  "$EXPORT/Scripts/benchmark-link-qualification.swift" -o "$TOOL"
+```
+
+The shared resolver has no TraceCore dependency. No uncommitted Core compatibility
+helper is needed. Retain both preparers' source/instrumentation and workload-bundle
+hashes. The `ordinary` link workload captures built-in regular files before timing,
+then measures actual verification with attribute-query counts. These counts are
+API calls, not filesystem syscalls. The pinned #111 and candidate use identical
+instrumentation and harnesses; setup, controls, validation and idle remain outside
+execution timing. Unsupported historical layouts must fail explicitly.

@@ -38,7 +38,7 @@ private func record(_ session: String, _ index: Int) -> Data {
                 throw NSError(domain: "IncrementalReconciliation.arguments", code: 1)
             }
             let before = footprint()
-            let directory = (try TraceTestHooks.fixtureRoot(for: "TRACE_BENCHMARK_TMPDIR")).appendingPathComponent("TraceIncremental-" + UUID().uuidString)
+            let directory = (try BenchmarkFixtureRoot.resolve(for: "TRACE_BENCHMARK_TMPDIR")).appendingPathComponent("TraceIncremental-" + UUID().uuidString)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: directory) }
             let roots = [directory.appendingPathComponent("sessions"), directory.appendingPathComponent("other")]

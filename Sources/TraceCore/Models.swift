@@ -509,6 +509,8 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
     public let format: SourceFormat
     let canonicalPath: TraceFileIO.CanonicalPath
     let discoveryPath: String
+    // Set only by captured built-in enumeration; public reconstruction stays unqualified.
+    var capturedRegularNonLink = false
     // Healthy discovery values pay one optional reference, not an inline copy
     // of a failure's strings, scopes and target qualification.
     private final class FailureStorage: Sendable {

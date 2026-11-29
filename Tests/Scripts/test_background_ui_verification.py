@@ -21,6 +21,102 @@ spec.loader.exec_module(module)
 
 
 class BackgroundUIVerificationTests(unittest.TestCase):
+
+    def test_signal_killed_child_normalizes_exit_and_keeps_raw_return(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runner = module.Runner(Path(temp)/'attempt', {})
+            self.assertEqual(runner.command('killed', [sys.executable, '-c',
+                'import os,signal;os.kill(os.getpid(),signal.SIGKILL)'], 5), 137)
+            phase = runner.receipt['phases'][0]
+            self.assertEqual(phase['commandOutcome']['rawReturnCode'], -9)
+            self.assertEqual(phase['commandOutcome']['exitCode'], 137)
+            self.assertEqual(phase['status'], 'failed')
+
+    def test_prelaunch_interruption_has_no_launch_error(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runner = module.Runner(Path(temp)/'attempt', {})
+            runner.observe_signal(signal.SIGTERM)
+            with patch.object(module.subprocess, 'Popen') as launch:
+                with self.assertRaises(module.RunInterrupted):
+                    runner.command('unstarted', ['unused'], 5)
+            launch.assert_not_called()
+            phase = runner.receipt['phases'][0]
+            self.assertEqual(phase['status'], 'interrupted')
+            self.assertEqual(phase['exitCode'], 143)
+            self.assertNotIn('launchError', phase)
+            self.assertNotIn('processGroupID', phase)
+
+    def test_owned_metadata_capture_preserves_working_directory_and_timeout(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runner = module.Runner(Path(temp)/'attempt', {})
+            value = runner.capture('metadata', [sys.executable, '-c',
+                'import os;print(os.getcwd())'], 5, cwd=Path(temp))
+            self.assertEqual(Path(value.decode().strip()).resolve(), Path(temp).resolve())
+            self.assertEqual(runner.receipt['phases'][0]['cwd'], str(Path(temp)))
+            with self.assertRaises(module.VerificationCommandFailed) as caught:
+                runner.capture('metadata', [sys.executable, '-c', 'import time;time.sleep(30)'], .05, cwd=Path(temp))
+            self.assertEqual(caught.exception.exit_code, 124)
+            phase = runner.receipt['phases'][-1]
+            self.assertEqual(phase['commandOutcome']['status'], 'timeout')
+            self.assertFalse(module.process_group_members(phase['processGroupID']))
+
+    def test_main_metadata_interruption_joins_child_before_final_receipt(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)/'attempt'
+            children = []
+            real_wait = module.wait_owned_child
+            def wait(child, timeout, pending):
+                children.append(child)
+                signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+                return real_wait(child, timeout, pending)
+            def capture(repo, *, runner=None, **kwargs):
+                self.assertIsNotNone(runner)
+                return runner.capture('held-git', [sys.executable, '-c', 'import time;time.sleep(30)'], 30, cwd=repo)
+            with patch.object(module.sys, 'argv', ['runner', '--selection', 'Tests/Verification/ui-smoke.json', '--output', str(output)]), \
+                 patch.dict(os.environ, {'CI':'false','GITHUB_ACTIONS':'false'}), \
+                 patch.object(module, 'capture_inputs', side_effect=capture), patch.object(module, 'wait_owned_child', side_effect=wait):
+                self.assertEqual(module.main(), 143)
+            self.assertEqual(len(children), 1)
+            self.assertIsNotNone(children[0].returncode)
+            self.assertFalse(module.process_group_members(children[0].pid))
+            receipt = json.loads((output/'verification.json').read_text())
+            self.assertEqual(receipt['status'], 'interrupted')
+            self.assertEqual(receipt['phases'][0]['status'], 'interrupted')
+            self.assertEqual(receipt['finalInputVerification'], 'not completed after interruption')
+
+    def test_metadata_timeout_preserves_main_exit_code(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)/'attempt'
+            def capture(repo, *, runner=None, **kwargs):
+                return runner.capture('held-git', [sys.executable, '-c', 'import time;time.sleep(30)'], .05, cwd=repo)
+            with patch.object(module.sys, 'argv', ['runner', '--selection', 'Tests/Verification/ui-smoke.json', '--output', str(output)]), \
+                 patch.dict(os.environ, {'CI':'false','GITHUB_ACTIONS':'false'}), patch.object(module, 'capture_inputs', side_effect=capture):
+                self.assertEqual(module.main(), 124)
+            receipt = json.loads((output/'verification.json').read_text())
+            self.assertEqual(receipt['phases'][0]['commandOutcome']['exitCode'], 124)
+            self.assertIn('timeout', receipt['error'])
+
+    def test_input_hashing_checks_cancellation_between_blocks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/'large'; path.write_bytes(b'x' * (3 * 1024 * 1024))
+            checks = []
+            def check():
+                checks.append(True)
+                if len(checks) == 4: raise module.RunInterrupted(signal.SIGTERM)
+            with self.assertRaises(module.RunInterrupted):
+                module.file_sha256(path, check_cancelled=check)
+            self.assertEqual(len(checks), 4)
+
+    def test_cancelled_finalization_does_not_start_input_commands(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runner = module.Runner(Path(temp)/'attempt', {})
+            runner.observe_signal(signal.SIGTERM)
+            with patch.object(module, 'capture_inputs') as capture, patch.object(module, 'product_hashes') as products:
+                code = module.finalize_verification(runner, ROOT, Path(temp), {'revision':'fixture'}, {}, runner.pending_signals, 1)
+            capture.assert_not_called(); products.assert_not_called()
+            self.assertEqual(code, 143)
+            self.assertEqual(runner.receipt['status'], 'interrupted')
+
     def test_main_evidence_report_failure_preserves_timeout_exit(self):
         class BrokenDiagnostics:
             def write(self, value): raise OSError("stderr unavailable")
@@ -470,9 +566,9 @@ else:
     def invoke(self, output, exports=None, *, selection="Tests/Verification/ui-smoke.json", timeout=360, inputs=None, derived=None, commands=None):
         exports = iter(exports or [{"passedTests": 1}, {"passedTests": 1}])
         selectors = module.load_selection(ROOT / "Tests/Verification/ui-smoke.json")
-        def command(runner, label, args, watchdog):
+        def command(runner, label, args, watchdog, *, cwd=None):
             if commands is not None: commands.append((label, args))
-            if label in ("toolchain", "macOS"):
+            if label in ("toolchain", "macOS") or label.startswith("sdk-"):
                 (runner.output / (label + ".log")).write_text("fixture")
             elif label == "build":
                 self.products(Path(runner.receipt["derivedData"]))
@@ -1045,11 +1141,12 @@ os._exit(0)
             def manifest(path,sdk):
                 observed.append(sdk)
                 return original(path,sdk)
+            commands=[]
             with patch.object(module,"prepared_manifest",side_effect=manifest):
-                self.assertEqual(self.invoke(Path(temp)/"attempt",derived=derived),0)
+                self.assertEqual(self.invoke(Path(temp)/"attempt",derived=derived,commands=commands),0)
             self.assertEqual(observed,["fixture"])
-            source=(ROOT/'Scripts/run-selected-ui-verification.py').read_text()
-            self.assertEqual(source.count('subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-version"]'),1)
+            self.assertEqual([args for label,args in commands if label.startswith("sdk-")],
+                [["xcrun", "--sdk", "macosx", "--show-sdk-version"]])
 
     def test_finalization_seam_survives_extra_inventory_and_selection_size(self):
         original=module.verify_preparation

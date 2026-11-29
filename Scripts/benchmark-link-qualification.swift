@@ -44,11 +44,11 @@ private struct CapturedLegacySource: SessionSource {
         do {
             let args = CommandLine.arguments
             guard args.count == 4, let count = Int(args[1]), [1000,10000].contains(count),
-                  ["membership", "membership-prune", "rich", "legacy-1", "legacy-8"].contains(args[3]) else {
+                  ["membership", "membership-prune", "rich", "ordinary", "legacy-1", "legacy-8"].contains(args[3]) else {
                 throw NSError(domain: "LinkQualification.arguments", code: 1)
             }
             let mode = args[3], before = footprint(), manager = FileManager.default
-            let directory = try TraceTestHooks.fixtureRoot(for: "TRACE_BENCHMARK_TMPDIR").appendingPathComponent("TraceLinkQualification-" + UUID().uuidString)
+            let directory = try BenchmarkFixtureRoot.resolve(for: "TRACE_BENCHMARK_TMPDIR").appendingPathComponent("TraceLinkQualification-" + UUID().uuidString)
             try manager.createDirectory(at: directory, withIntermediateDirectories: true)
             defer { try? manager.removeItem(at: directory) }
             let root = directory.appendingPathComponent("root")
@@ -56,6 +56,7 @@ private struct CapturedLegacySource: SessionSource {
             let selected = root.appendingPathComponent("selected.jsonl"), external = directory.appendingPathComponent("external.jsonl")
             let source = ClaudeCodeSource(roots: [root])
             var coordinator: IndexCoordinator?, database: IndexDatabase?, legacy: CapturedLegacySource?
+            var verification: TraceFileIO.LinkVerificationBenchmark?
             var selectedPath: Set<String> = []
             if mode.hasPrefix("membership") {
                 try record(0).write(to: selected); try record(100).write(to: external)
@@ -69,6 +70,9 @@ private struct CapturedLegacySource: SessionSource {
                 if mode == "membership-prune" {
                     for index in 0..<(count/2) { try manager.removeItem(at: root.appendingPathComponent("link-\(index).jsonl")) }
                 }
+            } else if mode == "ordinary" {
+                for index in 0..<count { try record(index).write(to: root.appendingPathComponent("file-\(index).jsonl")) }
+                verification = try .init(root: root)
             } else if mode == "rich" {
                 for index in 0..<count {
                     let file = root.appendingPathComponent("file-\(index).jsonl")
@@ -100,6 +104,7 @@ private struct CapturedLegacySource: SessionSource {
             defer { sampler.cancel() }
             let iterations = mode == "membership-prune" ? 1 : 5
             let canonicalBefore = TraceFileIO.linkQualificationBenchmarkCanonicalCalls
+            let typesBefore = TraceFileIO.linkQualificationBenchmarkTypeChecks
             let absorptionBefore = await coordinator?.linkQualificationBenchmarkState().absorptionThreadCPU ?? 0
             var elapsed = 0.0, process = 0.0, executionCPU = 0.0, correct = true, latencies: [Double] = []
             for index in 0..<iterations {
@@ -117,6 +122,8 @@ private struct CapturedLegacySource: SessionSource {
                 } else if mode == "membership-prune" {
                     let result = await coordinator!.indexAllResult(scope: .proseOnly)
                     observed = (result.failedFiles, result.phase == .complete ? 0 : 1)
+                } else if mode == "ordinary" {
+                    let result = verification!.run(); observed = (result.accepted, result.failures)
                 } else if mode == "rich" {
                     let result = try source.discoverResult(scopedTo: [root.path])
                     observed = (result.files.count, result.failures.count)
@@ -125,7 +132,7 @@ private struct CapturedLegacySource: SessionSource {
                 if !mode.hasPrefix("membership") { executionCPU += threadCPU() - startThread }
                 elapsed += duration; process += cpu; latencies.append(duration)
                 // All validation is outside the measured intervals.
-                let expected = mode == "rich" ? (count/10,count-count/10) : mode == "membership-prune" ? (1,0) : (1,0)
+                let expected = mode == "ordinary" ? (count,0) : mode == "rich" ? (count/10,count-count/10) : (1,0)
                 correct = correct && observed == expected
             }
             let state = await coordinator?.linkQualificationBenchmarkState()
@@ -137,7 +144,8 @@ private struct CapturedLegacySource: SessionSource {
                 correct = correct && statistics.messageCount == (mode == "membership" ? iterations + 2 : 2)
             }
             let calls = TraceFileIO.linkQualificationBenchmarkCanonicalCalls - canonicalBefore
-            legacy = nil; selectedPath.removeAll(); latencies.sort()
+            let typeChecks = TraceFileIO.linkQualificationBenchmarkTypeChecks - typesBefore
+            legacy = nil; verification = nil; selectedPath.removeAll(); latencies.sort()
             sampler.cancel(); _ = try? await sampler.value
             try await Task.sleep(for: .seconds(2))
             let retained = footprint()
@@ -146,6 +154,8 @@ private struct CapturedLegacySource: SessionSource {
                 "executionCPUDefinition": mode.hasPrefix("membership") ? "Synchronous discovery-absorption thread CPU only; excludes actor suspension and remaining indexing work" : "Same-thread CPU around synchronous scoped discovery only",
                 "processCPUDefinition": "Workload process CPU over execution intervals; includes sampler; excludes setup, producers, correctness checks, and retained wait",
                 "maximumExecutionLatencySeconds": latencies.last ?? 0, "canonicalizationCalls": calls,
+                "verificationTypeChecks": typeChecks,
+                "verificationTypeCheckDefinition": "Verification attribute queries, not syscalls; counter overhead included",
                 "canonicalizationDefinition": "canonicalPath calls, not syscalls; synchronized counter overhead included",
                 "retainedMembershipLocations": state?.locations ?? 0, "prePayloadFootprintBytes": before,
                 "postSetupFootprintBytes": setup, "sampledPeakFootprintBytes": peak.withLock { $0 },

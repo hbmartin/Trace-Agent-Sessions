@@ -84,13 +84,18 @@ def error_description(error: BaseException) -> str:
     return f"{type(error).__name__}: {str(error) or ('Interrupted by SIGINT' if isinstance(error, KeyboardInterrupt) else 'No further details')}"
 
 
-def capture_inputs(repo: Path, *, vendor: bool = False) -> dict:
+def capture_inputs(repo: Path, *, vendor: bool = False, runner=None) -> dict:
+    check = runner.check_cancelled if runner is not None else lambda: None
     def git(*args: str) -> bytes:
-        return subprocess.check_output(["git", *args], cwd=repo)
+        check()
+        if runner is not None:
+            return runner.capture("inputs", ["git", *args], 30, cwd=repo)
+        return subprocess.check_output(["git", *args], cwd=repo, timeout=30)
     files, submodules = {}, {}
     for entry in git("ls-files", "--stage", "-z").split(b"\0"):
         if not entry:
             continue
+        check()
         metadata, name = entry.split(b"\t", 1)
         mode, blob, stage = metadata.decode().split()
         name = os.fsdecode(name)
@@ -100,23 +105,27 @@ def capture_inputs(repo: Path, *, vendor: bool = False) -> dict:
         if mode == "160000":
             initialized = path.is_dir() and (path / ".git").exists()
             if initialized:
-                boundary = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], cwd=path, text=True).strip())
+                boundary_bytes = (runner.capture("inputs", ["git", "rev-parse", "--show-toplevel"], 30, cwd=path)
+                    if runner is not None else subprocess.check_output(["git", "rev-parse", "--show-toplevel"], cwd=path, timeout=30))
+                boundary = Path(boundary_bytes.decode().strip())
                 initialized = boundary.resolve() == path.resolve()
             submodules[name] = {"initialized": initialized, "gitlink": blob}
             if initialized:
-                submodules[name]["inputs"] = capture_inputs(path, vendor=True)
+                submodules[name]["inputs"] = capture_inputs(path, vendor=True, runner=runner)
         else:
-            data = os.fsencode(os.readlink(path)) if path.is_symlink() else path.read_bytes() if path.is_file() else b""
-            files[name] = {"mode": mode, "present": path.exists() or path.is_symlink(), "sha256": hashlib.sha256(data).hexdigest()}
+            digest = (hashlib.sha256(os.fsencode(os.readlink(path))).hexdigest() if path.is_symlink()
+                else file_sha256(path, check_cancelled=check) if path.is_file() else hashlib.sha256(b"").hexdigest())
+            files[name] = {"mode": mode, "present": path.exists() or path.is_symlink(), "sha256": digest}
     untracked = {}
     for raw in git("ls-files", "--others", "--exclude-standard", "-z").split(b"\0"):
         if not raw:
             continue
+        check()
         name = os.fsdecode(raw)
         path = repo / name
         if (vendor or name.split("/")[0] in ("Sources", "Tests", "Scripts")) and "__pycache__" not in path.parts:
             if path.is_file() and not path.is_symlink():
-                untracked[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+                untracked[name] = file_sha256(path, check_cancelled=check)
     return {"revision": git("rev-parse", "HEAD").decode().strip(), "files": files,
             "untrackedInputs": untracked, "submodules": submodules,
             "trackedDiffSHA256": hashlib.sha256(git("diff", "HEAD", "--binary")).hexdigest()}
@@ -258,10 +267,16 @@ def prepared_manifest(derived: Path, sdk: str) -> Path:
     return expected
 
 
-def file_sha256(path: Path) -> str:
+def file_sha256(path: Path, *, check_cancelled=lambda: None) -> str:
     digest = hashlib.sha256()
+    check_cancelled()
     with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
+        while True:
+            check_cancelled()
+            block = stream.read(1024 * 1024)
+            check_cancelled()
+            if not block:
+                break
             digest.update(block)
     return digest.hexdigest()
 
@@ -353,11 +368,19 @@ class VerificationEvidenceFailed(OSError):
                          "; ".join(map(error_description, errors)))
 
 
+class VerificationCommandFailed(Exception):
+    def __init__(self, phase: dict):
+        self.exit_code = phase["exitCode"]
+        super().__init__("Metadata command failed: " + json.dumps(phase["commandOutcome"]) +
+            "; inspect " + phase["log"] + " and " + phase["stderrLog"])
+
+
 class Runner:
     def __init__(self, output: Path, metadata: dict):
         output.mkdir(parents=True, exist_ok=False)
         self.output, self.receipt = output, dict(metadata, phases=[], tests=[], status="running")
         self.pending_signals: list[int] = []
+        self.capture_count = 0
         self.save()
 
     def observe_signal(self, error_or_signal):
@@ -369,6 +392,19 @@ class Runner:
 
     def interrupt(self, signum, frame):
         raise self.observe_signal(signum)
+
+    def check_cancelled(self):
+        if self.pending_signals:
+            raise self.observe_signal(self.pending_signals[0])
+
+    def capture(self, label: str, args: list[str], timeout: int, *, cwd: Path) -> bytes:
+        self.check_cancelled()
+        self.capture_count += 1
+        label = f"{label}-{self.capture_count:03d}"
+        if self.command(label, args, timeout, cwd=cwd):
+            raise VerificationCommandFailed(self.receipt["phases"][-1])
+        self.check_cancelled()
+        return (self.output / (label + ".log")).read_bytes()
 
     def report_error(self, message: str) -> None:
         try:
@@ -383,11 +419,14 @@ class Runner:
         temporary.write_text(json.dumps(self.receipt, indent=2) + "\n")
         temporary.replace(self.output / "verification.json")
 
-    def command(self, label: str, args: list[str], timeout: int) -> int:
+    def command(self, label: str, args: list[str], timeout: int, *, cwd: Path | None = None) -> int:
         phase = {"label": label, "command": args, "log": label + ".log", "stderrLog": label + ".stderr.log", "status": "running"}
+        if cwd is not None:
+            phase["cwd"] = str(cwd)
         self.receipt["phases"].append(phase)
         handlers, receipt_errors, restoration_errors, report_errors = {}, [], [], []
         child = None
+        launch_attempted = False
         failure = cleanup_error = None
         code = 1
         start = time.monotonic()
@@ -406,7 +445,8 @@ class Runner:
             elif failure is not None:
                 value = dict(status="launch-failed" if child is None else "failed", exitCode=1, error=error_description(failure))
             else:
-                value = dict(status="passed" if code == 0 else "failed", exitCode=code)
+                value = dict(status="passed" if code == 0 else "failed",
+                    exitCode=128 - code if code < 0 else code, rawReturnCode=code)
             phase["commandOutcome"] = value
 
         def settle():
@@ -426,7 +466,7 @@ class Runner:
             if self.pending_signals:
                 interruption = self.observe_signal(self.pending_signals[0])
                 phase.update(status="interrupted", exitCode=128 + interruption.signum, error=error_description(interruption))
-                if child is None and failure is not None:
+                if child is None and launch_attempted and failure is not None:
                     phase["launchError"] = str(failure) or error_description(failure)
             # Publish status/code before the clock read; a late signal cannot
             # strand a running phase or replace the already-observed signal.
@@ -475,7 +515,8 @@ class Runner:
                     raise
                 print(f"Starting {label}", flush=True)
                 with (self.output / phase["log"]).open("w") as log, (self.output / phase["stderrLog"]).open("w") as diagnostics:
-                    child = subprocess.Popen(args, stdout=log, stderr=diagnostics, start_new_session=True)
+                    launch_attempted = True
+                    child = subprocess.Popen(args, stdout=log, stderr=diagnostics, start_new_session=True, cwd=cwd)
                     phase["processGroupID"] = child.pid
                     code = wait_owned_child(child, timeout, self.pending_signals)
             except BaseException as error:
@@ -616,16 +657,18 @@ def run_case(runner: Runner, base: list[str], selector: str, index: int, timeout
 
 def finalize_verification(runner, repo, derived_data, initial_inputs, original_artifacts, pending_signals, exit_code):
     failures = []
-    if initial_inputs is not None:
+    if pending_signals:
+        runner.receipt["finalInputVerification"] = "not completed after interruption"
+    if initial_inputs is not None and not pending_signals:
         try:
-            final_inputs = capture_inputs(repo)
+            final_inputs = capture_inputs(repo, runner=runner)
             runner.receipt["inputsUnchanged"] = initial_inputs == final_inputs
             if initial_inputs != final_inputs:
                 runner.receipt["finalInputs"] = final_inputs
                 failures.append("Tested inputs changed during verification")
         except Exception as error:
             failures.append(error_description(error))
-    if original_artifacts is not None:
+    if original_artifacts is not None and not pending_signals:
         try:
             unchanged = original_artifacts == product_hashes(derived_data)
             runner.receipt["preparedArtifactsUnchanged"] = unchanged
@@ -653,7 +696,7 @@ def finalize_verification(runner, repo, derived_data, initial_inputs, original_a
         try: runner.save()
         except Exception as final_error:
             print("Terminal receipt remains unwritable: " + error_description(final_error), file=sys.stderr)
-    if pending_signals and exit_code != 128 + pending_signals[0]:
+    if pending_signals and runner.receipt["status"] != "interrupted":
         error = RunInterrupted(pending_signals[0])
         runner.receipt.update(status="interrupted", error=error_description(error))
         exit_code = 128 + error.signum
@@ -687,9 +730,11 @@ def main() -> int:
         return 2
     handlers = {}
     def interrupt(signum, frame):
-        # Outside owned commands, collect into the same run state. A second
-        # signal cannot jump out of an exception report or final settlement.
-        runner.observe_signal(signum)
+        # Operational work is interruptible. Owned commands and terminal
+        # settlement install collecting handlers around their cleanup boundaries.
+        interruption = runner.observe_signal(signum)
+        if sys.exception() is None:
+            raise interruption
     original_cwd = Path.cwd()
     initial_inputs = None
     original_artifacts = None
@@ -707,7 +752,7 @@ def main() -> int:
             raise ValueError("Test timeout must be at least 360 seconds (300 seconds XCTest plus overhead)")
         runner.receipt.update(selection=str(selection.relative_to(repo)),
             selectionSHA256=hashlib.sha256(selection.read_bytes()).hexdigest(), selectedTests=tests)
-        initial_inputs = capture_inputs(repo)
+        initial_inputs = capture_inputs(repo, runner=runner)
         runner.receipt.update(revision=initial_inputs["revision"], testedInputs=initial_inputs)
         runner.save()
         for label, command in [("toolchain", ["xcodebuild", "-version"]), ("macOS", ["sw_vers"])]:
@@ -719,7 +764,7 @@ def main() -> int:
             "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", str(derived_data), "-parallel-testing-enabled", "NO"]
         if runner.command("gui-session", ["launchctl", "print", f"gui/{os.getuid()}"], 15):
             raise ValueError("Runner has no GUI login session; log in locally before testing")
-        sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-version"], text=True).strip()
+        sdk = runner.capture("sdk", ["xcrun", "--sdk", "macosx", "--show-sdk-version"], 30, cwd=repo).decode().strip()
         context = build_context(runner, sdk)
         if args.prepare_only and (not args.derived_data or derived_data.exists()):
             raise ValueError("--prepare-only requires a new, nonexistent --derived-data directory")
@@ -735,7 +780,7 @@ def main() -> int:
             runner.receipt["buildMode"] = "private-build"
             if runner.command("build", base + ["build-for-testing"], 1800):
                 raise ValueError("UI build failed; inspect build.log and build.stderr.log")
-            if native_inputs(capture_inputs(repo)) != native_inputs(initial_inputs):
+            if native_inputs(capture_inputs(repo, runner=runner)) != native_inputs(initial_inputs):
                 raise ValueError("Native inputs changed during preparation")
             prepared_manifest(derived_data, sdk)
             original_artifacts = product_hashes(derived_data)
@@ -767,7 +812,7 @@ def main() -> int:
         interruption = runner.observe_signal(error)
         runner.receipt.update(status="interrupted", error=error_description(interruption))
         exit_code = 128 + interruption.signum
-    except VerificationEvidenceFailed as error:
+    except (VerificationEvidenceFailed, VerificationCommandFailed) as error:
         runner.receipt.update(status="failed", error=error_description(error))
         exit_code = error.exit_code
         runner.report_error(error_description(error))

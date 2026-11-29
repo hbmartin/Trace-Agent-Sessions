@@ -12,6 +12,31 @@ import XCTest
 #if DEBUG
 @MainActor
 final class AppReviewFollowupTests: XCTestCase {
+
+    func testVerifiedExternalDirectoryRetargetSettlesSelectedReader() async throws {
+        let f = try await fixture(count: 1)
+        let outside = f.root.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let target = outside.appendingPathComponent("sessions.jsonl"), alias = f.root.appendingPathComponent("alias.jsonl")
+        try FileManager.default.moveItem(at: f.root.appendingPathComponent("sessions.jsonl"), to: target)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+        await f.coordinator.indexAll(scope: .proseOnly)
+        await f.model.refreshSummariesForTesting()
+        let selected = try XCTUnwrap(f.model.sessions.first)
+        f.model.selectSession(selected.id)
+        try await wait { !f.model.messages.isEmpty }
+        try FileManager.default.removeItem(at: alias)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: outside)
+        let update = await f.coordinator.indexAllResult(scope: .proseOnly)
+        XCTAssertEqual(update.failedFiles, 1)
+        await f.model.receiveProgress(update)
+        try await wait { f.model.selectedSessionID == nil }
+        XCTAssertTrue(f.model.messages.isEmpty)
+        XCTAssertNil(f.model.settings.lastSessionID)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
+    }
+
     func testDeletedInternalTargetWithBrokenAliasSettlesSelectedReader() async throws {
         let f = try await fixture(count: 1), target = f.root.appendingPathComponent("sessions.jsonl")
         let alias = f.root.appendingPathComponent("alias.jsonl")

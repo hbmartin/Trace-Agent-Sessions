@@ -239,7 +239,7 @@ func verifiedDiscoveryResult(
             continue
         }
         let regular = canonicalMember
-            ? ((try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType == .typeRegular)
+            ? (file.capturedRegularNonLink || (try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType == .typeRegular)
             : targetType == .typeRegular
         guard regular else {
             // Public reconstruction can erase lexical origin. Validate identity
@@ -497,8 +497,9 @@ public extension SessionSource {
                 continue
             }
 
-            func appendFile(_ url: URL, format: SourceFormat) {
-                if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+            func appendFile(_ url: URL, format: SourceFormat, capturedType: FileAttributeType? = nil) {
+                let properties = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                if properties?.isSymbolicLink == true {
                     // Healthy links retain the existing Foundation fast path.
                     // Only unavailable leaves need bounded target qualification.
                     let resolved = url.resolvingSymlinksInPath()
@@ -513,7 +514,10 @@ public extension SessionSource {
                         return
                     }
                 }
-                files.append(.init(agent: agent, root: root.url, url: url, format: format))
+                var file = DiscoveredSourceFile(agent: agent, root: root.url, url: url, format: format)
+                file.capturedRegularNonLink = properties?.isSymbolicLink == false
+                    && (properties?.isRegularFile == true || capturedType == .typeRegular)
+                files.append(file)
             }
             var seenStarts: Set<String> = []
             for start in starts {
@@ -570,7 +574,7 @@ public extension SessionSource {
                 if itemType != .typeDirectory {
                     if allowedExtensions.contains(start.url.pathExtension.lowercased()),
                        let format = classify(start.url) {
-                        appendFile(start.url, format: format)
+                        appendFile(start.url, format: format, capturedType: itemType)
                     }
                     continue
                 }
