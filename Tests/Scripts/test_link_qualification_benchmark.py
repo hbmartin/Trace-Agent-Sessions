@@ -41,7 +41,7 @@ class LinkQualificationInstrumentationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Admission contract'):
                 MODULE.prepare(root,layout='component-index')
             self.assertEqual(before,{p:p.read_bytes() for p in root.rglob('*.swift')})
-            self.assertFalse(list(root.glob('.trace-*')))
+            self.assertFalse([path for path in root.glob('.trace-*') if path.name != '.trace-benchmark-preparation.lock'])
 
     def test_edit_after_transform_is_detected_before_staging(self):
         from unittest.mock import patch
@@ -55,7 +55,7 @@ class LinkQualificationInstrumentationTests(unittest.TestCase):
             with patch.object(MODULE,'transform',side_effect=transform),self.assertRaisesRegex(ValueError,'before staging'):
                 MODULE.prepare(root,layout='live-admission')
             self.assertEqual(path.read_text(),original+'\n// concurrent edit\n')
-            self.assertFalse(list(root.glob('.trace-*')))
+            self.assertFalse([path for path in root.glob('.trace-*') if path.name != '.trace-benchmark-preparation.lock'])
 
     def test_explicit_layouts_use_same_logical_metrics_and_synchronous_cpu(self):
         candidate = (ROOT/'Sources/TraceCore/Indexing/IndexCoordinator.swift').read_text()

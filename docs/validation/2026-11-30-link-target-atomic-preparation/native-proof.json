@@ -1,0 +1,56 @@
+{
+  "records": [
+    {
+      "revision": "pr114",
+      "observations": [
+        {
+          "beforeRows": 2,
+          "coordinator": "cold",
+          "failedFiles": 1,
+          "payloadCoverage": true,
+          "payloadExists": true,
+          "payloadRows": 0,
+          "unrelatedGoneRows": 0
+        },
+        {
+          "beforeRows": 2,
+          "coordinator": "warm",
+          "failedFiles": 1,
+          "payloadCoverage": false,
+          "payloadExists": true,
+          "payloadRows": 1,
+          "unrelatedGoneRows": 0
+        }
+      ],
+      "expectedControlOutcome": true,
+      "acceptedPerformanceMeasurement": false
+    },
+    {
+      "revision": "candidate",
+      "observations": [
+        {
+          "beforeRows": 2,
+          "coordinator": "cold",
+          "failedFiles": 1,
+          "payloadCoverage": false,
+          "payloadExists": true,
+          "payloadRows": 1,
+          "unrelatedGoneRows": 0
+        },
+        {
+          "beforeRows": 2,
+          "coordinator": "warm",
+          "failedFiles": 1,
+          "payloadCoverage": false,
+          "payloadExists": true,
+          "payloadRows": 1,
+          "unrelatedGoneRows": 0
+        }
+      ],
+      "expectedControlOutcome": true,
+      "acceptedPerformanceMeasurement": false
+    }
+  ],
+  "probeSourceSHA256": "9244cae2221aab8438fd4d6483491f0e5a7bfee4c60d4ae9a272a641d3cc7d16",
+  "qualification": "Public API correctness only. Pinned #114 cold-coordinator failure is an expected negative control, not a valid performance sample."
+}

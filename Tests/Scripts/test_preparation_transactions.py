@@ -19,21 +19,22 @@ class PreparationTransactionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve(); source = root / 'source'; source.write_bytes(b'original'); source.chmod(0o640)
             write = bundle.PreparedWrite.capture(source, b'changed')
-            real = Path.replace
+            real = bundle._rename_at
             fired = False
-            def replace(path, target):
+            def replace(source_fd, path, destination_fd, target, flags):
                 nonlocal fired
-                result = real(path, target)
-                if target == source and not fired:
+                result = real(source_fd, path, destination_fd, target, flags)
+                if target == source.name and not fired:
                     fired = True
                     raise KeyboardInterrupt()
                 return result
-            with patch.object(Path, 'replace', replace), self.assertRaises(KeyboardInterrupt):
+            with patch.object(bundle, '_rename_at', replace), self.assertRaises(KeyboardInterrupt):
                 bundle.commit_preparation(root, [write], [], {}, name='test')
             self.assertTrue(fired)
             self.assertEqual(source.read_bytes(), b'original')
             self.assertEqual(source.stat().st_mode & 0o777, 0o640)
-            self.assertEqual(sorted(p.name for p in root.iterdir()), ['source'])
+            self.assertFalse((root / '.trace-benchmark-preparation.pending.json').exists())
+            self.assertTrue((root / '.trace-benchmark-history').is_dir())
 
     def test_hard_termination_preserves_journal_and_refuses_reuse(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -42,12 +43,12 @@ class PreparationTransactionTests(unittest.TestCase):
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])
 import benchmark_workload_bundle as b
-root=Path(sys.argv[2]);source=root/'source';real=Path.replace
-def replace(path,target):
- result=real(path,target)
- if target==source:os.kill(os.getpid(),signal.SIGKILL)
+root=Path(sys.argv[2]);source=root/'source';real=b._rename_at
+def replace(sfd,path,dfd,target,flags):
+ result=real(sfd,path,dfd,target,flags)
+ if target==source.name:os.kill(os.getpid(),signal.SIGKILL)
  return result
-Path.replace=replace
+b._rename_at=replace
 b.commit_preparation(root,[b.PreparedWrite.capture(source,b'changed')],[],{},name='test')
 '''
             result = subprocess.run([sys.executable, '-c', program, str(ROOT/'Scripts'), str(root)],
@@ -89,19 +90,20 @@ b.commit_preparation(root,[b.PreparedWrite.capture(source,b'changed')],[],{},nam
             with self.assertRaisesRegex(ValueError, 'before staging'):
                 bundle.commit_preparation(root, [write], [], {}, name='test')
             self.assertEqual(source.read_bytes(), b'concurrent edit')
-            self.assertEqual(list(root.iterdir()), [source])
+            self.assertEqual(source.read_bytes(), b'concurrent edit')
+            self.assertFalse((root/'.trace-benchmark-history').exists())
 
     def test_mid_commit_edit_is_preserved_and_earlier_write_is_rolled_back(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp).resolve(); first=root/'first'; second=root/'second'
             first.write_bytes(b'first'); second.write_bytes(b'second')
             writes=[bundle.PreparedWrite.capture(first,b'new first'),bundle.PreparedWrite.capture(second,b'new second')]
-            real=Path.replace
-            def replace(path,target):
-                result=real(path,target)
-                if target==first:second.write_bytes(b'concurrent edit')
+            real=bundle._rename_at
+            def replace(sfd,path,dfd,target,flags):
+                result=real(sfd,path,dfd,target,flags)
+                if target==first.name:second.write_bytes(b'concurrent edit')
                 return result
-            with patch.object(Path,'replace',replace), self.assertRaisesRegex(ValueError,'before replacement'):
+            with patch.object(bundle,'_rename_at',replace), self.assertRaisesRegex(ValueError,'before replacement'):
                 bundle.commit_preparation(root,writes,[],{},name='test')
             self.assertEqual(first.read_bytes(),b'first')
             self.assertEqual(second.read_bytes(),b'concurrent edit')
@@ -129,11 +131,11 @@ b.commit_preparation(root,[b.PreparedWrite.capture(source,b'changed')],[],{},nam
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp).resolve(); scripts=root/'Scripts'; scripts.mkdir(); retained=scripts/'keep'; retained.write_bytes(b'keep')
             source=root/'source'; source.write_bytes(b'original'); helper=scripts/'new'/'nested'/'helper'
-            real=Path.replace
-            def replace(path,target):
-                if target==helper:raise OSError('injected failure')
-                return real(path,target)
-            with patch.object(Path,'replace',replace), self.assertRaisesRegex(OSError,'injected failure'):
+            real=bundle._rename_at
+            def replace(sfd,path,dfd,target,flags):
+                if target==helper.name:raise OSError('injected failure')
+                return real(sfd,path,dfd,target,flags)
+            with patch.object(bundle,'_rename_at',replace), self.assertRaisesRegex(OSError,'injected failure'):
                 bundle.commit_preparation(root,[(source,b'new')],[(helper,b'helper')],{},name='test')
             self.assertEqual(source.read_bytes(),b'original')
             self.assertTrue(scripts.is_dir()); self.assertEqual(list(scripts.iterdir()),[retained])

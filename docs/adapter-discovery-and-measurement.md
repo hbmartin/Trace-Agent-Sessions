@@ -227,21 +227,60 @@ execution timing. Unsupported historical layouts must fail explicitly.
 Qualification instrumentation v2 supports explicit `pr110`, `component-index`
 (#111/#112), and `live-admission` (#113 and later) layouts. The verifier's admission
 contract is checked independently of shared probe counts; the layouts are not
-interchangeable. Preparation recipe/manifest format 2 preserves the initial
+interchangeable. Preparation recipe/manifest format 3 preserves the initial
 source and bundle hashes. Use fresh exports for older or unverifiable receipts.
 
-Both preparers normalize relative and `..` export paths before staging. They carry
-the original input snapshots through transformation and check them again before
-replacement. Source changes, all four standalone bundle files, a separate attempt
-record, and the initial manifest are staged before committing. The pending journal
-and backups are persisted before mutations, and rollback ownership is registered
-before replacement. Failed commits restore prior bytes and modes and remove only
-newly created empty directories. An incomplete rollback retains
-`.trace-benchmark-preparation.pending.json` and backups, reports the original and
-recovery errors with exit code 2, and refuses export reuse. Repair or replace that
-export; consumers must reject a manifest while the pending journal exists.
+Both preparers normalize relative and `..` export paths before staging. Captured
+input bytes, modes, file identities and parent identities qualify the recipe.
+On macOS, preflight requires descriptor-relative atomic exchange and exclusive
+rename on the export volume. Unsupported volumes fail before source mutation;
+there is no compare-and-replace fallback. The cooperative preparer lock does not
+lock editors. Existing destinations exchange inodes with staged candidates; new
+destinations use exclusive moves. Rollback uses the same retention operations.
+The actual displaced inode survives, including later writes through open file
+descriptors. Parent directories remain held and are revalidated before mutation.
+
+Versions, snapshots and mutation events remain under
+`.trace-benchmark-history/<transaction>/` until the complete export is explicitly
+retired. No-op reuse does not copy source versions. Conflicts preserve encountered
+versions and the pending journal; no automatic overwrite retry is attempted.
+Hard interruption leaves a durable recovery plan. Repair or replace the export
+rather than deleting its recovery evidence. Ordinary errors retain exit code 2;
+SIGINT/SIGTERM settle first and retain exit codes 130/143, with original and
+recovery errors reported separately. The initial manifest remains immutable and
+reuse produces a separate attempt record. Older recipes require fresh exports.
+
+Consumers must reject `.trace-benchmark-preparation.pending.json` and verify all
+prepared-output hashes immediately before build/use. The shared
+`verify_preparation(root, name=...)` helper performs that check for format 3.
+Verification certifies a boundary, not immunity from later edits. Never remove
+retained versions while editors might still hold the original inodes.
+
+A failed admission keeps both the listed alias target and its current qualified
+target, independently of coordinator-local history. This is distinct from fresh,
+revalidated nonregular-link discovery. A later authoritative scan can settle true
+removal without widening the alias failure to unrelated root contents.
+
+The paired preparation workload is run with the identical harness against both
+modules, for example:
+
+```sh
+python3.13 Scripts/benchmark-preparation.py --module "$EXPORT/Scripts/benchmark_workload_bundle.py" \
+  --revision "$REVISION" --count 1000 --mode commit
+```
+
+Use `commit`, `rollback`, and `noop` at 1,000 and 10,000 inputs, with one warm-up
+and five recorded samples per revision. Physical footprint and signed retained
+growth are separate from retained history disk bytes. Payload collections,
+correctness checks, synchronization and exports are excluded from timing.
 
 Historical #112 equivalence evidence groups `benchmark-process-cleanup.py` under
 `workloadBundle`. The bundle itself contains four Swift files; the cleanup harness
 was separately copied by the recorded preparation driver and hash-verified. Its
 recorded hash is valid; this is a staging-label correction, not a new input claim.
+
+The `admission-change` qualification workload captures healthy aliases alongside
+independent regular memberships, removes the aliases during setup, and times
+verification. Both revisions must retain the independently readable files and
+report exactly one failed admission per removed alias. Alias-only cold-coordinator
+coverage failures are separate correctness controls, not accepted timing samples.

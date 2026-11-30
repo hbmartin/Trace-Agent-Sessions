@@ -191,9 +191,9 @@ def main():
         print(json.dumps(prepare(args.source_root.resolve(), layout=args.layout), sort_keys=True))
         return 0
     except PreparationError as error:
-        parser.exit(130 if isinstance(error.original, KeyboardInterrupt) else 2, str(error) + '\n')
-    except KeyboardInterrupt:
-        parser.exit(130, 'Preparation interrupted by SIGINT\n')
+        parser.exit(error.exit_code, str(error) + '\n')
+    except KeyboardInterrupt as error:
+        parser.exit(128 + getattr(error, 'signum', 2), (str(error) or 'Preparation interrupted by SIGINT') + '\n')
     except (ValueError, OSError) as error: parser.exit(2, str(error) + '\n')
 
 
