@@ -8,7 +8,7 @@ The canonical source manifest verifies 139 inputs against the candidate. Native 
 
 Passed: affected Debug Core/App groups, the skipped layout-specific case separately, 23 Release Core behavior cases, 225 script tests, five focused ownership repetitions, Debug/Release app builds, external-client compilation, drift, signing, network and pinned whitespace checks. The public-API probe reproduces #114 cold-coordinator row loss and verifies candidate cold/warm preservation. The hashing negative control fails when only cancellation forwarding is removed.
 
-Targeted paired workloads are compiled but await fresh desktop-idle confirmation and completion of competing checks. No accepted measurement samples or local 10% acceptance claim. UI tests, complete native suites and three full Release comparison pairs are omitted as selected.
+Targeted paired workloads are compiled but unrun. The user requested the ready PR while this gate remained incomplete; publication does not assert a measurement waiver or performance acceptance. There are zero accepted measurement samples and no local 10% acceptance claim. UI tests, complete native suites and three full Release comparison pairs are omitted as selected.
 
 The broad Release test-build attempts failed and are retained; Release App test sources reference DEBUG-only hooks. Required Release app and scoped Core checks passed separately. These failures are not labeled unrelated without matching baseline evidence.
 

@@ -1337,6 +1337,16 @@
       "path": "/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/candidate-products/Build/Products/Release/GRDB.framework/GRDB",
       "bytes": 6252688,
       "sha256": "fb6a85c825c807a6dbda514fe67c60bb37dad82313ec64713e79c1e1d704c928"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/publication-instruction.json",
+      "bytes": 202,
+      "sha256": "5e6454d041fb15eb3e51bfe4a519f1c3b21de3c9c67327e8f914c627662fcbeb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/prepublication-input-verification.json",
+      "bytes": 200,
+      "sha256": "650395572bdacd79f171d4c6d75b75be6c46e73ef6b060c26b4f439c62372c6e"
     }
   ]
 }
