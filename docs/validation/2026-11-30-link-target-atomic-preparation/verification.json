@@ -1,0 +1,333 @@
+{
+  "candidate": "20a80c20a3494d134fb65d384cd74be5593be2ad",
+  "base": "f25788de469d1586b607f2a0d4851e94c6c306de",
+  "sourceManifest": "source-hashes.json",
+  "nativeInputEquivalence": "native-input-equivalence.json",
+  "checks": {
+    "frozen-debug-build": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "xcodebuild",
+        "build-for-testing",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "Trace",
+        "-configuration",
+        "Debug",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryDebug",
+        "-jobs",
+        "1",
+        "-skip-testing:TraceUITests",
+        "-skip-testing:TracePerformanceTests"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 126.85744020799757
+    },
+    "frozen-core-groups": {
+      "command": [
+        "env",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests,TraceCoreTests.SessionFileSafetyTests,TraceCoreTests.SessionMetadataTests,TraceCoreTests.FSEventsWatcherTests,TraceCoreTests.SidecarDependencyTests",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 37.63675949999015
+    },
+    "frozen-private-var-supplement": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "env",
+        "-u",
+        "TRACE_TEST_FIXTURE_ROOT",
+        "-u",
+        "TMPDIR",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testPrivateVarConfiguredRootKeepsDatabaseIdentityDuringIndexing",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 0.18081550000351854
+    },
+    "frozen-app-groups": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceAppTests.AppReviewFollowupTests/testRestartedDirectoryRetargetSettlesSelectedReader,TraceAppTests.AppReviewFollowupTests/testVerifiedExternalDirectoryRetargetSettlesSelectedReader,TraceAppTests.AppReviewFollowupTests/testDirectoryTargetLinkDoesNotHoldDeletedSelectedReader,TraceAppTests.AppReviewFollowupTests/testDeletedInternalTargetWithBrokenAliasSettlesSelectedReader,TraceAppTests.AppReviewFollowupTests/testTranscriptPreparationPreservesExternalFileLinkOwnerAndControls,TraceAppTests.AppReviewFollowupTests/testLiveMetadataIngressEnrollsConfiguredSourceBeforeFallbackPreparation,TraceAppTests.AppReviewFollowupTests/testMetadataOutsideTranscriptRootsDoesNotAccumulateNavigationWork,TraceAppTests.AppReviewFollowupTests/testCancelledTerminalDeliveryBeforeAdmissionDoesNotPublishOrRead,TraceAppTests.AppReviewFollowupTests/testLatestBookmarkAnchorOrExplicitClearWinsOverResetCapture,TraceAppTests.AppReviewFollowupTests/testSafetyResetWithoutFileEventsSettlesMissingTargetAndRemapsBookmark",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceAppTests.xctest"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 1.5570613750023767
+    },
+    "frozen-release-core-build": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "xcodebuild",
+        "build",
+        "-project",
+        "Trace.xcodeproj",
+        "-target",
+        "TraceCoreTests",
+        "-configuration",
+        "Release",
+        "-sdk",
+        "macosx",
+        "-arch",
+        "arm64",
+        "-jobs",
+        "1",
+        "ENABLE_TESTABILITY=YES",
+        "SYMROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/release-core/Build/Products",
+        "OBJROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/release-core/Build/Intermediates",
+        "-clonedSourcePackagesDirPath",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/SourcePackages"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 178.08819599999697
+    },
+    "frozen-release-behavior": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/release-core/Build/Products/Release:/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/release-core/Build/Products/Release/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testFailedCandidateCannotFallThroughIntoAnotherRoot,TraceCoreTests.IndexingRegressionTests/testIncrementalLinkMembershipTouchesOnlyAffectedScope,TraceCoreTests.IndexingRegressionTests/testFixtureRootValidationRejectsInvalidOverrides,TraceCoreTests.IndexingRegressionTests/testLegacyDiscoveryKeepsHealthyFilesAndDefersUnavailableLinkReads,TraceCoreTests.IndexingRegressionTests/testIsolatedBrokenLinkDoesNotProtectAnUnrelatedRemovedExternalLink,TraceCoreTests.IndexingRegressionTests/testDeletedInternalTargetSettlesDespiteRemainingBrokenAlias,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testDuplicateConfiguredRootsCannotTrapVerification,TraceCoreTests.IndexingRegressionTests/testLexicalDiscoveryMappingPreservesLiteralComponentsAndCapturedCase,TraceCoreTests.IndexingRegressionTests/testReconciliationRejectsMismatchedRootAgentForEveryQueryPolicy,TraceCoreTests.IndexingRegressionTests/testUnreadableIntermediateLinkCannotAuthorizeExternalAbsence",
+        "/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/release-core/Build/Products/Release/TraceCoreTests.xctest"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 1.35304158400686
+    },
+    "frozen-release-app-build": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "xcodebuild",
+        "build",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "Trace",
+        "-configuration",
+        "Release",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryRelease",
+        "-jobs",
+        "1"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 129.21184191700013
+    },
+    "frozen-external-client": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "xcodebuild",
+        "build",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "TraceExternalClientFixture",
+        "-configuration",
+        "Release",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryExternal",
+        "-jobs",
+        "1"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 98.2727797080006
+    },
+    "frozen-project-drift": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "Scripts/check-project-drift.sh"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 0.3138840840110788
+    },
+    "frozen-signing-settings": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/temporary",
+        "Scripts/check-signing-settings.sh"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 6.559758041999885
+    },
+    "final-debug-signature": {
+      "command": [
+        "codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/Trace.app"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 0.05047987500438467
+    },
+    "final-debug-network": {
+      "command": [
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/Scripts/check-network-surface.sh",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/Trace.app"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 0.045157540997024626
+    },
+    "final-release-signature": {
+      "command": [
+        "codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryRelease/Build/Products/Release/Trace.app"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 0.052657375010312535
+    },
+    "final-release-network": {
+      "command": [
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/Scripts/check-network-surface.sh",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryRelease/Build/Products/Release/Trace.app"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 0.08480854200024623
+    },
+    "final-pinned-whitespace": {
+      "command": [
+        "git",
+        "diff",
+        "f25788de469d1586b607f2a0d4851e94c6c306de...20a80c20a3494d134fb65d384cd74be5593be2ad",
+        "--check"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 0.025043957997695543
+    },
+    "final-scripts-all": {
+      "command": [
+        "/opt/homebrew/bin/python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts"
+      ],
+      "status": "passed",
+      "exitCode": 0,
+      "wallSeconds": 130.93345474998932
+    }
+  },
+  "debugCore": {
+    "executed": 405,
+    "skipped": 1,
+    "failures": 0
+  },
+  "debugApp": {
+    "executed": 10,
+    "skipped": 0,
+    "failures": 0
+  },
+  "releaseBehavior": {
+    "executed": 23,
+    "skipped": 0,
+    "failures": 0
+  },
+  "scriptTests": 225,
+  "ownershipRepetitions": 5,
+  "ownershipCoreCasesPerRepetition": {
+    "executed": 15,
+    "skipped": 0,
+    "failures": 0
+  },
+  "ownershipAppCasesPerRepetition": {
+    "executed": 3,
+    "skipped": 0,
+    "failures": 0
+  },
+  "finalPreparationTestsPerRepetition": 24,
+  "hashingNegativeControl": {
+    "record": "development-hashing-negative-control-1",
+    "expectedFailedTests": 1,
+    "qualification": "Only cancellation forwarding removed in memory; source unchanged."
+  },
+  "publicAPINegativeControl": "native-proof.json",
+  "miniaturePreparationSmokes": {
+    "record": "miniature-preparation-smokes",
+    "cases": 6,
+    "measurementCounters": "disabled"
+  },
+  "targetedMeasurements": {
+    "required": true,
+    "status": "awaiting-desktop-idle-confirmation-and-competing-checks",
+    "acceptedSamples": 0,
+    "compiled": true,
+    "baseline": "2be2f0b40127f024e3a11c90846502856e7dcecd"
+  },
+  "uiTests": "omitted as selected",
+  "completeNativeSuites": "omitted as selected",
+  "threeFullReleasePairs": "omitted as selected",
+  "local10PercentAcceptanceClaim": false,
+  "failedAttempts": {
+    "development-script-focused-1": "macOS root alias normalization and migrated fault injection corrected",
+    "development-scripts-all-1": "remaining old Path.replace injection and lock-file assertion corrected",
+    "development-script-preparation-final-1": "SystemExit propagation corrected",
+    "development-release-build-1": "broad test build rejected incompatible non-testable modules",
+    "development-release-build-2": "broad Release App tests reference DEBUG-only hooks; not accepted. Required Release app build and scoped Core behavior passed separately. No unrelated-baseline classification claimed."
+  },
+  "rawPayloads": "local-only; not downloadable repository/CI artifacts",
+  "rawRoot": "/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup"
+}
