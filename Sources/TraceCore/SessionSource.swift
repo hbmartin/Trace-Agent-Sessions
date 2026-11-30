@@ -228,7 +228,9 @@ func verifiedDiscoveryResult(
         let identityAccepted = file.agent == agent && acceptsRoot(file.root, path: file.discoveryPath)
         let targetType = canonicalMember ? nil : (try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType
         let currentIdentity = TraceFileIO.canonicalPath(file.discoveryPath)
-        let linkAccepted = canonicalMember || (targetType == .typeRegular && currentIdentity == file.canonicalPath)
+        let identityMatches = TraceFileIO.comparisonKey(currentIdentity.path,
+            caseSensitive: file.canonicalPath.isCaseSensitive) == file.canonicalPath.comparisonKey
+        let linkAccepted = canonicalMember || (targetType == .typeRegular && identityMatches)
         guard identityAccepted && linkAccepted else {
             if let fileScope = lexical ?? root.scope(forScanPath: file.canonicalPath, in: capturedContext) {
                 qualifiedFailures.append(.init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
@@ -245,7 +247,7 @@ func verifiedDiscoveryResult(
             ? (try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType
             : targetType
         let regular = currentType == .typeRegular
-        guard regular && currentIdentity == file.canonicalPath else {
+        guard regular && identityMatches else {
             if file.capturedRegularNonLink,
                let fileScope = root.scope(forScanPath: file.canonicalPath, in: capturedContext) {
                 qualifiedFailures.append(.init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
