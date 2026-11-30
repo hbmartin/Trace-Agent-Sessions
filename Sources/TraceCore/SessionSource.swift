@@ -248,14 +248,15 @@ func verifiedDiscoveryResult(
             : targetType
         let regular = currentType == .typeRegular
         guard regular && identityMatches else {
+            let capturedLinkIdentity = TraceFileIO.comparisonKey(file.discoveryPath,
+                caseSensitive: file.canonicalPath.isCaseSensitive) != file.canonicalPath.comparisonKey
             let failureScope = file.capturedRegularNonLink
                 ? root.scope(forScanPath: file.canonicalPath, in: capturedContext)
-                : lexical ?? root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext)
+                : capturedLinkIdentity ? lexical ?? root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext) : nil
             if let fileScope = failureScope, matcher.contains(fileScope.scanPath) {
                 var failure = DiscoveryFailure(agent: agent, root: root.url, path: file.discoveryPath,
                     message: "The source file changed during discovery", requestedScope: fileScope)
-                if TraceFileIO.comparisonKey(file.discoveryPath, caseSensitive: file.canonicalPath.isCaseSensitive)
-                    != file.canonicalPath.comparisonKey {
+                if capturedLinkIdentity {
                     // A formerly healthy link may disappear or retarget between
                     // enumeration and admission. Preserve target qualification
                     // without turning its lexical failure into a root failure.

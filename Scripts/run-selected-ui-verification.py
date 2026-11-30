@@ -309,6 +309,7 @@ def native_inputs(inputs: dict) -> dict:
 
 
 def product_hashes(derived: Path, *, check_cancelled=lambda: None) -> dict:
+    check_cancelled()
     products = derived / "Build/Products"
     debug = products / "Debug"
     if not debug.is_dir():
