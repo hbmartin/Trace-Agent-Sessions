@@ -248,6 +248,20 @@ class AtomicPreparationTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(), b'prepared')
         self.assertFalse((root / '.trace-benchmark-preparation.pending.json').exists())
 
+    def test_concurrent_deletion_is_not_undone_by_rollback(self):
+        root, source = self.fixture()
+        real = bundle._rename_at
+        def exchange(sfd, name, dfd, destination, flags):
+            if destination == 'second':
+                source.unlink()
+                raise OSError('force rollback after user deletion')
+            return real(sfd, name, dfd, destination, flags)
+        with patch.object(bundle, '_rename_at', exchange), self.assertRaises(bundle.PreparationError):
+            bundle.commit_preparation(root, [(source, b'prepared'), (root/'second', b'second')], [], {}, name='test')
+        self.assertFalse(source.exists())
+        self.assertTrue(self.retained(root, b'original'))
+        self.assertTrue((root / '.trace-benchmark-preparation.pending.json').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -491,7 +491,7 @@ def _prepare_locked(root, outputs, bundle, receipt, name, signals, directories, 
             path = Path(record['path'])
             try:
                 parent = directories.open(path.parent)
-                value, mode, _ = _read_at(parent, path.name)
+                value, mode, value_identity = _read_at(parent, path.name)
                 candidate = Path(record['candidate']).name
                 displaced, displaced_mode, displaced_identity = _read_at(history_fd, candidate)
                 # If installation did not occur, leave both the editor and candidate untouched.
@@ -503,12 +503,14 @@ def _prepare_locked(root, outputs, bundle, receipt, name, signals, directories, 
                 if record['existed']:
                     _append_event(event_fd, {'operation': 'rollback-exchange', 'path': record['path']})
                     if value is None:
-                        _rename_at(history_fd, candidate, parent, path.name, RENAME_EXCL)
-                    else:
-                        _rename_at(history_fd, candidate, parent, path.name, RENAME_SWAP)
-                        captured, captured_mode, _ = _read_at(history_fd, candidate)
-                        if (_sha(captured), captured_mode) != (record['outputSHA256'], record['outputMode']):
-                            errors.append('Concurrent rollback edit retained in ' + record['candidate'])
+                        # A concurrent deletion is intent too. Keep the original
+                        # inode in history; do not silently recreate the path.
+                        errors.append('Destination removed during rollback; input retained in ' + record['candidate'])
+                        continue
+                    _rename_at(history_fd, candidate, parent, path.name, RENAME_SWAP)
+                    captured, captured_mode, captured_identity = _read_at(history_fd, candidate)
+                    if captured_identity != record['candidateIdentity'] or (_sha(captured), captured_mode) != (record['outputSHA256'], record['outputMode']):
+                        errors.append('Concurrent rollback edit retained in ' + record['candidate'])
                 else:
                     if value is None:
                         continue
