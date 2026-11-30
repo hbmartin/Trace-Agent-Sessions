@@ -278,3 +278,9 @@ Historical #112 equivalence evidence groups `benchmark-process-cleanup.py` under
 `workloadBundle`. The bundle itself contains four Swift files; the cleanup harness
 was separately copied by the recorded preparation driver and hash-verified. Its
 recorded hash is valid; this is a staging-label correction, not a new input claim.
+
+The `admission-change` qualification workload captures healthy aliases alongside
+independent regular memberships, removes the aliases during setup, and times
+verification. Both revisions must retain the independently readable files and
+report exactly one failed admission per removed alias. Alias-only cold-coordinator
+coverage failures are separate correctness controls, not accepted timing samples.

@@ -44,7 +44,7 @@ private struct CapturedLegacySource: SessionSource {
         do {
             let args = CommandLine.arguments
             guard args.count == 4, let count = Int(args[1]), [1000,10000].contains(count),
-                  ["membership", "membership-prune", "rich", "ordinary", "legacy-1", "legacy-8"].contains(args[3]) else {
+                  ["membership", "membership-prune", "rich", "ordinary", "admission-change", "legacy-1", "legacy-8"].contains(args[3]) else {
                 throw NSError(domain: "LinkQualification.arguments", code: 1)
             }
             let mode = args[3], before = footprint(), manager = FileManager.default
@@ -70,9 +70,20 @@ private struct CapturedLegacySource: SessionSource {
                 if mode == "membership-prune" {
                     for index in 0..<(count/2) { try manager.removeItem(at: root.appendingPathComponent("link-\(index).jsonl")) }
                 }
-            } else if mode == "ordinary" {
-                for index in 0..<count { try record(index).write(to: root.appendingPathComponent("file-\(index).jsonl")) }
+            } else if mode == "ordinary" || mode == "admission-change" {
+                for index in 0..<count {
+                    let target = root.appendingPathComponent("file-\(index).jsonl")
+                    try record(index).write(to: target)
+                    if mode == "admission-change" {
+                        try manager.createSymbolicLink(at: root.appendingPathComponent("alias-\(index).jsonl"), withDestinationURL: target)
+                    }
+                }
                 verification = try .init(root: root)
+                if mode == "admission-change" {
+                    // Independent regular memberships remain readable in both
+                    // revisions; cold alias-only correctness is tested separately.
+                    for index in 0..<count { try manager.removeItem(at: root.appendingPathComponent("alias-\(index).jsonl")) }
+                }
             } else if mode == "rich" {
                 for index in 0..<count {
                     let file = root.appendingPathComponent("file-\(index).jsonl")
@@ -122,7 +133,7 @@ private struct CapturedLegacySource: SessionSource {
                 } else if mode == "membership-prune" {
                     let result = await coordinator!.indexAllResult(scope: .proseOnly)
                     observed = (result.failedFiles, result.phase == .complete ? 0 : 1)
-                } else if mode == "ordinary" {
+                } else if mode == "ordinary" || mode == "admission-change" {
                     let result = verification!.run(); observed = (result.accepted, result.failures)
                 } else if mode == "rich" {
                     let result = try source.discoverResult(scopedTo: [root.path])
@@ -132,7 +143,7 @@ private struct CapturedLegacySource: SessionSource {
                 if !mode.hasPrefix("membership") { executionCPU += threadCPU() - startThread }
                 elapsed += duration; process += cpu; latencies.append(duration)
                 // All validation is outside the measured intervals.
-                let expected = mode == "ordinary" ? (count,0) : mode == "rich" ? (count/10,count-count/10) : (1,0)
+                let expected = mode == "ordinary" ? (count,0) : mode == "admission-change" ? (count,count) : mode == "rich" ? (count/10,count-count/10) : (1,0)
                 correct = correct && observed == expected
             }
             let state = await coordinator?.linkQualificationBenchmarkState()
@@ -151,7 +162,7 @@ private struct CapturedLegacySource: SessionSource {
             let retained = footprint()
             let result: [String: Any] = ["revision": args[2], "mode": mode, "count": count, "iterations": iterations,
                 "elapsedSeconds": elapsed, "processCPUSeconds": process, "executionThreadCPUSeconds": executionCPU,
-                "executionCPUDefinition": mode.hasPrefix("membership") ? "Synchronous discovery-absorption thread CPU only; excludes actor suspension and remaining indexing work" : mode == "ordinary" ? "Same-thread CPU around synchronous captured-result verification only; discovery is setup" : "Same-thread CPU around synchronous scoped discovery only",
+                "executionCPUDefinition": mode.hasPrefix("membership") ? "Synchronous discovery-absorption thread CPU only; excludes actor suspension and remaining indexing work" : (mode == "ordinary" || mode == "admission-change") ? "Same-thread CPU around synchronous captured-result verification only; discovery is setup" : "Same-thread CPU around synchronous scoped discovery only",
                 "processCPUDefinition": "Workload process CPU over execution intervals; includes sampler; excludes setup, producers, correctness checks, and retained wait",
                 "maximumExecutionLatencySeconds": latencies.last ?? 0, "canonicalizationCalls": calls,
                 "verificationTypeChecks": typeChecks,
