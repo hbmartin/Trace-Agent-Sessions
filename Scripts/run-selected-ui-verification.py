@@ -298,19 +298,20 @@ def native_inputs(inputs: dict) -> dict:
             "submodules": inputs.get("submodules", {})}
 
 
-def product_hashes(derived: Path) -> dict:
+def product_hashes(derived: Path, *, check_cancelled=lambda: None) -> dict:
     products = derived / "Build/Products"
     debug = products / "Debug"
     if not debug.is_dir():
         raise ValueError("Prepared Debug products are missing")
     result = {}
     for path in sorted(debug.rglob("*")):
+        check_cancelled()
         name = path.relative_to(products).as_posix()
         if path.is_symlink():
             path.resolve(strict=True).relative_to(products.resolve())
             result[name] = {"symlink": os.readlink(path)}
         elif path.is_file():
-            result[name] = {"sha256": file_sha256(path),
+            result[name] = {"sha256": file_sha256(path, check_cancelled=check_cancelled),
                             "mode": path.stat().st_mode & 0o777}
     if not result:
         raise ValueError("Prepared Debug product inventory is empty")
@@ -423,7 +424,7 @@ class Runner:
         phase = {"label": label, "command": args, "log": label + ".log", "stderrLog": label + ".stderr.log", "status": "running"}
         if cwd is not None:
             phase["cwd"] = str(cwd)
-        self.receipt["phases"].append(phase)
+        admitted = False
         handlers, receipt_errors, restoration_errors, report_errors = {}, [], [], []
         child = None
         launch_attempted = False
@@ -504,6 +505,8 @@ class Runner:
                 for sig in (signal.SIGINT, signal.SIGTERM):
                     handlers[sig] = signal.getsignal(sig)
                     signal.signal(sig, collect)
+                self.receipt["phases"].append(phase)
+                admitted = True
                 if self.pending_signals:
                     raise self.observe_signal(self.pending_signals[0])
                 try:
@@ -520,6 +523,9 @@ class Runner:
                     phase["processGroupID"] = child.pid
                     code = wait_owned_child(child, timeout, self.pending_signals)
             except BaseException as error:
+                if not admitted:
+                    self.receipt["phases"].append(phase)
+                    admitted = True
                 failure = error
                 if isinstance(error, (RunInterrupted, KeyboardInterrupt)):
                     self.observe_signal(error)
@@ -670,13 +676,15 @@ def finalize_verification(runner, repo, derived_data, initial_inputs, original_a
             failures.append(error_description(error))
     if original_artifacts is not None and not pending_signals:
         try:
-            unchanged = original_artifacts == product_hashes(derived_data)
+            unchanged = original_artifacts == product_hashes(derived_data, check_cancelled=runner.check_cancelled)
             runner.receipt["preparedArtifactsUnchanged"] = unchanged
             runner.receipt["preparedManifestsUnchanged"] = original_artifacts["manifests"] == manifest_hashes(derived_data)
             if not unchanged:
                 failures.append("Prepared binaries/resources/manifests changed during verification")
         except Exception as error:
             failures.append(error_description(error))
+    if not failures and not pending_signals and "executionOutcome" in runner.receipt:
+        runner.receipt["status"] = runner.receipt["executionOutcome"]["status"]
     if failures:
         runner.receipt["finalizationErrors"] = failures
         if runner.receipt["status"] != "interrupted":
@@ -730,11 +738,9 @@ def main() -> int:
         return 2
     handlers = {}
     def interrupt(signum, frame):
-        # Operational work is interruptible. Owned commands and terminal
-        # settlement install collecting handlers around their cleanup boundaries.
-        interruption = runner.observe_signal(signum)
-        if sys.exception() is None:
-            raise interruption
+        # Collection spans operational work and finalization. Explicit checks
+        # interrupt owned waits and hashing without asynchronous boundary gaps.
+        runner.observe_signal(signum)
     original_cwd = Path.cwd()
     initial_inputs = None
     original_artifacts = None
@@ -806,8 +812,10 @@ def main() -> int:
             verify_preparation(derived_data, initial_inputs, context)
             run_case(runner, base, selector, index, args.test_timeout)
             verify_preparation(derived_data, initial_inputs, context)
-        runner.receipt["status"] = "prepared" if args.prepare_only else "passed" if len(runner.receipt["tests"]) == len(tests) and all(t["passed"] for t in runner.receipt["tests"]) else "failed"
-        exit_code = 0 if runner.receipt["status"] in ("passed", "prepared") else 1
+        runner.check_cancelled()
+        outcome = "prepared" if args.prepare_only else "passed" if len(runner.receipt["tests"]) == len(tests) and all(t["passed"] for t in runner.receipt["tests"]) else "failed"
+        runner.receipt.update(status="finalizing", executionOutcome={"status": outcome})
+        exit_code = 0 if outcome in ("passed", "prepared") else 1
     except (RunInterrupted, KeyboardInterrupt) as error:
         interruption = runner.observe_signal(error)
         runner.receipt.update(status="interrupted", error=error_description(interruption))
@@ -831,9 +839,28 @@ def main() -> int:
             exit_code = finalize_verification(runner, repo, derived_data, initial_inputs,
                 original_artifacts, pending_signals, exit_code)
         finally:
+            restoration_errors = []
             for sig, handler in handlers.items():
-                signal.signal(sig, handler)
-            os.chdir(original_cwd)
+                try:
+                    signal.signal(sig, handler)
+                except (RunInterrupted, KeyboardInterrupt) as error:
+                    runner.observe_signal(error)
+                except Exception as error:
+                    restoration_errors.append(error_description(error))
+            try:
+                os.chdir(original_cwd)
+            except Exception as error:
+                restoration_errors.append(error_description(error))
+            if restoration_errors:
+                runner.receipt["handlerRestorationErrors"] = restoration_errors
+                runner.receipt["status"] = "failed"
+                exit_code = exit_code or 1
+            if runner.pending_signals:
+                runner.receipt.update(status="interrupted", error=error_description(RunInterrupted(runner.pending_signals[0])))
+                exit_code = 128 + runner.pending_signals[0]
+            if restoration_errors or runner.pending_signals:
+                try: runner.save()
+                except Exception as error: runner.report_error(error_description(error))
     return exit_code
 
 

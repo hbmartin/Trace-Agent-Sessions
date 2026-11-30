@@ -118,3 +118,11 @@ cleanup and terminal reporting retain first-signal deferral. A signal-killed chi
 records its raw negative return code separately from its normalized shell exit
 status (for example, raw `-9`, exit `137`). Cancellation before launch does not
 record a launch failure.
+
+
+The top-level receipt stays `finalizing` while final input and artifact verification
+runs. `executionOutcome` is provisional; only the terminal status establishes
+success. Signal collection spans operational work and finalization; explicit
+cancellation checkpoints interrupt child waits and hashing. A child killed by a
+signal has status `failed`, with its raw return and normalized shell code; only a
+signal received by the runner makes its status `interrupted`.

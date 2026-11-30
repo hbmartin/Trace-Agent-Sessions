@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from benchmark_workload_bundle import planned_bundle, install_bundle
+from benchmark_workload_bundle import planned_bundle, bundle_manifest, commit_preparation
 
 BEGIN = "// BEGIN RECONCILIATION ROW MEASUREMENT"
 END = "// END RECONCILIATION ROW MEASUREMENT"
@@ -167,17 +167,7 @@ def prepare(root, *, layout, allow_checkout=False):
     source = incoming.decode('utf-8')
     original = original_source(source, layout=layout)
     result = instrument(source, layout=layout)
-    if result != source:
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name+'.', suffix='.tmp', delete=False) as output:
-                temporary = Path(output.name)
-                output.write(result.encode('utf-8'))
-            os.chmod(temporary, path.stat().st_mode & 0o777)
-            temporary.replace(path)
-        finally:
-            if temporary is not None: temporary.unlink(missing_ok=True)
-    return {'instrumentation': 'reconciliation-query-v4', 'layout': layout, 'workloadBundle': install_bundle(bundle),
+    receipt = {'instrumentation': 'reconciliation-query-v4', 'layout': layout, 'workloadBundle': bundle_manifest(bundle),
             'counterDefinitions': {'decodedRows': 'materialized IndexedSourcePath values, not rows visited or physical I/O',
                 'fallbackQueries': 'executed fallback SELECT branches', 'classifications': 'cold or invalidated non-ASCII count queries',
                 'functionRegistrations': 'installed reconciliation matchers including connection setup; legacy layouts install once per fallback query',
@@ -185,6 +175,7 @@ def prepare(root, *, layout, allow_checkout=False):
             'sourceSHA256': hashlib.sha256(original.encode('utf-8')).hexdigest(),
             'inputSHA256': hashlib.sha256(incoming).hexdigest(),
             'instrumentedSHA256': hashlib.sha256(result.encode('utf-8')).hexdigest()}
+    return commit_preparation(root, [(path, result.encode('utf-8'))], bundle, receipt, name='reconciliation')
 
 
 def main():

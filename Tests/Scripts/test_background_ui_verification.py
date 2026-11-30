@@ -22,6 +22,64 @@ spec.loader.exec_module(module)
 
 class BackgroundUIVerificationTests(unittest.TestCase):
 
+    def test_success_stays_finalizing_until_input_and_artifact_checks_finish(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / 'attempt'
+            original = module.finalize_verification
+            seen = []
+            def finalize(runner, *args):
+                runner.save()
+                receipt = json.loads((runner.output / 'verification.json').read_text())
+                seen.append(receipt['status'])
+                self.assertEqual(receipt['executionOutcome']['status'], 'passed')
+                self.assertNotIn('inputsUnchanged', receipt)
+                return original(runner, *args)
+            with patch.object(module, 'finalize_verification', side_effect=finalize):
+                self.assertEqual(self.invoke(output), 0)
+            self.assertEqual(seen, ['finalizing'])
+            receipt = json.loads((output / 'verification.json').read_text())
+            self.assertEqual(receipt['status'], 'passed')
+            self.assertTrue(receipt['inputsUnchanged'])
+            self.assertTrue(receipt['preparedArtifactsUnchanged'])
+
+    def test_signal_on_command_admission_settles_without_launch(self):
+        class SignallingPhases(list):
+            def append(self, phase):
+                super().append(phase)
+                signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+        with tempfile.TemporaryDirectory() as temp:
+            runner = module.Runner(Path(temp) / 'attempt', {})
+            runner.receipt['phases'] = SignallingPhases()
+            with patch.object(module.subprocess, 'Popen') as launch:
+                with self.assertRaises(module.RunInterrupted): runner.command('unstarted', ['unused'], 5)
+            launch.assert_not_called()
+            receipt = json.loads((runner.output / 'verification.json').read_text())
+            self.assertEqual(receipt['phases'][0]['status'], 'interrupted')
+            self.assertNotIn('launchError', receipt['phases'][0])
+
+    def test_signal_entering_main_finalization_cannot_escape_settlement(self):
+        import inspect
+        lines, first = inspect.getsourcelines(module.main)
+        boundary = first + next(i for i, line in enumerate(lines) if 'pending_signals = runner.pending_signals' in line)
+        fired = False
+        def trace(frame, event, arg):
+            nonlocal fired
+            if not fired and event == 'line' and frame.f_code is module.main.__code__ and frame.f_lineno == boundary:
+                fired = True
+                signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+            return trace
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / 'attempt'
+            try:
+                sys.settrace(trace)
+                self.assertEqual(self.invoke(output), 143)
+            finally: sys.settrace(None)
+            self.assertTrue(fired)
+            receipt = json.loads((output / 'verification.json').read_text())
+            self.assertEqual(receipt['status'], 'interrupted')
+            self.assertEqual(receipt['finalInputVerification'], 'not completed after interruption')
+
+
     def test_signal_killed_child_normalizes_exit_and_keeps_raw_return(self):
         with tempfile.TemporaryDirectory() as temp:
             runner = module.Runner(Path(temp)/'attempt', {})

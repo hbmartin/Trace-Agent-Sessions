@@ -151,7 +151,7 @@ private struct CapturedLegacySource: SessionSource {
             let retained = footprint()
             let result: [String: Any] = ["revision": args[2], "mode": mode, "count": count, "iterations": iterations,
                 "elapsedSeconds": elapsed, "processCPUSeconds": process, "executionThreadCPUSeconds": executionCPU,
-                "executionCPUDefinition": mode.hasPrefix("membership") ? "Synchronous discovery-absorption thread CPU only; excludes actor suspension and remaining indexing work" : "Same-thread CPU around synchronous scoped discovery only",
+                "executionCPUDefinition": mode.hasPrefix("membership") ? "Synchronous discovery-absorption thread CPU only; excludes actor suspension and remaining indexing work" : mode == "ordinary" ? "Same-thread CPU around synchronous captured-result verification only; discovery is setup" : "Same-thread CPU around synchronous scoped discovery only",
                 "processCPUDefinition": "Workload process CPU over execution intervals; includes sampler; excludes setup, producers, correctness checks, and retained wait",
                 "maximumExecutionLatencySeconds": latencies.last ?? 0, "canonicalizationCalls": calls,
                 "verificationTypeChecks": typeChecks,

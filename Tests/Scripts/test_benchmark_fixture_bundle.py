@@ -14,6 +14,59 @@ MODULE = importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(MODULE)
 
 
 class BenchmarkWorkloadBundleTests(unittest.TestCase):
+
+    def test_preparation_commit_failure_restores_bytes_modes_and_bundle(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); source = root / 'source.swift'; source.write_bytes(b'original'); source.chmod(0o640)
+            bundle = [(root / 'Scripts' / 'helper.swift', b'helper')]
+            original = Path.replace
+            calls = 0
+            def replace(path, target):
+                nonlocal calls
+                calls += 1
+                if calls == 2: raise OSError('bundle commit failed')
+                return original(path, target)
+            with patch.object(Path, 'replace', replace):
+                with self.assertRaisesRegex(OSError, 'bundle commit'):
+                    MODULE.commit_preparation(root, [(source, b'changed')], bundle, {'ok': True}, name='test')
+            self.assertEqual(source.read_bytes(), b'original')
+            self.assertEqual(source.stat().st_mode & 0o777, 0o640)
+            self.assertFalse(bundle[0][0].exists())
+            self.assertFalse((root / '.trace-test-preparation.json').exists())
+            self.assertFalse((root / '.trace-benchmark-preparation.pending.json').exists())
+            MODULE.commit_preparation(root, [(source, b'changed')], bundle, {'ok': True}, name='test')
+            self.assertEqual(source.read_bytes(), b'changed')
+            self.assertTrue((root / '.trace-test-preparation.json').exists())
+
+    def test_incomplete_rollback_keeps_recovery_journal_and_rejects_reuse(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); source = root / 'source'; source.write_bytes(b'original')
+            original = Path.replace
+            calls = 0
+            def replace(path, target):
+                nonlocal calls
+                calls += 1
+                if calls > 1: raise OSError('injected replacement failure')
+                return original(path, target)
+            with patch.object(Path, 'replace', replace):
+                with self.assertRaisesRegex(RuntimeError, 'rollback failed'):
+                    MODULE.commit_preparation(root, [(source, b'changed')], [(root / 'helper', b'helper')], {}, name='test')
+            journal = root / '.trace-benchmark-preparation.pending.json'
+            self.assertTrue(journal.exists())
+            with self.assertRaisesRegex(ValueError, 'Incomplete preparation'):
+                MODULE.commit_preparation(root, [], [], {}, name='test')
+
+    def test_staging_failure_leaves_inputs_untouched(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); source = root / 'source'; source.write_bytes(b'original')
+            with patch.object(Path, 'write_bytes', side_effect=OSError('no space during staging')):
+                with self.assertRaises(OSError): MODULE.commit_preparation(root, [(source, b'new')], [], {}, name='test')
+            self.assertEqual(source.read_bytes(), b'original')
+            self.assertFalse((root / '.trace-benchmark-preparation.pending.json').exists())
+
     def test_bundle_installs_all_harness_dependencies_with_stable_hashes(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
@@ -41,7 +94,7 @@ class BenchmarkWorkloadBundleTests(unittest.TestCase):
 class StandaloneFixtureRootTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.area=tempfile.TemporaryDirectory();root=Path(cls.area.name)
+        cls.area=tempfile.TemporaryDirectory();cls.addClassCleanup(cls.area.cleanup);root=Path(cls.area.name)
         main=root/'main.swift'
         main.write_text('''import Foundation
 @main struct Probe {
@@ -77,3 +130,16 @@ class StandaloneFixtureRootTests(unittest.TestCase):
                     self.assertTrue(result.stdout.strip().startswith('/'))
                 self.assertFalse((root/'missing').exists())
             finally:readonly.chmod(0o700)
+
+
+class StandaloneFixtureCleanupTests(unittest.TestCase):
+    def test_compiler_timeout_registers_cleanup_before_setup_can_fail(self):
+        from unittest.mock import patch
+        class Probe(StandaloneFixtureRootTests): pass
+        with patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('swiftc', 60)):
+            try:
+                with self.assertRaises(subprocess.TimeoutExpired): Probe.setUpClass()
+                root = Path(Probe.area.name)
+                self.assertTrue(root.exists())
+            finally: Probe.doClassCleanups()
+        self.assertFalse(root.exists())

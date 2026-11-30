@@ -3,14 +3,12 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
-import tempfile
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from benchmark_workload_bundle import planned_bundle, install_bundle
+from benchmark_workload_bundle import planned_bundle, bundle_manifest, commit_preparation
 
-MARKER = '// LINK QUALIFICATION MEASUREMENT v1'
+MARKER = '// LINK QUALIFICATION MEASUREMENT v2'
 MEMBER_ANCHOR = '    private var discoveredLinks: [String: DiscoveredLinks] = [:]'
 ABSORB_ANCHOR = '                allFiles += result.files'
 CANONICAL_ANCHOR = '    public static func canonicalPath(_ rawPath: String) -> CanonicalPath {\n'
@@ -24,7 +22,7 @@ def coordinator_probe(layout):
     count = 'value.targets.count' if layout == 'pr110' else 'value.count'
     return '''
     #if TRACE_CHECKPOINT_BENCHMARK
-    // LINK QUALIFICATION MEASUREMENT v1
+    // LINK QUALIFICATION MEASUREMENT v2
     private var linkMeasurementThreadCPU: Double = 0
     private func linkMeasurementCPU() -> Double {
         var value = timespec()
@@ -43,7 +41,7 @@ ABSORB_PROBE = '''                #if TRACE_CHECKPOINT_BENCHMARK
                 #endif
 '''
 CANONICAL_PROBE = '''    #if TRACE_CHECKPOINT_BENCHMARK
-    // LINK QUALIFICATION MEASUREMENT v1
+    // LINK QUALIFICATION MEASUREMENT v2
     private static let linkMeasurementCanonicalCalls = OSAllocatedUnfairLock(initialState: 0)
     public static var linkQualificationBenchmarkCanonicalCalls: Int { linkMeasurementCanonicalCalls.withLock { $0 } }
     private static let linkMeasurementTypeChecks = OSAllocatedUnfairLock(initialState: 0)
@@ -73,7 +71,7 @@ CANONICAL_CALL = '''        #if TRACE_CHECKPOINT_BENCHMARK
 '''
 
 
-SOURCE_PROBE = """// LINK QUALIFICATION TYPE CHECKS v1
+SOURCE_PROBE = """// LINK QUALIFICATION TYPE CHECKS v2
 private func linkQualificationRegularAttributes(atPath path: String) throws -> [FileAttributeKey: Any] {
     #if TRACE_CHECKPOINT_BENCHMARK
     TraceFileIO.linkQualificationBenchmarkRecordTypeCheck()
@@ -85,7 +83,7 @@ private func linkQualificationRegularAttributes(atPath path: String) throws -> [
 
 
 def transform(source, *, kind, layout):
-    if layout not in ('pr110', 'component-index'):
+    if layout not in ('pr110', 'component-index', 'live-admission'):
         raise ValueError('Unsupported explicit layout: ' + layout)
     if kind == 'session-source':
         expected_calls = 1 if layout == 'pr110' else 2
@@ -107,6 +105,8 @@ def transform(source, *, kind, layout):
         if MARKER in source:
             exactly(source, expected); exactly(source, ABSORB_PROBE)
             return source
+        if 'LINK QUALIFICATION MEASUREMENT' in source:
+            raise ValueError('Conflicting instrumentation; use a fresh export')
         exactly(source, MEMBER_ANCHOR); exactly(source, ABSORB_ANCHOR); exactly(source, 'import Foundation\n')
         layout_anchor = 'private struct DiscoveredLinks' if layout == 'pr110' else 'private final class DiscoveredLinks'
         exactly(source, layout_anchor)
@@ -116,22 +116,10 @@ def transform(source, *, kind, layout):
     if MARKER in source:
         exactly(source, CANONICAL_PROBE); exactly(source, CANONICAL_CALL)
         return source
+    if 'LINK QUALIFICATION MEASUREMENT' in source:
+        raise ValueError('Conflicting instrumentation; use a fresh export')
     exactly(source, CANONICAL_ANCHOR)
     return source.replace(CANONICAL_ANCHOR, CANONICAL_PROBE + CANONICAL_ANCHOR + CANONICAL_CALL, 1)
-
-
-def atomic_write(path, value):
-    if path.read_text() == value:
-        return
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as output:
-            temporary = Path(output.name); output.write(value)
-        os.chmod(temporary, path.stat().st_mode & 0o777)
-        temporary.replace(path)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
 
 
 def prepare(root, *, layout):
@@ -148,20 +136,20 @@ def prepare(root, *, layout):
     # Validate the entire transformation before writing either file.
     records = {}
     for path, original, result in outputs:
-        atomic_write(path, result)
         records[str(path.relative_to(root))] = {'inputSHA256': hashlib.sha256(original.encode()).hexdigest(),
                                                'instrumentedSHA256': hashlib.sha256(result.encode()).hexdigest()}
-    return {'layout': layout, 'instrumentation': MARKER, 'files': records, 'workloadBundle': install_bundle(bundle),
+    receipt = {'layout': layout, 'instrumentation': MARKER, 'files': records, 'workloadBundle': bundle_manifest(bundle),
             'definitions': {'locations': 'retained lexical link locations, including unavailable leaves',
                 'absorptionThreadCPU': 'same-thread CPU inside synchronous discovery absorption only',
                 'canonicalCalls': 'canonicalPath invocations, not syscalls; synchronized counter overhead is included',
                 'verificationTypeChecks': 'verification attribute-query calls, not syscalls; synchronous counter overhead included'}}
+    return commit_preparation(root, [(path, result.encode()) for path, original, result in outputs], bundle, receipt, name='link-qualification')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-root', type=Path, required=True)
-    parser.add_argument('--layout', choices=['pr110','component-index'], required=True)
+    parser.add_argument('--layout', choices=['pr110','component-index','live-admission'], required=True)
     args = parser.parse_args()
     try:
         print(json.dumps(prepare(args.source_root, layout=args.layout), indent=2))

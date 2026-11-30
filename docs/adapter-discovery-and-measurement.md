@@ -33,7 +33,7 @@ xcrun swiftc -O -parse-as-library -DTRACE_CHECKPOINT_BENCHMARK \
   -F /absolute/products/Build/Products/Release \
   -I /absolute/products/Build/Products/Release -framework TraceCore -framework GRDB \
   -Xlinker -rpath -Xlinker /absolute/products/Build/Products/Release \
-  Scripts/benchmark-incremental-reconciliation.swift -o /absolute/incremental
+  Scripts/BenchmarkFixtureRoot.swift Scripts/benchmark-incremental-reconciliation.swift -o /absolute/incremental
 /absolute/incremental 1000 candidate ascii
 ```
 
@@ -213,3 +213,16 @@ then measures actual verification with attribute-query counts. These counts are
 API calls, not filesystem syscalls. The pinned #111 and candidate use identical
 instrumentation and harnesses; setup, controls, validation and idle remain outside
 execution timing. Unsupported historical layouts must fail explicitly.
+
+
+Qualification instrumentation v2 supports explicit `pr110`, `component-index`
+(#111/#112), and `live-admission` layouts. Use fresh exports for v1 instrumentation.
+Both preparers stage source changes, all four standalone bundle files, and a local
+preparation receipt before committing. Failed commits roll back prior bytes and
+modes. An incomplete rollback retains `.trace-benchmark-preparation.pending.json`
+and backups; repair or replace that export before reuse.
+
+Historical #112 equivalence evidence groups `benchmark-process-cleanup.py` under
+`workloadBundle`. The bundle itself contains four Swift files; the cleanup harness
+was separately copied by the recorded preparation driver and hash-verified. Its
+recorded hash is valid; this is a staging-label correction, not a new input claim.

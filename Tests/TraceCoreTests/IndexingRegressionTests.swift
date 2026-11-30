@@ -39,7 +39,7 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
-    func testNonRegularLinkWithoutPriorOwnershipKeepsExternalAbsenceUnproven() async throws {
+    func testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership() async throws {
         let parent = try directory(), root = parent.appendingPathComponent("root"), external = parent.appendingPathComponent("external")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: external, withIntermediateDirectories: true)
@@ -53,11 +53,68 @@ final class IndexingRegressionTests: XCTestCase {
         let reader = IndexCoordinator(database: db, sources: [source])
         for _ in 0..<2 {
             let update = await reader.indexAllResult(scope: .proseOnly)
-            let rows = try await db.sessions(); XCTAssertEqual(rows.count, 1)
+            let rows = try await db.sessions(); XCTAssertTrue(rows.isEmpty)
             let reference = SessionNavigationReference(agent: source.agent.rawValue, root: root.path, path: target.path,
                 externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
-            XCTAssertFalse(try XCTUnwrap(update.navigationCoverage).covers(reference))
+            XCTAssertTrue(try XCTUnwrap(update.navigationCoverage).covers(reference))
         }
+    }
+
+    func testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory() async throws {
+        for directoryTarget in [false, true] {
+            let parent = try directory(), root = parent.appendingPathComponent("root")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let file = root.appendingPathComponent("x.jsonl"), external = parent.appendingPathComponent("external.jsonl")
+            try Data(line(1).utf8).write(to: file)
+            try Data(line(2).utf8).write(to: external)
+            let base = ClaudeCodeSource(roots: [root])
+            let cached = try XCTUnwrap(base.discoverResult(scopedTo: nil).files.first)
+            try FileManager.default.removeItem(at: file)
+            if directoryTarget { try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false) }
+            else { try FileManager.default.createSymbolicLink(at: file, withDestinationURL: external) }
+            let db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let result = await IndexCoordinator(database: db, sources: [CapturedOrdinarySource(base: base, file: cached)]).indexAllResult(scope: .proseOnly)
+            let rows = try await db.sessions()
+            XCTAssertTrue(rows.isEmpty)
+            XCTAssertEqual(result.indexedFiles, 0)
+            XCTAssertEqual(result.failedFiles, 1)
+        }
+    }
+
+    func testUncertainAliasStillWithholdsUnknownExternalCleanup() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root"), target = parent.appendingPathComponent("external.jsonl")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(line(1).utf8).write(to: target)
+        let alias = root.appendingPathComponent("alias.jsonl"), missing = root.appendingPathComponent("missing.jsonl")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+        let base = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        await IndexCoordinator(database: db, sources: [base]).indexAll(scope: .proseOnly)
+        try FileManager.default.removeItem(at: alias)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: parent)
+        try FileManager.default.createSymbolicLink(at: missing, withDestinationURL: parent.appendingPathComponent("unavailable.jsonl"))
+        let restarted = IndexCoordinator(database: db, sources: [base])
+        _ = await restarted.indexAllResult(scope: .proseOnly)
+        let held = try await db.sessions(); XCTAssertEqual(held.count, 1)
+        try FileManager.default.removeItem(at: missing)
+        _ = await restarted.indexAllResult(scope: .proseOnly)
+        let settled = try await db.sessions(); XCTAssertTrue(settled.isEmpty)
+    }
+
+    func testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root"), target = parent.appendingPathComponent("external.jsonl")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(line(1).utf8).write(to: target)
+        let alias = root.appendingPathComponent("alias.jsonl")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+        let base = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        await IndexCoordinator(database: db, sources: [base]).indexAll(scope: .proseOnly)
+        try FileManager.default.removeItem(at: alias)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: parent)
+        let reader = IndexCoordinator(database: db, sources: [base])
+        _ = await reader.reconcile(paths: [], changedPaths: [alias.path], scope: .proseOnly, activity: .fileChanges)
+        let rows = try await db.sessions(); XCTAssertEqual(rows.count, 1)
+        _ = await reader.indexAllResult(scope: .proseOnly)
+        let settled = try await db.sessions(); XCTAssertTrue(settled.isEmpty)
     }
 
     func testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup() async throws {
@@ -74,8 +131,9 @@ final class IndexingRegressionTests: XCTestCase {
         let context = base.roots[0].mappingContext
         let verified = verifiedDiscoveryResult(.init(files: [captured]), agent: base.agent, root: base.roots[0],
             capturedContext: context, currentContext: context, configuredRoots: base.roots, scopes: [base.roots[0].rootScope(in: context)])
-        XCTAssertEqual(verified.files.count, 1, "Captured type is not re-read after enumeration")
-        XCTAssertTrue(verified.failures.isEmpty)
+        XCTAssertTrue(verified.files.isEmpty)
+        XCTAssertEqual(verified.failures.count, 1, "Historical evidence localizes the missing file without admitting it")
+        XCTAssertFalse(verified.failures[0].relativeScope.isRoot)
         let reader = IndexCoordinator(database: db, sources: [CapturedOrdinarySource(base: base, file: captured)])
         let update = await reader.indexAllResult(scope: .proseOnly)
         let remaining = try await db.sessions(); XCTAssertEqual(remaining.map(\.sourcePath), [file.path])

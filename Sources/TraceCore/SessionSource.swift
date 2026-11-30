@@ -227,7 +227,8 @@ func verifiedDiscoveryResult(
         }
         let identityAccepted = file.agent == agent && acceptsRoot(file.root, path: file.discoveryPath)
         let targetType = canonicalMember ? nil : (try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType
-        let linkAccepted = canonicalMember || (targetType == .typeRegular && TraceFileIO.canonicalPath(file.discoveryPath) == file.canonicalPath)
+        let currentIdentity = TraceFileIO.canonicalPath(file.discoveryPath)
+        let linkAccepted = canonicalMember || (targetType == .typeRegular && currentIdentity == file.canonicalPath)
         guard identityAccepted && linkAccepted else {
             if let fileScope = lexical ?? root.scope(forScanPath: file.canonicalPath, in: capturedContext) {
                 qualifiedFailures.append(.init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
@@ -238,10 +239,19 @@ func verifiedDiscoveryResult(
             }
             continue
         }
-        let regular = canonicalMember
-            ? (file.capturedRegularNonLink || (try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType == .typeRegular)
-            : targetType == .typeRegular
-        guard regular else {
+        // Captured enumeration metadata may outlive the discovery invocation.
+        // It localizes a missing-file failure, but never admits a replacement link.
+        let currentType = canonicalMember
+            ? (try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType
+            : targetType
+        let regular = currentType == .typeRegular
+        guard regular && currentIdentity == file.canonicalPath else {
+            if file.capturedRegularNonLink,
+               let fileScope = root.scope(forScanPath: file.canonicalPath, in: capturedContext) {
+                qualifiedFailures.append(.init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
+                    message: "The source file changed during discovery"), scope: fileScope))
+                continue
+            }
             // Public reconstruction can erase lexical origin. Validate identity
             // first, then withhold unprovable membership rather than treating an
             // unavailable canonical spelling as authoritative empty discovery.
@@ -516,7 +526,7 @@ public extension SessionSource {
                 }
                 var file = DiscoveredSourceFile(agent: agent, root: root.url, url: url, format: format)
                 file.capturedRegularNonLink = properties?.isSymbolicLink == false
-                    && (properties?.isRegularFile == true || capturedType == .typeRegular)
+                    && (properties?.isRegularFile ?? (capturedType == .typeRegular))
                 files.append(file)
             }
             var seenStarts: Set<String> = []
