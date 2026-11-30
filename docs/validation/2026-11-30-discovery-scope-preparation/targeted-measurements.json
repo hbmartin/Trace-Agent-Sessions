@@ -1,0 +1,12 @@
+{
+  "status": "unrun-user-waived",
+  "requiredByOriginalPlan": true,
+  "waived": true,
+  "acceptedSamples": 0,
+  "userAnswer": "Skip measurements; publish with that limitation",
+  "recordedAt": "2026-11-30T17:10:51.858480+00:00",
+  "local10PercentAcceptanceClaim": false,
+  "uiExecution": "omitted as selected",
+  "threeFullReleasePairs": "omitted as selected",
+  "qualification": "Finish noninteractive builds, compatibility and correctness checks; no timed acceptance samples will be collected."
+}

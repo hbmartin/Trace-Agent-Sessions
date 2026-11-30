@@ -65,7 +65,7 @@ finally:original(signal.SIG_SETMASK,initial)
             self.assertNotEqual(receipt['sourceSHA256'], receipt['instrumentedSHA256'])
             repeated = MODULE.prepare(root, layout='connection-matcher')
             self.assertEqual(receipt['sourceSHA256'], repeated['sourceSHA256'])
-            self.assertEqual(receipt['instrumentedSHA256'], repeated['inputSHA256'])
+            self.assertEqual(receipt['inputSHA256'], repeated['inputSHA256'])
             self.assertEqual(MODULE.original_source(path.read_text(), layout='connection-matcher'), source)
             (root/'.git').mkdir()
             with self.assertRaisesRegex(ValueError, 'exported'):

@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from benchmark_workload_bundle import planned_bundle, bundle_manifest, commit_preparation
+from benchmark_workload_bundle import planned_bundle, bundle_manifest, commit_preparation, PreparedWrite, PreparationError
 
 BEGIN = "// BEGIN RECONCILIATION ROW MEASUREMENT"
 END = "// END RECONCILIATION ROW MEASUREMENT"
@@ -159,11 +159,15 @@ def original_source(source, *, layout):
 
 
 def prepare(root, *, layout, allow_checkout=False):
+    root = root.resolve(strict=True)
     if (root / '.git').exists() and not allow_checkout:
         raise ValueError('Use an exported source tree, not a Git checkout')
-    bundle = planned_bundle(root)
+    bundle = [PreparedWrite.capture(path, data) for path, data in planned_bundle(root)]
     path = root / 'Sources/TraceCore/Database/IndexDatabase.swift'
-    incoming = path.read_bytes()
+    value = PreparedWrite.capture(path)
+    incoming = value.expected
+    if incoming is None:
+        raise ValueError('Missing preparation source: ' + str(path))
     source = incoming.decode('utf-8')
     original = original_source(source, layout=layout)
     result = instrument(source, layout=layout)
@@ -175,7 +179,7 @@ def prepare(root, *, layout, allow_checkout=False):
             'sourceSHA256': hashlib.sha256(original.encode('utf-8')).hexdigest(),
             'inputSHA256': hashlib.sha256(incoming).hexdigest(),
             'instrumentedSHA256': hashlib.sha256(result.encode('utf-8')).hexdigest()}
-    return commit_preparation(root, [(path, result.encode('utf-8'))], bundle, receipt, name='reconciliation')
+    return commit_preparation(root, [value.replacing(result.encode('utf-8'))], bundle, receipt, name='reconciliation')
 
 
 def main():
@@ -186,6 +190,10 @@ def main():
     try:
         print(json.dumps(prepare(args.source_root.resolve(), layout=args.layout), sort_keys=True))
         return 0
+    except PreparationError as error:
+        parser.exit(130 if isinstance(error.original, KeyboardInterrupt) else 2, str(error) + '\n')
+    except KeyboardInterrupt:
+        parser.exit(130, 'Preparation interrupted by SIGINT\n')
     except (ValueError, OSError) as error: parser.exit(2, str(error) + '\n')
 
 

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from benchmark_workload_bundle import planned_bundle, bundle_manifest, commit_preparation
+from benchmark_workload_bundle import planned_bundle, bundle_manifest, commit_preparation, PreparedWrite, PreparationError
 
 MARKER = '// LINK QUALIFICATION MEASUREMENT v2'
 MEMBER_ANCHOR = '    private var discoveredLinks: [String: DiscoveredLinks] = [:]'
@@ -86,6 +86,7 @@ def transform(source, *, kind, layout):
     if layout not in ('pr110', 'component-index', 'live-admission'):
         raise ValueError('Unsupported explicit layout: ' + layout)
     if kind == 'session-source':
+        validate_admission_contract(source, layout)
         expected_calls = 1 if layout == 'pr110' else 2
         start = source.index('func verifiedDiscoveryResult(')
         end = source.index('func sourceFormat(', start)
@@ -122,28 +123,45 @@ def transform(source, *, kind, layout):
     return source.replace(CANONICAL_ANCHOR, CANONICAL_PROBE + CANONICAL_ANCHOR + CANONICAL_CALL, 1)
 
 
+def validate_admission_contract(source, layout):
+    start = source.index('func verifiedDiscoveryResult(')
+    section = source[start:source.index('func sourceFormat(', start)]
+    live = 'let currentIdentity = TraceFileIO.canonicalPath(file.discoveryPath)' in section
+    captured_bypass = 'file.capturedRegularNonLink ||' in section
+    actual = 'live-admission' if live and not captured_bypass else 'component-index' if captured_bypass and not live else 'pr110' if not live and not captured_bypass else None
+    if actual != layout:
+        raise ValueError('Admission contract does not match layout ' + layout + '; observed ' + str(actual))
+    if live:
+        exactly(section, 'guard regular && identityMatches else {')
+    return actual
+
+
 def prepare(root, *, layout):
+    root = root.resolve(strict=True)
     if (root / '.git').exists():
         raise ValueError('Use an exported source tree, not a Git checkout')
-    bundle = planned_bundle(root)
+    bundle = [PreparedWrite.capture(path, data) for path, data in planned_bundle(root)]
     files = [('Sources/TraceCore/Indexing/IndexCoordinator.swift', 'coordinator'),
              ('Sources/TraceCore/Support/FileIO.swift', 'fileio'),
              ('Sources/TraceCore/SessionSource.swift', 'session-source')]
     outputs = []
-    for name, kind in files:
-        path = root / name; original = path.read_text()
-        outputs.append((path, original, transform(original, kind=kind, layout=layout)))
-    # Validate the entire transformation before writing either file.
     records = {}
-    for path, original, result in outputs:
-        records[str(path.relative_to(root))] = {'inputSHA256': hashlib.sha256(original.encode()).hexdigest(),
-                                               'instrumentedSHA256': hashlib.sha256(result.encode()).hexdigest()}
-    receipt = {'layout': layout, 'instrumentation': MARKER, 'files': records, 'workloadBundle': bundle_manifest(bundle),
+    for name, kind in files:
+        value = PreparedWrite.capture(root / name)
+        if value.expected is None:
+            raise ValueError('Missing preparation source: ' + name)
+        original = value.expected.decode('utf-8')
+        result = transform(original, kind=kind, layout=layout).encode('utf-8')
+        outputs.append(value.replacing(result))
+        records[name] = {'inputSHA256': hashlib.sha256(value.expected).hexdigest(),
+                         'instrumentedSHA256': hashlib.sha256(result).hexdigest()}
+    receipt = {'layout': layout, 'preparationContract': layout,
+            'instrumentation': MARKER, 'files': records, 'workloadBundle': bundle_manifest(bundle),
             'definitions': {'locations': 'retained lexical link locations, including unavailable leaves',
                 'absorptionThreadCPU': 'same-thread CPU inside synchronous discovery absorption only',
                 'canonicalCalls': 'canonicalPath invocations, not syscalls; synchronized counter overhead is included',
                 'verificationTypeChecks': 'verification attribute-query calls, not syscalls; synchronous counter overhead included'}}
-    return commit_preparation(root, [(path, result.encode()) for path, original, result in outputs], bundle, receipt, name='link-qualification')
+    return commit_preparation(root, outputs, bundle, receipt, name='link-qualification')
 
 
 def main():
@@ -154,8 +172,12 @@ def main():
     try:
         print(json.dumps(prepare(args.source_root, layout=args.layout), indent=2))
         return 0
+    except PreparationError as error:
+        parser.exit(130 if isinstance(error.original, KeyboardInterrupt) else 2, str(error) + '\n')
+    except KeyboardInterrupt:
+        parser.exit(130, 'Preparation interrupted by SIGINT\n')
     except (ValueError, OSError) as error:
-        parser.error(str(error))
+        parser.exit(2, str(error) + '\n')
 
 
 if __name__ == '__main__':

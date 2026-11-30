@@ -78,7 +78,9 @@ before setup checks; an unusable output path or CI rejection fails on stderr
 without creating an attempt. The outer per-case watchdog is at least 360 seconds
 for XCTest's 300-second allowance plus launch/reporting overhead.
 
-Every case is registered before launch. Export/schema failures retain that case
+Each case is registered after cancellation-aware preparation checks and before
+launch. Interruption during preflight hashing creates no test-case record.
+Export/schema failures retain that case
 and continue the selection; interruption stops the batch, terminates and joins
 the active process group, and records the signal. Export logs retain errors;
 summary files contain JSON only. No failed, missing, skipped or interrupted case
@@ -126,3 +128,11 @@ success. Signal collection spans operational work and finalization; explicit
 cancellation checkpoints interrupt child waits and hashing. A child killed by a
 signal has status `failed`, with its raw return and normalized shell code; only a
 signal received by the runner makes its status `interrupted`.
+
+All preparation, reuse, product enumeration, streaming hashes, and manifest hashes
+check the current cancellation owner. Cancellation is cooperative between filesystem
+operations; a blocked operating-system read cannot be guaranteed to return promptly.
+Interrupted final input/artifact checks are recorded as incomplete verification,
+not as finalization errors. The first observed signal remains the outcome; genuine
+I/O, cleanup, or persistence failures remain separate diagnostics. `finalizing`
+remains in force until the required unchanged-input and artifact checks finish.

@@ -1196,9 +1196,9 @@ os._exit(0)
             module.record_preparation(derived,{"revision":"fixture"},self.context())
             original=module.prepared_manifest
             observed=[]
-            def manifest(path,sdk):
+            def manifest(path,sdk,**kwargs):
                 observed.append(sdk)
-                return original(path,sdk)
+                return original(path,sdk,**kwargs)
             commands=[]
             with patch.object(module,"prepared_manifest",side_effect=manifest):
                 self.assertEqual(self.invoke(Path(temp)/"attempt",derived=derived,commands=commands),0)
