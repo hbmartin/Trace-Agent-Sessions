@@ -293,15 +293,21 @@ public actor IndexCoordinator {
                 scanned.contains { $0.contains(path) }
             } == true
         }
+        // Only exhaustive discovery with no uncertain memberships can prove
+        // that an unknown former external target is no longer reachable.
+        let exhaustiveMembership = scanned.contains(where: \.isRoot) && failures.allSatisfy {
+            if case .fileLink(_, .nonRegular) = $0.failure.evidence { return true }
+            return false
+        }
         for failure in failures {
             let priorEntries = links.entries(in: failure.relativeScope)
             let priorTargets = priorEntries.compactMap(\.target)
             switch failure.failure.evidence {
             case let .fileLink(target, state):
                 if state == .nonRegular {
-                    // A verified retarget retires only known ownership. A fresh
-                    // coordinator still cannot identify the alias's former file.
-                    if !priorEntries.contains(where: { $0.target != nil || $0.retiredKnownTarget }) {
+                    // A narrow scan cannot identify unknown former ownership.
+                    // Exhaustive qualified discovery accounts for all live aliases.
+                    if !exhaustiveMembership && !priorEntries.contains(where: { $0.target != nil || $0.retiredKnownTarget }) {
                         uncovered.insert(.init(components: ["\0external"], caseSensitive: true))
                     }
                     continue

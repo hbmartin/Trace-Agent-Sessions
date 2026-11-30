@@ -1,0 +1,47 @@
+{
+  "preserved": [
+    {
+      "label": "indexing-final",
+      "classification": "development regression corrected",
+      "detail": "Live identity equality incorrectly compared policy metadata; fixed by captured-policy path comparison. Frozen 296-case run has zero failures."
+    },
+    {
+      "label": "scripts-frozen",
+      "classification": "unmatched failed attempt",
+      "detail": "One ps inventory timeout error and one metadata child-join assertion; no matching baseline failure or causal attribution. Final serial 190-case rerun and five ownership repetitions pass."
+    },
+    {
+      "label": "negative-control-preparation-attempt",
+      "classification": "preparation failure before execution",
+      "detail": "Earlier ephemeral /private/tmp probe no longer existed; regenerated and preserved the standalone probe in the raw directory."
+    }
+  ],
+  "replacementNegativeControl": {
+    "records": {
+      "baseline": {
+        "result": {
+          "failedFiles": 0,
+          "indexedFiles": 1,
+          "sessionCount": 1,
+          "sourcePaths": [
+            "/Volumes/Pro2T/TraceValidation/discovery-admission-finalization-followup/temporary/FBF784DA-F037-4BCE-8F79-583B69DF6BFB/root/file.jsonl"
+          ]
+        },
+        "satisfiesAdmissionInvariant": false,
+        "acceptedPerformanceMeasurement": false
+      },
+      "candidate": {
+        "result": {
+          "failedFiles": 1,
+          "indexedFiles": 0,
+          "sessionCount": 0,
+          "sourcePaths": []
+        },
+        "satisfiesAdmissionInvariant": true,
+        "acceptedPerformanceMeasurement": false
+      }
+    },
+    "regressionReproduced": true
+  },
+  "originalSnapshotsPreserved": true
+}

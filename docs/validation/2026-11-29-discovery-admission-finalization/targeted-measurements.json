@@ -1,0 +1,14 @@
+{
+  "status": "pending-desktop-confirmation",
+  "acceptedSamples": 0,
+  "local10PercentAcceptanceClaim": false,
+  "decision": {
+    "status": "pending-desktop-confirmation",
+    "waived": false,
+    "acceptedSamples": 0,
+    "requiredByPlan": true,
+    "publicationAuthorization": "implement plan and open ready PR",
+    "qualification": "User authorized ready-PR creation. The desktop-idle question remains unanswered; publication does not waive the required targeted measurements.",
+    "recordedAt": "2026-11-30T01:08:34.815672+00:00"
+  }
+}
