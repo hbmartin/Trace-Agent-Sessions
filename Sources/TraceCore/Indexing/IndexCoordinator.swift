@@ -150,7 +150,7 @@ public actor IndexCoordinator {
     // failed leaves retain the last *successful* target, never a guessed spelling.
     private final class DiscoveredLinks {
         struct Entry { let location: String; let target: String?; let retiredKnownTarget: Bool }
-        enum Observation { case file(String), unavailable, nonRegular }
+        enum Observation { case file(String), unavailable, changed(String), nonRegular }
         private final class Node {
             var children: [String: Node] = [:]
             var entry: Entry?
@@ -204,6 +204,9 @@ public actor IndexCoordinator {
             case .nonRegular:
                 current.entry = .init(location: location, target: nil,
                     retiredKnownTarget: previous?.target != nil || previous?.retiredKnownTarget == true)
+            case let .changed(captured):
+                current.entry = .init(location: location, target: previous?.target ?? captured,
+                    retiredKnownTarget: previous?.retiredKnownTarget ?? false)
             case .unavailable:
                 current.entry = .init(location: location, target: previous?.target,
                     retiredKnownTarget: previous?.retiredKnownTarget ?? false)
@@ -333,6 +336,27 @@ public actor IndexCoordinator {
                 }
                 if target == nil || priorTargets.isEmpty {
                     uncovered.insert(.init(components: ["\0external"], caseSensitive: true))
+                }
+            case let .changedLink(evidence):
+                // A failed admission is not exhaustive discovery, even when the
+                // current alias now names a directory. Preserve the listed target
+                // on cold coordinators as well as the last successfully read one.
+                var targets = Set(priorTargets)
+                targets.insert(evidence.capturedTarget.path)
+                if evidence.currentState != .nonRegular, let current = evidence.currentTarget {
+                    targets.insert(current.path)
+                }
+                for target in targets {
+                    var missing = false
+                    do { _ = try FileManager.default.attributesOfItem(atPath: target) }
+                    catch {
+                        let error = error as NSError
+                        missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
+                            || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
+                    }
+                    if !provenInternalDeletion(target, missing: missing) {
+                        uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
+                    }
                 }
             case .unknown:
                 for target in priorTargets {
@@ -913,9 +937,13 @@ public actor IndexCoordinator {
                 prior.prune(scanned: scannedScopes, failed: Set(result.failures.map(\.relativeScope)))
                 for (location, target) in links { prior.record(location: location, observation: .file(target)) }
                 for failure in result.failures {
-                    if case let .fileLink(_, state) = failure.failure.evidence {
+                    switch failure.failure.evidence {
+                    case let .fileLink(_, state):
                         prior.record(location: failure.failure.path,
                             observation: state == .nonRegular ? .nonRegular : .unavailable)
+                    case let .changedLink(evidence):
+                        prior.record(location: failure.failure.path, observation: .changed(evidence.capturedTarget.path))
+                    case .unknown: break
                     }
                 }
                 discoveryAttempts.append(.init(

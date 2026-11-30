@@ -115,7 +115,7 @@ finally:original(signal.SIG_SETMASK,initial)
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);path=root/'Sources/TraceCore/Database/IndexDatabase.swift'
             path.parent.mkdir(parents=True);path.write_text(source);path.chmod(0o640)
-            with patch.object(Path,'replace',side_effect=PermissionError('injected replacement failure')):
+            with patch('benchmark_workload_bundle._rename_at', side_effect=PermissionError('injected replacement failure')):
                 with self.assertRaises(PermissionError):MODULE.prepare(root,layout='connection-matcher')
             self.assertEqual(path.read_text(),source)
             self.assertEqual(list(path.parent.glob('*.tmp')),[])

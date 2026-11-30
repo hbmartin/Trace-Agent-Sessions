@@ -128,7 +128,14 @@ def validate_admission_contract(source, layout):
     section = source[start:source.index('func sourceFormat(', start)]
     live = 'let currentIdentity = TraceFileIO.canonicalPath(file.discoveryPath)' in section
     captured_bypass = 'file.capturedRegularNonLink ||' in section
-    actual = 'live-admission' if live and not captured_bypass else 'component-index' if captured_bypass and not live else 'pr110' if not live and not captured_bypass else None
+    if live and not captured_bypass:
+        actual = 'live-admission'
+    elif captured_bypass and not live:
+        actual = 'component-index'
+    elif not live and not captured_bypass:
+        actual = 'pr110'
+    else:
+        actual = None
     if actual != layout:
         raise ValueError('Admission contract does not match layout ' + layout + '; observed ' + str(actual))
     if live:
@@ -173,9 +180,9 @@ def main():
         print(json.dumps(prepare(args.source_root, layout=args.layout), indent=2))
         return 0
     except PreparationError as error:
-        parser.exit(130 if isinstance(error.original, KeyboardInterrupt) else 2, str(error) + '\n')
-    except KeyboardInterrupt:
-        parser.exit(130, 'Preparation interrupted by SIGINT\n')
+        parser.exit(error.exit_code, str(error) + '\n')
+    except KeyboardInterrupt as error:
+        parser.exit(128 + getattr(error, 'signum', 2), (str(error) or 'Preparation interrupted by SIGINT') + '\n')
     except (ValueError, OSError) as error:
         parser.exit(2, str(error) + '\n')
 

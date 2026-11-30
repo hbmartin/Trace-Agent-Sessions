@@ -24,9 +24,33 @@ public protocol SessionSource: Sendable {
 }
 
 enum FileLinkTargetState: Hashable, Sendable { case missing, nonRegular, unavailable }
+// Reference-backed only on failed admissions; healthy discovery retains no
+// additional per-file target storage. Equality describes evidence, not allocation.
+final class ChangedLinkEvidence: Hashable, Sendable {
+    let capturedTarget: TraceFileIO.CanonicalPath
+    let currentTarget: TraceFileIO.CanonicalPath?
+    let currentState: FileLinkTargetState
+    init(capturedTarget: TraceFileIO.CanonicalPath, currentTarget: TraceFileIO.CanonicalPath?, currentState: FileLinkTargetState) {
+        self.capturedTarget = capturedTarget
+        self.currentTarget = currentTarget
+        self.currentState = currentState
+    }
+    static func == (lhs: ChangedLinkEvidence, rhs: ChangedLinkEvidence) -> Bool {
+        lhs.capturedTarget == rhs.capturedTarget && lhs.currentTarget == rhs.currentTarget && lhs.currentState == rhs.currentState
+    }
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(capturedTarget); hasher.combine(currentTarget); hasher.combine(currentState)
+    }
+}
+
 enum DiscoveryFailureEvidence: Hashable, Sendable {
     case unknown
     case fileLink(target: TraceFileIO.CanonicalPath?, state: FileLinkTargetState)
+    case changedLink(ChangedLinkEvidence)
+
+    var isLink: Bool {
+        switch self { case .fileLink, .changedLink: true; case .unknown: false }
+    }
 }
 
 private func fileLinkEvidence(at path: String) -> DiscoveryFailureEvidence {
@@ -43,10 +67,21 @@ private func fileLinkEvidence(at path: String) -> DiscoveryFailureEvidence {
     }
 }
 
+private func changedLinkEvidence(capturedTarget: TraceFileIO.CanonicalPath, at path: String) -> DiscoveryFailureEvidence {
+    guard case let .fileLink(target, state) = fileLinkEvidence(at: path) else { preconditionFailure() }
+    return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: target, currentState: state))
+}
+
 private func revalidatedLinkFailure(_ failure: DiscoveryFailure) -> DiscoveryFailure {
-    guard case .fileLink = failure.evidence else { return failure }
     var result = failure
-    if failure.evidence != fileLinkEvidence(at: failure.path) { result.evidence = .unknown }
+    switch failure.evidence {
+    case .unknown: break
+    case .fileLink:
+        if failure.evidence != fileLinkEvidence(at: failure.path) { result.evidence = .unknown }
+    case let .changedLink(evidence):
+        // A second retarget must not erase the captured identity.
+        result.evidence = changedLinkEvidence(capturedTarget: evidence.capturedTarget, at: failure.path)
+    }
     return result
 }
 
@@ -171,7 +206,7 @@ func verifiedDiscoveryResult(
         return acceptsRoot(failure.root, path: failure.path)
     }.map { failure in
         var rebased: DiscoveryFailure
-        if case .fileLink = failure.evidence,
+        if failure.evidence.isLink,
            let lexical = root.lexicalDiscoveryScope(failure.path, in: capturedContext) {
             rebased = DiscoveryFailure(agent: agent, root: root.url, path: failure.path, message: failure.message,
                 kind: failure.kind, requestedScope: lexical)
@@ -230,11 +265,10 @@ func verifiedDiscoveryResult(
         let currentIdentity = TraceFileIO.canonicalPath(file.discoveryPath)
         let identityMatches = TraceFileIO.comparisonKey(currentIdentity.path,
             caseSensitive: file.canonicalPath.isCaseSensitive) == file.canonicalPath.comparisonKey
-        let linkAccepted = canonicalMember || (targetType == .typeRegular && identityMatches)
-        guard identityAccepted && linkAccepted else {
+        guard identityAccepted else {
             if let fileScope = lexical ?? root.scope(forScanPath: file.canonicalPath, in: capturedContext) {
                 qualifiedFailures.append(.init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
-                    message: identityAccepted ? "The source link changed during discovery" : "The adapter returned an incompatible source identity"), scope: fileScope))
+                    message: "The adapter returned an incompatible source identity"), scope: fileScope))
             } else {
                 qualifiedFailures += scopes.map { .init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
                     message: "The adapter returned an incompatible source identity"), scope: $0) }
@@ -250,9 +284,14 @@ func verifiedDiscoveryResult(
         guard regular && identityMatches else {
             let capturedLinkIdentity = TraceFileIO.comparisonKey(file.discoveryPath,
                 caseSensitive: file.canonicalPath.isCaseSensitive) != file.canonicalPath.comparisonKey
-            let failureScope = file.capturedRegularNonLink
-                ? root.scope(forScanPath: file.canonicalPath, in: capturedContext)
-                : capturedLinkIdentity ? lexical ?? root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext) : nil
+            let failureScope: SourceRootScope?
+            if file.capturedRegularNonLink {
+                failureScope = root.scope(forScanPath: file.canonicalPath, in: capturedContext)
+            } else if capturedLinkIdentity {
+                failureScope = lexical ?? root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext)
+            } else {
+                failureScope = nil
+            }
             if let fileScope = failureScope, matcher.contains(fileScope.scanPath) {
                 var failure = DiscoveryFailure(agent: agent, root: root.url, path: file.discoveryPath,
                     message: "The source file changed during discovery", requestedScope: fileScope)
@@ -260,7 +299,7 @@ func verifiedDiscoveryResult(
                     // A formerly healthy link may disappear or retarget between
                     // enumeration and admission. Preserve target qualification
                     // without turning its lexical failure into a root failure.
-                    failure.evidence = fileLinkEvidence(at: file.discoveryPath)
+                    failure.evidence = changedLinkEvidence(capturedTarget: file.canonicalPath, at: file.discoveryPath)
                 }
                 qualifiedFailures.append(.init(failure: failure, scope: fileScope))
                 continue
@@ -304,7 +343,7 @@ func normalizedDiscoveryFailures(
         let scope: SourceRootScope?
         let requested = failure.requestedScope
             ?? failure.requestedScopePath.flatMap { root.scope(forRawPath: $0, in: context) }
-        if case .fileLink = failure.evidence, let requested {
+        if failure.evidence.isLink, let requested {
             // The failed input is the lexical link, not the directory or file
             // spelling to which its unavailable target happens to resolve.
             scope = requested
@@ -437,7 +476,7 @@ public extension SessionSource {
             extensions: allowedExtensions, scopedTo: paths, classify: classify
         )
         if let failure = result.failures.first(where: { failure in
-            if case .fileLink = failure.evidence { return false }
+            if failure.evidence.isLink { return false }
             if failure.kind != .missingRoot { return true }
             return !roots.contains { $0.url.path == failure.root.path && $0.isDefault }
         }) {

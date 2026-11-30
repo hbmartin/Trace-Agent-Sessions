@@ -8,11 +8,59 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    func testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces() async throws {
+        for warm in [false, true] {
+            for external in [false, true] {
+                for retarget in ["removed", "file", "directory"] {
+                    let parent = try directory()
+                    let root = parent.appendingPathComponent("root")
+                    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                    let target = (external ? parent : root).appendingPathComponent("payload.txt")
+                    let replacement = parent.appendingPathComponent("replacement.txt")
+                    let alias = root.appendingPathComponent("alias.jsonl")
+                    let gone = root.appendingPathComponent("gone.jsonl")
+                    for file in [target, replacement, gone] { try Data(line(1).utf8).write(to: file) }
+                    try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+                    let source = AdmissionRaceSource(base: ClaudeCodeSource(roots: [root]))
+                    let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+                    let initial = IndexCoordinator(database: database, sources: [source])
+                    await initial.indexAll(scope: .proseOnly)
+                    let before = try await database.sessions()
+                    let captured = try XCTUnwrap(before.first { $0.sourcePath == target.path })
+                    try FileManager.default.removeItem(at: gone)
+                    source.arm {
+                        try FileManager.default.removeItem(at: alias)
+                        if retarget != "removed" {
+                            try FileManager.default.createSymbolicLink(at: alias,
+                                withDestinationURL: retarget == "file" ? replacement : parent)
+                        }
+                    }
+                    let coordinator = warm ? initial : IndexCoordinator(database: database, sources: [source])
+                    let update = await coordinator.indexAllResult(scope: .proseOnly)
+                    let rows = try await database.sessions()
+                    XCTAssertEqual(update.failedFiles, 1, "\(warm), \(external), \(retarget)")
+                    XCTAssertTrue(rows.contains { $0.sourcePath == target.path })
+                    XCTAssertFalse(rows.contains { $0.sourcePath == gone.path })
+                    XCTAssertFalse(try XCTUnwrap(update.navigationCoverage).covers(try XCTUnwrap(captured.navigationReference)))
+                    // The next real discovery, rather than cached admission evidence,
+                    // can settle a removed/retargeted alias and compact its history.
+                    let settled = await coordinator.indexAllResult(scope: .proseOnly)
+                    let finalRows = try await database.sessions()
+                    XCTAssertFalse(finalRows.contains { $0.sourcePath == target.path })
+                    XCTAssertTrue(try XCTUnwrap(settled.navigationCoverage).covers(try XCTUnwrap(captured.navigationReference)))
+                    XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
+                }
+            }
+        }
+    }
+
     func testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage() async throws {
         for retarget in [false, true] {
-            let parent = try directory(), root = parent.appendingPathComponent("root")
+            let parent = try directory()
+            let root = parent.appendingPathComponent("root")
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            let real = root.appendingPathComponent("real.jsonl"), other = root.appendingPathComponent("other.jsonl")
+            let real = root.appendingPathComponent("real.jsonl")
+            let other = root.appendingPathComponent("other.jsonl")
             let gone = root.appendingPathComponent("gone.jsonl"), alias = root.appendingPathComponent("alias.jsonl")
             for file in [real, other, gone] { try Data(line(1).utf8).write(to: file) }
             try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: real)
@@ -9333,9 +9381,39 @@ private struct CapturedDiscoverySource: SessionSource {
     var roots: [SourceRoot] { base.roots }
     var supportsFileScopedDiscovery: Bool { base.supportsFileScopedDiscovery }
     func discover() throws -> [DiscoveredSourceFile] { files }
-    func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult { .init(files: files) }
+    func discoverResult(scopedTo _: Set<String>?) throws -> DiscoveryResult { .init(files: files) }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> { base.records(in: file, from: offset, through: boundary) }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialSessionID: String?) -> AsyncThrowingStream<ParsedRecord, Error> { base.records(in: file, from: offset, through: boundary, initialSessionID: initialSessionID) }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialContext: SourceReadContext) -> AsyncThrowingStream<ParsedRecord, Error> { base.records(in: file, from: offset, through: boundary, initialContext: initialContext) }
     func hydrate(fileURL: URL, format: SourceFormat, locator: RecordLocator) throws -> HydratedMessage { try base.hydrate(fileURL: fileURL, format: format, locator: locator) }
+}
+
+private final class AdmissionRaceSource: SessionSource {
+    let base: ClaudeCodeSource
+    private let mutation = OSAllocatedUnfairLock<(@Sendable () throws -> Void)?>(initialState: nil)
+    init(base: ClaudeCodeSource) { self.base = base }
+    var agent: AgentKind { base.agent }
+    var roots: [SourceRoot] { base.roots }
+    var supportsFileScopedDiscovery: Bool { base.supportsFileScopedDiscovery }
+    func arm(_ action: @escaping @Sendable () throws -> Void) { mutation.withLock { $0 = action } }
+    func discover() throws -> [DiscoveredSourceFile] { try discoverResult(scopedTo: nil).files }
+    func discover(scopedTo paths: Set<String>) throws -> [DiscoveredSourceFile] { try discoverResult(scopedTo: paths).files }
+    func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult {
+        let result = try base.discoverResult(scopedTo: paths)
+        let action = mutation.withLock { value in let action = value; value = nil; return action }
+        try action?()
+        return result
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary)
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialSessionID: String?) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary, initialSessionID: initialSessionID)
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialContext: SourceReadContext) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary, initialContext: initialContext)
+    }
+    func hydrate(fileURL: URL, format: SourceFormat, locator: RecordLocator) throws -> HydratedMessage {
+        try base.hydrate(fileURL: fileURL, format: format, locator: locator)
+    }
 }

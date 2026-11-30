@@ -272,6 +272,9 @@ def prepared_manifest(derived: Path, sdk: str, *, check_cancelled=lambda: None) 
     return expected
 
 
+INCOMPLETE_AFTER_INTERRUPTION = "not completed after interruption"
+
+
 def file_sha256(path: Path, *, check_cancelled=lambda: None) -> str:
     digest = hashlib.sha256()
     check_cancelled()
@@ -688,7 +691,7 @@ def run_case(runner: Runner, base: list[str], selector: str, index: int, timeout
 def finalize_verification(runner, repo, derived_data, initial_inputs, original_artifacts, pending_signals, exit_code):
     failures = []
     if pending_signals:
-        runner.receipt["finalInputVerification"] = "not completed after interruption"
+        runner.receipt["finalInputVerification"] = INCOMPLETE_AFTER_INTERRUPTION
     if initial_inputs is not None and not pending_signals:
         try:
             final_inputs = capture_inputs(repo, runner=runner)
@@ -699,7 +702,7 @@ def finalize_verification(runner, repo, derived_data, initial_inputs, original_a
             runner.receipt["finalInputVerification"] = "completed"
         except (RunInterrupted, KeyboardInterrupt) as error:
             runner.observe_signal(error)
-            runner.receipt["finalInputVerification"] = "not completed after interruption"
+            runner.receipt["finalInputVerification"] = INCOMPLETE_AFTER_INTERRUPTION
         except Exception as error:
             failures.append(error_description(error))
     if original_artifacts is not None and not pending_signals:
@@ -712,7 +715,7 @@ def finalize_verification(runner, repo, derived_data, initial_inputs, original_a
             runner.receipt["finalArtifactVerification"] = "completed"
         except (RunInterrupted, KeyboardInterrupt) as error:
             runner.observe_signal(error)
-            runner.receipt["finalArtifactVerification"] = "not completed after interruption"
+            runner.receipt["finalArtifactVerification"] = INCOMPLETE_AFTER_INTERRUPTION
         except Exception as error:
             failures.append(error_description(error))
     if not failures and not pending_signals and "executionOutcome" in runner.receipt:

@@ -65,17 +65,41 @@ class VerificationCancellationTests(unittest.TestCase):
             command.assert_not_called(); self.assertEqual(runner.receipt['tests'],[])
 
     def test_stream_and_manifest_hashing_stop_between_blocks(self):
-        driver=fixtures.BackgroundUIVerificationTests()
+        driver = fixtures.BackgroundUIVerificationTests()
         with tempfile.TemporaryDirectory() as temp:
-            derived=Path(temp)/'derived';driver.products(derived)
-            large=derived/'Build/Products/Debug/large';large.write_bytes(b'x'*(3*1024*1024))
-            checks=[]
-            def cancel():
-                checks.append(True)
-                if len(checks)==5:raise ui.RunInterrupted(signal.SIGTERM)
-            with self.assertRaises(ui.RunInterrupted):ui.product_hashes(derived,check_cancelled=cancel)
-            self.assertEqual(len(checks),5)
-            with self.assertRaises(ui.RunInterrupted):ui.manifest_hashes(derived,check_cancelled=lambda:(_ for _ in ()).throw(ui.RunInterrupted(signal.SIGTERM)))
+            derived = Path(temp) / 'derived'
+            driver.products(derived)
+            large = derived / 'Build/Products/Debug/large'
+            large.write_bytes(b'x' * (3 * 1024 * 1024))
+            reads = []
+            original_open = Path.open
+
+            class TrackedStream:
+                def __init__(self, stream):
+                    self.stream = stream
+                def __enter__(self):
+                    self.stream.__enter__()
+                    return self
+                def __exit__(self, *args):
+                    return self.stream.__exit__(*args)
+                def read(self, size):
+                    result = self.stream.read(size)
+                    reads.append(len(result))
+                    return result
+
+            def open_stream(path, *args, **kwargs):
+                stream = original_open(path, *args, **kwargs)
+                return TrackedStream(stream) if path == large else stream
+
+            def cancel_after_actual_read():
+                if reads:
+                    raise ui.RunInterrupted(signal.SIGTERM)
+
+            with patch.object(Path, 'open', open_stream), self.assertRaises(ui.RunInterrupted):
+                ui.product_hashes(derived, check_cancelled=cancel_after_actual_read)
+            self.assertEqual(reads, [1024 * 1024], 'Cancellation must reach block hashing, not just directory traversal')
+            with self.assertRaises(ui.RunInterrupted):
+                ui.manifest_hashes(derived, check_cancelled=lambda: (_ for _ in ()).throw(ui.RunInterrupted(signal.SIGTERM)))
 
 
 if __name__=='__main__':unittest.main()

@@ -20,14 +20,15 @@ class BenchmarkWorkloadBundleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); source = root / 'source.swift'; source.write_bytes(b'original'); source.chmod(0o640)
             bundle = [(root / 'Scripts' / 'helper.swift', b'helper')]
-            original = Path.replace
+            original = MODULE._rename_at
             calls = 0
-            def replace(path, target):
+            def replace(sfd, path, dfd, target, flags):
                 nonlocal calls
-                calls += 1
-                if calls == 2: raise OSError('bundle commit failed')
-                return original(path, target)
-            with patch.object(Path, 'replace', replace):
+                if not path.startswith('.atomic-probe-'):
+                    calls += 1
+                    if calls == 2: raise OSError('bundle commit failed')
+                return original(sfd, path, dfd, target, flags)
+            with patch.object(MODULE, '_rename_at', replace):
                 with self.assertRaisesRegex(OSError, 'bundle commit'):
                     MODULE.commit_preparation(root, [(source, b'changed')], bundle, {'ok': True}, name='test')
             self.assertEqual(source.read_bytes(), b'original')
@@ -43,14 +44,15 @@ class BenchmarkWorkloadBundleTests(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); source = root / 'source'; source.write_bytes(b'original')
-            original = Path.replace
+            original = MODULE._rename_at
             calls = 0
-            def replace(path, target):
+            def replace(sfd, path, dfd, target, flags):
                 nonlocal calls
-                calls += 1
-                if calls > 1: raise OSError('injected replacement failure')
-                return original(path, target)
-            with patch.object(Path, 'replace', replace):
+                if not path.startswith('.atomic-probe-'):
+                    calls += 1
+                    if calls > 1: raise OSError('injected replacement failure')
+                return original(sfd, path, dfd, target, flags)
+            with patch.object(MODULE, '_rename_at', replace):
                 with self.assertRaisesRegex(MODULE.PreparationError, 'recovery failed'):
                     MODULE.commit_preparation(root, [(source, b'changed')], [(root / 'helper', b'helper')], {}, name='test')
             journal = root / '.trace-benchmark-preparation.pending.json'
@@ -62,7 +64,7 @@ class BenchmarkWorkloadBundleTests(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); source = root / 'source'; source.write_bytes(b'original')
-            with patch.object(MODULE, '_persist', side_effect=OSError('no space during staging')):
+            with patch.object(MODULE, '_persist_at', side_effect=OSError('no space during staging')):
                 with self.assertRaises(OSError): MODULE.commit_preparation(root, [(source, b'new')], [], {}, name='test')
             self.assertEqual(source.read_bytes(), b'original')
             self.assertFalse((root / '.trace-benchmark-preparation.pending.json').exists())
