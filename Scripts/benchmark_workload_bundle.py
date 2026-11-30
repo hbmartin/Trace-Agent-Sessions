@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 import json
-import shutil
 import os
 from pathlib import Path
 import tempfile
@@ -102,7 +101,12 @@ class PreparationError(Exception):
             self.interruption = original
         if isinstance(self.interruption, SystemExit):
             code = self.interruption.code
-            self.exit_code = code if isinstance(code, int) else 0 if code is None else 1
+            if isinstance(code, int):
+                self.exit_code = code
+            elif code is None:
+                self.exit_code = 0
+            else:
+                self.exit_code = 1
         else:
             self.exit_code = 128 + getattr(self.interruption, 'signum', signal.SIGINT) if self.interruption else 2
         super().__init__('Preparation failed: ' + repr(original) + '; recovery failed: ' +
@@ -147,22 +151,6 @@ def bundle_manifest(inputs):
         'Scripts/' + value.path.name: {
             'previousSHA256': _sha(value.expected), 'workloadSHA256': _sha(value.data)}
         for value in values}}
-
-
-def _sync_directory(path):
-    descriptor = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
-
-
-def _persist(path, data, mode):
-    with path.open('xb') as file:
-        file.write(data)
-        file.flush()
-        os.fchmod(file.fileno(), mode)
-        os.fsync(file.fileno())
 
 
 def _persist_at(directory, name, data, mode):
@@ -491,7 +479,7 @@ def _prepare_locked(root, outputs, bundle, receipt, name, signals, directories, 
             path = Path(record['path'])
             try:
                 parent = directories.open(path.parent)
-                value, mode, value_identity = _read_at(parent, path.name)
+                value, mode, _ = _read_at(parent, path.name)
                 candidate = Path(record['candidate']).name
                 displaced, displaced_mode, displaced_identity = _read_at(history_fd, candidate)
                 # If installation did not occur, leave both the editor and candidate untouched.
