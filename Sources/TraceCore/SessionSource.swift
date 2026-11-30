@@ -248,10 +248,20 @@ func verifiedDiscoveryResult(
             : targetType
         let regular = currentType == .typeRegular
         guard regular && identityMatches else {
-            if file.capturedRegularNonLink,
-               let fileScope = root.scope(forScanPath: file.canonicalPath, in: capturedContext) {
-                qualifiedFailures.append(.init(failure: .init(agent: agent, root: root.url, path: file.discoveryPath,
-                    message: "The source file changed during discovery"), scope: fileScope))
+            let failureScope = file.capturedRegularNonLink
+                ? root.scope(forScanPath: file.canonicalPath, in: capturedContext)
+                : lexical ?? root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext)
+            if let fileScope = failureScope, matcher.contains(fileScope.scanPath) {
+                var failure = DiscoveryFailure(agent: agent, root: root.url, path: file.discoveryPath,
+                    message: "The source file changed during discovery", requestedScope: fileScope)
+                if TraceFileIO.comparisonKey(file.discoveryPath, caseSensitive: file.canonicalPath.isCaseSensitive)
+                    != file.canonicalPath.comparisonKey {
+                    // A formerly healthy link may disappear or retarget between
+                    // enumeration and admission. Preserve target qualification
+                    // without turning its lexical failure into a root failure.
+                    failure.evidence = fileLinkEvidence(at: file.discoveryPath)
+                }
+                qualifiedFailures.append(.init(failure: failure, scope: fileScope))
                 continue
             }
             // Public reconstruction can erase lexical origin. Validate identity

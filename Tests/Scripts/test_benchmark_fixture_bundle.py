@@ -51,7 +51,7 @@ class BenchmarkWorkloadBundleTests(unittest.TestCase):
                 if calls > 1: raise OSError('injected replacement failure')
                 return original(path, target)
             with patch.object(Path, 'replace', replace):
-                with self.assertRaisesRegex(RuntimeError, 'rollback failed'):
+                with self.assertRaisesRegex(MODULE.PreparationError, 'recovery failed'):
                     MODULE.commit_preparation(root, [(source, b'changed')], [(root / 'helper', b'helper')], {}, name='test')
             journal = root / '.trace-benchmark-preparation.pending.json'
             self.assertTrue(journal.exists())
@@ -62,7 +62,7 @@ class BenchmarkWorkloadBundleTests(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); source = root / 'source'; source.write_bytes(b'original')
-            with patch.object(Path, 'write_bytes', side_effect=OSError('no space during staging')):
+            with patch.object(MODULE, '_persist', side_effect=OSError('no space during staging')):
                 with self.assertRaises(OSError): MODULE.commit_preparation(root, [(source, b'new')], [], {}, name='test')
             self.assertEqual(source.read_bytes(), b'original')
             self.assertFalse((root / '.trace-benchmark-preparation.pending.json').exists())

@@ -89,8 +89,11 @@ failures cannot grant successful root coverage or suppress unrelated cleanup.
 The reconciliation matcher function is registered once per connection. Its
 context is installed/restored synchronously on the GRDB connection queue and is
 not declared pure. Repeated preparation preserves `sourceSHA256` for the original
-uninstrumented source; `inputSHA256` identifies the actual bytes supplied to that
-invocation. Changed outputs are atomically replaced. Reservation benchmark metric
+uninstrumented source; `inputSHA256` identifies the bytes supplied to the first
+preparation. The immutable manifest is not replaced on a validated rerun. Current
+input hashes and the manifest hash are recorded separately in
+`.trace-<name>-attempts/<id>.json`. Changed outputs are atomically replaced.
+Reservation benchmark metric
 version 2 accumulates admissions before retirement; version 1 measurements must
 not be compared without rerunning synchronized harnesses.
 
@@ -194,7 +197,10 @@ for every possible regular membership and can settle unreturned external rows.
 Built-in ordinary discovery carries historical type provenance only to localize
 failures. Verification always checks current type and lexical-to-canonical identity;
 cached values cannot admit a replacement symlink. If an ordinary file disappears,
-its failure does not block unrelated deletion cleanup.
+its failure does not block unrelated deletion cleanup. A healthy link that changes
+between enumeration and admission also fails only its qualified lexical scope,
+including links to targets inside the root. Prior target protection remains in
+force; changed roots and unprovable membership remain conservative.
 
 Both committed preparers stage a hashed workload bundle containing the three
 Swift workloads and `Scripts/BenchmarkFixtureRoot.swift`. Run the current
@@ -219,11 +225,21 @@ execution timing. Unsupported historical layouts must fail explicitly.
 
 
 Qualification instrumentation v2 supports explicit `pr110`, `component-index`
-(#111/#112), and `live-admission` layouts. Use fresh exports for v1 instrumentation.
-Both preparers stage source changes, all four standalone bundle files, and a local
-preparation receipt before committing. Failed commits roll back prior bytes and
-modes. An incomplete rollback retains `.trace-benchmark-preparation.pending.json`
-and backups; repair or replace that export before reuse.
+(#111/#112), and `live-admission` (#113 and later) layouts. The verifier's admission
+contract is checked independently of shared probe counts; the layouts are not
+interchangeable. Preparation recipe/manifest format 2 preserves the initial
+source and bundle hashes. Use fresh exports for older or unverifiable receipts.
+
+Both preparers normalize relative and `..` export paths before staging. They carry
+the original input snapshots through transformation and check them again before
+replacement. Source changes, all four standalone bundle files, a separate attempt
+record, and the initial manifest are staged before committing. The pending journal
+and backups are persisted before mutations, and rollback ownership is registered
+before replacement. Failed commits restore prior bytes and modes and remove only
+newly created empty directories. An incomplete rollback retains
+`.trace-benchmark-preparation.pending.json` and backups, reports the original and
+recovery errors with exit code 2, and refuses export reuse. Repair or replace that
+export; consumers must reject a manifest while the pending journal exists.
 
 Historical #112 equivalence evidence groups `benchmark-process-cleanup.py` under
 `workloadBundle`. The bundle itself contains four Swift files; the cleanup harness

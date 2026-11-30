@@ -230,11 +230,13 @@ def _cleanup_child(child: subprocess.Popen) -> None:
     raise CleanupFailed("Command or process group remains after bounded SIGKILL cleanup")
 
 
-def prepared_manifest(derived: Path, sdk: str) -> Path:
+def prepared_manifest(derived: Path, sdk: str, *, check_cancelled=lambda: None) -> Path:
+    check_cancelled()
     expected = derived / "Build/Products" / f"Trace_macosx{sdk}-arm64.xctestrun"
     if not expected.is_file():
         raise ValueError("Compatible prepared UI manifest not found: " + str(expected) + "; prepare the full build first")
     value = plistlib.loads(expected.read_bytes())
+    check_cancelled()
     configurations = value.get("TestConfigurations", [])
     targets = [value["TraceUITests"]] if "TraceUITests" in value else [
         target for config in configurations for target in config.get("TestTargets", [])
@@ -243,6 +245,7 @@ def prepared_manifest(derived: Path, sdk: str) -> Path:
         raise ValueError("Prepared manifest must identify one TraceUITests target: " + str(expected))
     target = targets[0]
     for key in ("TestHostPath", "UITargetAppPath"):
+        check_cancelled()
         path = target.get(key, "")
         if not isinstance(path, str) or not path.startswith("__TESTROOT__/Debug/"):
             raise ValueError("Prepared UI products must use Debug configuration: " + key)
@@ -253,6 +256,7 @@ def prepared_manifest(derived: Path, sdk: str) -> Path:
     host = expected.parent / target["TestHostPath"].removeprefix("__TESTROOT__/")
     referenced = [target.get("TestBundlePath", "")] + target.get("DependentProductPaths", [])
     for path in referenced:
+        check_cancelled()
         if not isinstance(path, str):
             raise ValueError("Invalid prepared dependency path")
         if path.startswith("__TESTHOST__/"):
@@ -264,6 +268,7 @@ def prepared_manifest(derived: Path, sdk: str) -> Path:
         product.resolve().relative_to((expected.parent / "Debug").resolve())
         if not product.exists():
             raise ValueError("Prepared UI dependency is missing: " + path)
+    check_cancelled()
     return expected
 
 
@@ -281,10 +286,15 @@ def file_sha256(path: Path, *, check_cancelled=lambda: None) -> str:
     return digest.hexdigest()
 
 
-def manifest_hashes(derived: Path) -> dict[str, str]:
+def manifest_hashes(derived: Path, *, check_cancelled=lambda: None) -> dict[str, str]:
     products = derived / "Build/Products"
-    return {p.relative_to(products).as_posix(): file_sha256(p)
-            for p in sorted(products.glob("*.xctestrun"))}
+    result = {}
+    check_cancelled()
+    for path in sorted(products.glob("*.xctestrun")):
+        check_cancelled()
+        result[path.relative_to(products).as_posix()] = file_sha256(path, check_cancelled=check_cancelled)
+    check_cancelled()
+    return result
 
 
 PREPARATION_RECEIPT = "prepared-ui-build.json"
@@ -304,18 +314,26 @@ def product_hashes(derived: Path, *, check_cancelled=lambda: None) -> dict:
     if not debug.is_dir():
         raise ValueError("Prepared Debug products are missing")
     result = {}
-    for path in sorted(debug.rglob("*")):
+    def walk_error(error):
+        raise error
+    check_cancelled()
+    for directory, directories, files in os.walk(debug, followlinks=False, onerror=walk_error):
         check_cancelled()
-        name = path.relative_to(products).as_posix()
-        if path.is_symlink():
-            path.resolve(strict=True).relative_to(products.resolve())
-            result[name] = {"symlink": os.readlink(path)}
-        elif path.is_file():
-            result[name] = {"sha256": file_sha256(path, check_cancelled=check_cancelled),
-                            "mode": path.stat().st_mode & 0o777}
+        directories.sort()
+        files.sort()
+        for leaf in directories + files:
+            check_cancelled()
+            path = Path(directory) / leaf
+            name = path.relative_to(products).as_posix()
+            if path.is_symlink():
+                path.resolve(strict=True).relative_to(products.resolve())
+                result[name] = {"symlink": os.readlink(path)}
+            elif path.is_file():
+                result[name] = {"sha256": file_sha256(path, check_cancelled=check_cancelled),
+                                "mode": path.stat().st_mode & 0o777}
     if not result:
         raise ValueError("Prepared Debug product inventory is empty")
-    return {"products": result, "manifests": manifest_hashes(derived)}
+    return {"products": result, "manifests": manifest_hashes(derived, check_cancelled=check_cancelled)}
 
 
 def build_context(runner, sdk: str) -> dict:
@@ -323,9 +341,11 @@ def build_context(runner, sdk: str) -> dict:
             "toolchain": runner.receipt["toolchain"], "developerDirectory": os.environ.get("DEVELOPER_DIR", "default")}
 
 
-def record_preparation(derived: Path, inputs: dict, context: dict) -> dict:
+def record_preparation(derived: Path, inputs: dict, context: dict, *, check_cancelled=lambda: None) -> dict:
+    check_cancelled()
     receipt = {"format": 2, "revision": inputs["revision"], "nativeInputs": native_inputs(inputs),
-               "context": context, "artifacts": product_hashes(derived)}
+               "context": context, "artifacts": product_hashes(derived, check_cancelled=check_cancelled)}
+    check_cancelled()
     path = derived / PREPARATION_RECEIPT
     temporary = path.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(receipt, indent=2) + "\n")
@@ -333,7 +353,8 @@ def record_preparation(derived: Path, inputs: dict, context: dict) -> dict:
     return receipt
 
 
-def verify_preparation(derived: Path, inputs: dict, context: dict) -> dict:
+def verify_preparation(derived: Path, inputs: dict, context: dict, *, check_cancelled=lambda: None) -> dict:
+    check_cancelled()
     path = derived / PREPARATION_RECEIPT
     if not path.is_file():
         raise ValueError("Prepared build provenance is missing; run --prepare-only into a new DerivedData directory")
@@ -342,8 +363,9 @@ def verify_preparation(derived: Path, inputs: dict, context: dict) -> dict:
         raise ValueError("Unsupported prepared build provenance; reprepare with --prepare-only into a new DerivedData directory")
     if receipt.get("context") != context or receipt.get("nativeInputs") != native_inputs(inputs):
         raise ValueError("Prepared build does not match current native inputs/toolchain/Debug configuration")
-    if receipt.get("artifacts") != product_hashes(derived):
+    if receipt.get("artifacts") != product_hashes(derived, check_cancelled=check_cancelled):
         raise ValueError("Prepared product or manifest hashes changed since preparation")
+    check_cancelled()
     return receipt
 
 
@@ -612,6 +634,7 @@ def require_local_execution(environment: dict[str, str]) -> None:
 
 
 def run_case(runner: Runner, base: list[str], selector: str, index: int, timeout: int) -> None:
+    runner.check_cancelled()
     label = f"ui-{index:03d}"
     bundle = runner.output / (label + ".xcresult")
     test = {"selector": selector, "result": bundle.name, "passed": False, "status": "running"}
@@ -672,15 +695,23 @@ def finalize_verification(runner, repo, derived_data, initial_inputs, original_a
             if initial_inputs != final_inputs:
                 runner.receipt["finalInputs"] = final_inputs
                 failures.append("Tested inputs changed during verification")
+            runner.receipt["finalInputVerification"] = "completed"
+        except (RunInterrupted, KeyboardInterrupt) as error:
+            runner.observe_signal(error)
+            runner.receipt["finalInputVerification"] = "not completed after interruption"
         except Exception as error:
             failures.append(error_description(error))
     if original_artifacts is not None and not pending_signals:
         try:
             unchanged = original_artifacts == product_hashes(derived_data, check_cancelled=runner.check_cancelled)
             runner.receipt["preparedArtifactsUnchanged"] = unchanged
-            runner.receipt["preparedManifestsUnchanged"] = original_artifacts["manifests"] == manifest_hashes(derived_data)
+            runner.receipt["preparedManifestsUnchanged"] = original_artifacts["manifests"] == manifest_hashes(derived_data, check_cancelled=runner.check_cancelled)
             if not unchanged:
                 failures.append("Prepared binaries/resources/manifests changed during verification")
+            runner.receipt["finalArtifactVerification"] = "completed"
+        except (RunInterrupted, KeyboardInterrupt) as error:
+            runner.observe_signal(error)
+            runner.receipt["finalArtifactVerification"] = "not completed after interruption"
         except Exception as error:
             failures.append(error_description(error))
     if not failures and not pending_signals and "executionOutcome" in runner.receipt:
@@ -775,8 +806,8 @@ def main() -> int:
         if args.prepare_only and (not args.derived_data or derived_data.exists()):
             raise ValueError("--prepare-only requires a new, nonexistent --derived-data directory")
         if args.derived_data and not args.prepare_only:
-            manifest = prepared_manifest(derived_data, sdk)
-            preparation = verify_preparation(derived_data, initial_inputs, context)
+            manifest = prepared_manifest(derived_data, sdk, check_cancelled=runner.check_cancelled)
+            preparation = verify_preparation(derived_data, initial_inputs, context, check_cancelled=runner.check_cancelled)
             original_artifacts = preparation["artifacts"]
             runner.receipt.update(preparedManifest=str(manifest), preparedArtifacts=original_artifacts,
                 preparationRevision=preparation["revision"], preparationContext=context, buildMode="reuse-only")
@@ -788,8 +819,8 @@ def main() -> int:
                 raise ValueError("UI build failed; inspect build.log and build.stderr.log")
             if native_inputs(capture_inputs(repo, runner=runner)) != native_inputs(initial_inputs):
                 raise ValueError("Native inputs changed during preparation")
-            prepared_manifest(derived_data, sdk)
-            original_artifacts = product_hashes(derived_data)
+            prepared_manifest(derived_data, sdk, check_cancelled=runner.check_cancelled)
+            original_artifacts = product_hashes(derived_data, check_cancelled=runner.check_cancelled)
         discovery = runner.output / "discovery.json"
         if runner.command("discovery", base + ["test-without-building", "-enumerate-tests", "-only-testing:TraceUITests",
                 "-test-enumeration-format", "json", "-test-enumeration-output-path", str(discovery)], 180):
@@ -803,15 +834,15 @@ def main() -> int:
             raise ValueError("Selectors absent from compiled XCTest discovery: " + ", ".join(sorted(missing)))
         runner.receipt["identifiersVerified"] = True
         if runner.receipt["buildMode"] == "private-build":
-            if original_artifacts != product_hashes(derived_data):
+            if original_artifacts != product_hashes(derived_data, check_cancelled=runner.check_cancelled):
                 raise ValueError("Prepared artifacts changed during discovery")
-            preparation = record_preparation(derived_data, initial_inputs, context)
+            preparation = record_preparation(derived_data, initial_inputs, context, check_cancelled=runner.check_cancelled)
             runner.receipt.update(preparationRevision=preparation["revision"], preparationContext=context, preparedArtifacts=original_artifacts)
         runner.save()
         for index, selector in enumerate([] if args.prepare_only else tests, 1):
-            verify_preparation(derived_data, initial_inputs, context)
+            verify_preparation(derived_data, initial_inputs, context, check_cancelled=runner.check_cancelled)
             run_case(runner, base, selector, index, args.test_timeout)
-            verify_preparation(derived_data, initial_inputs, context)
+            verify_preparation(derived_data, initial_inputs, context, check_cancelled=runner.check_cancelled)
         runner.check_cancelled()
         outcome = "prepared" if args.prepare_only else "passed" if len(runner.receipt["tests"]) == len(tests) and all(t["passed"] for t in runner.receipt["tests"]) else "failed"
         runner.receipt.update(status="finalizing", executionOutcome={"status": outcome})

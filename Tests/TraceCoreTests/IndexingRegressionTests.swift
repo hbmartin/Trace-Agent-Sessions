@@ -8,6 +8,34 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    func testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage() async throws {
+        for retarget in [false, true] {
+            let parent = try directory(), root = parent.appendingPathComponent("root")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let real = root.appendingPathComponent("real.jsonl"), other = root.appendingPathComponent("other.jsonl")
+            let gone = root.appendingPathComponent("gone.jsonl"), alias = root.appendingPathComponent("alias.jsonl")
+            for file in [real, other, gone] { try Data(line(1).utf8).write(to: file) }
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: real)
+            let base = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            await IndexCoordinator(database: db, sources: [base]).indexAll(scope: .proseOnly)
+            let before = try await db.sessions()
+            XCTAssertTrue(before.contains { $0.sourcePath == TraceFileIO.canonicalPath(gone.path).path })
+            try FileManager.default.removeItem(at: gone)
+            let captured = try base.discoverResult(scopedTo: nil).files
+            try FileManager.default.removeItem(at: alias)
+            if retarget { try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: other) }
+            let coordinator = IndexCoordinator(database: db, sources: [CapturedDiscoverySource(base: base, files: captured)])
+            let update = await coordinator.indexAllResult(scope: .proseOnly)
+            let rows = try await db.sessions()
+            XCTAssertEqual(update.failedFiles, 1)
+            XCTAssertFalse(rows.contains { $0.sourcePath == TraceFileIO.canonicalPath(gone.path).path })
+            XCTAssertTrue(rows.contains { $0.sourcePath == TraceFileIO.canonicalPath(real.path).path })
+            let reference = SessionNavigationReference(agent: base.agent.rawValue, root: root.path, path: gone.path,
+                externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
+            XCTAssertTrue(try XCTUnwrap(update.navigationCoverage).covers(reference))
+        }
+    }
+
     func testVerifiedNonRegularRetargetRetiresFormerExternalTarget() async throws {
         for otherAlias in [false, true] {
             let parent = try directory(), root = parent.appendingPathComponent("root"), external = parent.appendingPathComponent("external")
@@ -73,7 +101,7 @@ final class IndexingRegressionTests: XCTestCase {
             if directoryTarget { try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false) }
             else { try FileManager.default.createSymbolicLink(at: file, withDestinationURL: external) }
             let db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
-            let result = await IndexCoordinator(database: db, sources: [CapturedOrdinarySource(base: base, file: cached)]).indexAllResult(scope: .proseOnly)
+            let result = await IndexCoordinator(database: db, sources: [CapturedDiscoverySource(base: base, file: cached)]).indexAllResult(scope: .proseOnly)
             let rows = try await db.sessions()
             XCTAssertTrue(rows.isEmpty)
             XCTAssertEqual(result.indexedFiles, 0)
@@ -134,7 +162,7 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertTrue(verified.files.isEmpty)
         XCTAssertEqual(verified.failures.count, 1, "Historical evidence localizes the missing file without admitting it")
         XCTAssertFalse(verified.failures[0].relativeScope.isRoot)
-        let reader = IndexCoordinator(database: db, sources: [CapturedOrdinarySource(base: base, file: captured)])
+        let reader = IndexCoordinator(database: db, sources: [CapturedDiscoverySource(base: base, file: captured)])
         let update = await reader.indexAllResult(scope: .proseOnly)
         let remaining = try await db.sessions(); XCTAssertEqual(remaining.map(\.sourcePath), [file.path])
         XCTAssertEqual(update.failedFiles, 1)
@@ -9296,14 +9324,16 @@ private struct SubtreeDiscoveryFailureSource: SessionSource {
     }
 }
 
-private struct CapturedOrdinarySource: SessionSource {
+private struct CapturedDiscoverySource: SessionSource {
     let base: ClaudeCodeSource
-    let file: DiscoveredSourceFile
+    let files: [DiscoveredSourceFile]
+    init(base: ClaudeCodeSource, file: DiscoveredSourceFile) { self.base = base; files = [file] }
+    init(base: ClaudeCodeSource, files: [DiscoveredSourceFile]) { self.base = base; self.files = files }
     var agent: AgentKind { base.agent }
     var roots: [SourceRoot] { base.roots }
     var supportsFileScopedDiscovery: Bool { base.supportsFileScopedDiscovery }
-    func discover() throws -> [DiscoveredSourceFile] { [file] }
-    func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult { .init(files: [file]) }
+    func discover() throws -> [DiscoveredSourceFile] { files }
+    func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult { .init(files: files) }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> { base.records(in: file, from: offset, through: boundary) }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialSessionID: String?) -> AsyncThrowingStream<ParsedRecord, Error> { base.records(in: file, from: offset, through: boundary, initialSessionID: initialSessionID) }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialContext: SourceReadContext) -> AsyncThrowingStream<ParsedRecord, Error> { base.records(in: file, from: offset, through: boundary, initialContext: initialContext) }
