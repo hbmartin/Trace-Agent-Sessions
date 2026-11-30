@@ -160,9 +160,10 @@ memberships. Full scans and root-context changes still visit retained membership
 
 Prepare paired link measurements with the same committed script in both exports:
 `prepare-link-qualification-benchmark.py --source-root /absolute/export --layout pr110`
-for pinned #110, and `--layout component-index` for this follow-up. Compile
+for pinned #110, `--layout component-index` for #111/#112, and
+`--layout live-admission` for this follow-up. Compile
 `benchmark-link-qualification.swift` with `TRACE_CHECKPOINT_BENCHMARK`. Its
-`membership`, `membership-prune`, `rich`, `legacy-1`, and `legacy-8` modes accept
+`membership`, `membership-prune`, `rich`, `ordinary`, `legacy-1`, and `legacy-8` modes accept
 1,000 or 10,000 inputs. Locations count lexical memberships, including unavailable
 leaves. Canonicalization counts are function calls, not filesystem calls.
 Absorption CPU uses same-thread counters only around synchronous absorption;
@@ -187,11 +188,13 @@ adds this setup helper; row/counter meanings are unchanged.
 A revalidated directory/nonregular target retires the alias's known former file;
 other live aliases retain their ownership. The lexical location remains tracked.
 Missing or unreadable targets preserve prior identities, and unknown former
-ownership continues withholding external absence. Built-in ordinary discovery
-carries private captured type provenance; verification reuses it without another
-attribute query. Reconstructed public values still require conservative validation.
-If an ordinary file disappears afterward, ingestion fences that file without
-blocking unrelated deletion cleanup.
+ownership withholds external absence for partial or uncertain discovery. An
+exhaustive root discovery with only revalidated nonregular-link failures accounts
+for every possible regular membership and can settle unreturned external rows.
+Built-in ordinary discovery carries historical type provenance only to localize
+failures. Verification always checks current type and lexical-to-canonical identity;
+cached values cannot admit a replacement symlink. If an ordinary file disappears,
+its failure does not block unrelated deletion cleanup.
 
 Both committed preparers stage a hashed workload bundle containing the three
 Swift workloads and `Scripts/BenchmarkFixtureRoot.swift`. Run the current

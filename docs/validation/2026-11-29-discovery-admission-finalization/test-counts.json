@@ -1,0 +1,80 @@
+{
+  "candidate": "a258b07338bcc9882b171cfd69067d60af3f4f32",
+  "groups": {
+    "final-frozen-indexing": {
+      "executed": 296,
+      "skipped": 1,
+      "failures": 0,
+      "passed": 295
+    },
+    "final-frozen-app": {
+      "executed": 10,
+      "skipped": 0,
+      "failures": 0,
+      "passed": 10
+    },
+    "final-frozen-source-metadata": {
+      "executed": 67,
+      "skipped": 0,
+      "failures": 0,
+      "passed": 67
+    },
+    "final-frozen-watcher-sidecar": {
+      "executed": 40,
+      "skipped": 0,
+      "failures": 0,
+      "passed": 40
+    },
+    "final-frozen-release-behavior-final": {
+      "executed": 21,
+      "skipped": 0,
+      "failures": 0,
+      "passed": 21
+    }
+  },
+  "scripts": {
+    "executed": 190,
+    "passed": 190
+  },
+  "races": {
+    "core": {
+      "repetitions": 5,
+      "casesPerRepetition": 13,
+      "executions": 65,
+      "labels": [
+        "final-frozen-ownership-core-1",
+        "final-frozen-ownership-core-2",
+        "final-frozen-ownership-core-3",
+        "final-frozen-ownership-core-4",
+        "final-frozen-ownership-core-5"
+      ]
+    },
+    "app": {
+      "repetitions": 5,
+      "casesPerRepetition": 3,
+      "executions": 15,
+      "labels": [
+        "final-frozen-ownership-app-1",
+        "final-frozen-ownership-app-2",
+        "final-frozen-ownership-app-3",
+        "final-frozen-ownership-app-4",
+        "final-frozen-ownership-app-5"
+      ]
+    },
+    "scripts": {
+      "repetitions": 5,
+      "casesPerRepetition": 13,
+      "executions": 65,
+      "labels": [
+        "ownership-scripts-quiet-1",
+        "ownership-scripts-quiet-2",
+        "ownership-scripts-quiet-3",
+        "ownership-scripts-quiet-4",
+        "ownership-scripts-quiet-5"
+      ]
+    }
+  },
+  "fixtureLayoutSupplement": "passed",
+  "standaloneCompiles": 9,
+  "standaloneSmokes": 9
+}
