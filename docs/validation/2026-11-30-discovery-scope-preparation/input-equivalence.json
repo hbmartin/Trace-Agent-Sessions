@@ -1,0 +1,621 @@
+{
+  "candidate": "11b778b6961231f061a631cb39556616f92b8011",
+  "canonicalInputCount": 148,
+  "exports": {
+    "pr112": {
+      "revision": "0377543d4bdfd0b31ed89004fa543c19413cf488",
+      "sourceCount": 38,
+      "sources": {
+        "Sources/TraceApp/AppSettings.swift": {
+          "originalSHA256": "64e4ca2a005f070b4945a19b8ed8295a6646ae626ea7222f9262ddfeac9e0f3a",
+          "exportSHA256": "64e4ca2a005f070b4945a19b8ed8295a6646ae626ea7222f9262ddfeac9e0f3a"
+        },
+        "Sources/TraceApp/Components.swift": {
+          "originalSHA256": "7606e9c90646d1a1191a7518bb0c3318e6d5127ae320510d0787c7645f3d7f75",
+          "exportSHA256": "7606e9c90646d1a1191a7518bb0c3318e6d5127ae320510d0787c7645f3d7f75"
+        },
+        "Sources/TraceApp/CostsView.swift": {
+          "originalSHA256": "768b08d3b7fdecc0fe3cc3d4cdcf41d2f20680819959cf25c33caf6976868743",
+          "exportSHA256": "768b08d3b7fdecc0fe3cc3d4cdcf41d2f20680819959cf25c33caf6976868743"
+        },
+        "Sources/TraceApp/HotkeyController.swift": {
+          "originalSHA256": "6bd99fa0f0a0315a5e71c320fedf3acd14a0c0c26e29a6adf01f1ae8ee9ec84e",
+          "exportSHA256": "6bd99fa0f0a0315a5e71c320fedf3acd14a0c0c26e29a6adf01f1ae8ee9ec84e"
+        },
+        "Sources/TraceApp/MainView.swift": {
+          "originalSHA256": "f9447cabd5ebafbeb4e358e7deaee7c1e2c3a0b2a9bdb1f7129c96fd3a30f76a",
+          "exportSHA256": "f9447cabd5ebafbeb4e358e7deaee7c1e2c3a0b2a9bdb1f7129c96fd3a30f76a"
+        },
+        "Sources/TraceApp/NativeScrollView.swift": {
+          "originalSHA256": "f7cca360697b9b4422091ece7a910c0ad6fd1d05de4bf746ee1c42aa0aac2b37",
+          "exportSHA256": "f7cca360697b9b4422091ece7a910c0ad6fd1d05de4bf746ee1c42aa0aac2b37"
+        },
+        "Sources/TraceApp/NavigationState.swift": {
+          "originalSHA256": "a9145fe518fd9367a4e941e45b326529518f1d0a90e19f9f8a95c360cb961939",
+          "exportSHA256": "a9145fe518fd9367a4e941e45b326529518f1d0a90e19f9f8a95c360cb961939"
+        },
+        "Sources/TraceApp/OnboardingView.swift": {
+          "originalSHA256": "8323f92184fbe33c25e1fb1e0abe0026ca9fb61e75726888429da260f08f70a4",
+          "exportSHA256": "8323f92184fbe33c25e1fb1e0abe0026ca9fb61e75726888429da260f08f70a4"
+        },
+        "Sources/TraceApp/PreferencesView.swift": {
+          "originalSHA256": "57372f77fbe2e9f5597e2df38b309d5a90670743add660d8be16b386b0e91741",
+          "exportSHA256": "57372f77fbe2e9f5597e2df38b309d5a90670743add660d8be16b386b0e91741"
+        },
+        "Sources/TraceApp/SearchViews.swift": {
+          "originalSHA256": "216a7080d5df5251ed9c60f43eba7e593c4627f79c96d600d0fc9d51ee09b19c",
+          "exportSHA256": "216a7080d5df5251ed9c60f43eba7e593c4627f79c96d600d0fc9d51ee09b19c"
+        },
+        "Sources/TraceApp/SelectableMessageText.swift": {
+          "originalSHA256": "66e59c020304c17b28500809cbc1df644c970000b5ef923e657909ee394b8a07",
+          "exportSHA256": "66e59c020304c17b28500809cbc1df644c970000b5ef923e657909ee394b8a07"
+        },
+        "Sources/TraceApp/SessionSearchModel.swift": {
+          "originalSHA256": "f1e35ba9799886f2069715897ea53eb3671cd0c4917dbdef74f4cab74fd778be",
+          "exportSHA256": "f1e35ba9799886f2069715897ea53eb3671cd0c4917dbdef74f4cab74fd778be"
+        },
+        "Sources/TraceApp/TraceApp.swift": {
+          "originalSHA256": "c172316161a8e81419db4424c946d99406edb126ee702353b4e703f4ff9ea017",
+          "exportSHA256": "c172316161a8e81419db4424c946d99406edb126ee702353b4e703f4ff9ea017"
+        },
+        "Sources/TraceApp/TraceModel.swift": {
+          "originalSHA256": "907a5b33251600d3e98c69b84d2ed52e0b1db240efaf9af4dcc0c53335fee72a",
+          "exportSHA256": "907a5b33251600d3e98c69b84d2ed52e0b1db240efaf9af4dcc0c53335fee72a"
+        },
+        "Sources/TraceApp/WindowControllers.swift": {
+          "originalSHA256": "d88b87d24e49ce00fe8a7e5addda1cb5b771ed67863da79a1856a8fd6d25caef",
+          "exportSHA256": "d88b87d24e49ce00fe8a7e5addda1cb5b771ed67863da79a1856a8fd6d25caef"
+        },
+        "Sources/TraceBench/TraceBench.swift": {
+          "originalSHA256": "b71a90fb84333cb311bd4d4711447d4f23c6995db6193f232326de093e88437e",
+          "exportSHA256": "b71a90fb84333cb311bd4d4711447d4f23c6995db6193f232326de093e88437e"
+        },
+        "Sources/TraceCore/Adapters/ClaudeCodeSource.swift": {
+          "originalSHA256": "06725f8d84f8f7ec7e4ae6b6a16bae56abaa7723082f691efc6967bca2096772",
+          "exportSHA256": "06725f8d84f8f7ec7e4ae6b6a16bae56abaa7723082f691efc6967bca2096772"
+        },
+        "Sources/TraceCore/Adapters/CodexSource.swift": {
+          "originalSHA256": "50fb2e7317037b7640444a9b83314ac054868bd888789b5aa6de161c2055daac",
+          "exportSHA256": "50fb2e7317037b7640444a9b83314ac054868bd888789b5aa6de161c2055daac"
+        },
+        "Sources/TraceCore/Adapters/GeminiSource.swift": {
+          "originalSHA256": "3c1808271207b2aa3e6aa4c8618b51ab391e16026a5b4799f1a3b10dd9a52cb6",
+          "exportSHA256": "3c1808271207b2aa3e6aa4c8618b51ab391e16026a5b4799f1a3b10dd9a52cb6"
+        },
+        "Sources/TraceCore/Database/IndexDatabase.swift": {
+          "originalSHA256": "f960e022e5d3f2b4567f993e19581d312f198c87c64c4b7a8edc99ddaee54a2b",
+          "exportSHA256": "9011ca02d7031860904219961e8aaee61c0eb09f4737b955dd73ac1f65f99e08"
+        },
+        "Sources/TraceCore/Diagnostics/DiagnosticsStore.swift": {
+          "originalSHA256": "6de38c29fa4f84c30153f9fcc3f4216b3fa007675c7aadee8e884ad2c74c197e",
+          "exportSHA256": "6de38c29fa4f84c30153f9fcc3f4216b3fa007675c7aadee8e884ad2c74c197e"
+        },
+        "Sources/TraceCore/Diagnostics/TracePerformance.swift": {
+          "originalSHA256": "fba35820a0c01c1cc9a7db6578ffba5bc8a838220691100ebcfd14d9667b4dc8",
+          "exportSHA256": "fba35820a0c01c1cc9a7db6578ffba5bc8a838220691100ebcfd14d9667b4dc8"
+        },
+        "Sources/TraceCore/Indexing/CodexMetadataWatcher.swift": {
+          "originalSHA256": "4294a21fd5f0c1290d8e435b849627c23fedb7ca6ac7d45754e69004ebd4b9c4",
+          "exportSHA256": "4294a21fd5f0c1290d8e435b849627c23fedb7ca6ac7d45754e69004ebd4b9c4"
+        },
+        "Sources/TraceCore/Indexing/FSEventsWatcher.swift": {
+          "originalSHA256": "b9ab6791ae8f3a54a372c994d36d3e8f674f667357df49a2b1ffb6f4e9795e6e",
+          "exportSHA256": "b9ab6791ae8f3a54a372c994d36d3e8f674f667357df49a2b1ffb6f4e9795e6e"
+        },
+        "Sources/TraceCore/Indexing/IndexCoordinator.swift": {
+          "originalSHA256": "c6b91ab75c667cbac7cf390f9e98669b5f77d59fcbe9a7546a8336b8de6e8fb6",
+          "exportSHA256": "63421cf3d9c4766c652511cebca38cda254228caddf3bb3e7ea615759e723864"
+        },
+        "Sources/TraceCore/Indexing/IndexScheduler.swift": {
+          "originalSHA256": "ffc08410f75e6f06a8647813c3f04ab65cc0a811667e29b4923ff77750d32cbc",
+          "exportSHA256": "ffc08410f75e6f06a8647813c3f04ab65cc0a811667e29b4923ff77750d32cbc"
+        },
+        "Sources/TraceCore/Indexing/SessionMetadata.swift": {
+          "originalSHA256": "cdb4aa23feee374b8ff4cdfb9b379f9c214b309ee366f7f722086e1c53f8b3e8",
+          "exportSHA256": "cdb4aa23feee374b8ff4cdfb9b379f9c214b309ee366f7f722086e1c53f8b3e8"
+        },
+        "Sources/TraceCore/Models.swift": {
+          "originalSHA256": "a72ae02916f50362de861579fa4f2dede29c66b48dce8bd9039342f18d2354c8",
+          "exportSHA256": "a72ae02916f50362de861579fa4f2dede29c66b48dce8bd9039342f18d2354c8"
+        },
+        "Sources/TraceCore/Pricing/PricingCatalog.swift": {
+          "originalSHA256": "f065d4cafe8f6ef815b688ff69a09099edd40963ccd1326df28773a5c9d949a4",
+          "exportSHA256": "f065d4cafe8f6ef815b688ff69a09099edd40963ccd1326df28773a5c9d949a4"
+        },
+        "Sources/TraceCore/Search/FTSQueryParser.swift": {
+          "originalSHA256": "f0ef5959ed837936017299484859a9d0dd1a3fd3b3a64c3d9d86f9c89065556c",
+          "exportSHA256": "f0ef5959ed837936017299484859a9d0dd1a3fd3b3a64c3d9d86f9c89065556c"
+        },
+        "Sources/TraceCore/SessionSource.swift": {
+          "originalSHA256": "0dbba4e33ec65a2e8660aba40d2db2aa731d325ba5e91b5f3f906a37dc23d6fe",
+          "exportSHA256": "9e3b63830bbafd6a1b5612a2a8b822e5bf6a04501984cb6c448a742a574fb6c6"
+        },
+        "Sources/TraceCore/Support/FileIO.swift": {
+          "originalSHA256": "65a88f5fa5694b155e3e78d07f8c235edcfc90483c8a989eca02891e59b0cd46",
+          "exportSHA256": "52c13b0d24a6fdd07a1b4ab0d16a6489eec4f9e4cd312d6b60427498fd7f7f12"
+        },
+        "Sources/TraceCore/Support/JSONHelpers.swift": {
+          "originalSHA256": "60abd12a48aa98b6e8c00d9c4214402197f5f98c20992f7fa8c69d030233ee94",
+          "exportSHA256": "60abd12a48aa98b6e8c00d9c4214402197f5f98c20992f7fa8c69d030233ee94"
+        },
+        "Sources/TraceCore/Support/ProjectCanonicalizer.swift": {
+          "originalSHA256": "7625dc884e070138f2073c0cf584fe46959bb2e5c76f9fd22ef0da23b2e5a29d",
+          "exportSHA256": "7625dc884e070138f2073c0cf584fe46959bb2e5c76f9fd22ef0da23b2e5a29d"
+        },
+        "Sources/TraceCore/Support/SidebarRevealProgress.swift": {
+          "originalSHA256": "e01f1aa175bd71e4c76c5aa33a8b3cf3c8a2fde3b4612fb14c55b1ea4c60bfbc",
+          "exportSHA256": "e01f1aa175bd71e4c76c5aa33a8b3cf3c8a2fde3b4612fb14c55b1ea4c60bfbc"
+        },
+        "Sources/TraceCore/Support/TraceTestHooks.swift": {
+          "originalSHA256": "4f016a521043f4fc7be61fde5542b235b6d5b7cca0ecc6b335b2701d99843e97",
+          "exportSHA256": "4f016a521043f4fc7be61fde5542b235b6d5b7cca0ecc6b335b2701d99843e97"
+        },
+        "Sources/TraceCore/Support/TranscriptMarkdown.swift": {
+          "originalSHA256": "382e24bb317f3c1c46f9bd2b6732a40df9b55ecaa6ce442c2da5ed8cfe1081d9",
+          "exportSHA256": "382e24bb317f3c1c46f9bd2b6732a40df9b55ecaa6ce442c2da5ed8cfe1081d9"
+        },
+        "Sources/TraceCore/Support/TranscriptViewportPolicy.swift": {
+          "originalSHA256": "b05e2716f068c852bb9afd7a5cc9f672615aedea687fdce8ea84a13a695e690b",
+          "exportSHA256": "b05e2716f068c852bb9afd7a5cc9f672615aedea687fdce8ea84a13a695e690b"
+        }
+      },
+      "workloadBundle": {
+        "Scripts/BenchmarkFixtureRoot.swift": "d5f6119231123daf7f6e947453957c56f22d9e8c7294fb0eb9c099965e969362",
+        "Scripts/benchmark-link-qualification.swift": "d7fb6a0cd44baf7913df7b6f675b1895d34c9aabb55b6455a67457995cdd4eb5",
+        "Scripts/benchmark-link-discovery.swift": "4d4b5f551a48affde06d2f449dc1891fe9c415b0fa6d74bbf5182ecfa289fdce",
+        "Scripts/benchmark-incremental-reconciliation.swift": "2ad57a7156005d788ef121cd678cc4048da888c8a20f6562b2ed9818a6bdc8c4"
+      },
+      "additionalHarnesses": {
+        "Scripts/benchmark-process-cleanup.py": "ec66d454bfb0dde758fc447d25f4b3d6211288ff37edc2241db46d534e7cd70b"
+      },
+      "runnerSHA256": "8fcae201a2955112f1d18def172df922735b0fefcfb70641cadee8355db9d4e2",
+      "CoreFixtureHelperUnmodified": true,
+      "pendingJournalAbsent": true
+    },
+    "pr113": {
+      "revision": "7d96b5900c069bbf6515d13a27cd5cfe0c4b0b3d",
+      "sourceCount": 38,
+      "sources": {
+        "Sources/TraceApp/AppSettings.swift": {
+          "originalSHA256": "64e4ca2a005f070b4945a19b8ed8295a6646ae626ea7222f9262ddfeac9e0f3a",
+          "exportSHA256": "64e4ca2a005f070b4945a19b8ed8295a6646ae626ea7222f9262ddfeac9e0f3a"
+        },
+        "Sources/TraceApp/Components.swift": {
+          "originalSHA256": "7606e9c90646d1a1191a7518bb0c3318e6d5127ae320510d0787c7645f3d7f75",
+          "exportSHA256": "7606e9c90646d1a1191a7518bb0c3318e6d5127ae320510d0787c7645f3d7f75"
+        },
+        "Sources/TraceApp/CostsView.swift": {
+          "originalSHA256": "768b08d3b7fdecc0fe3cc3d4cdcf41d2f20680819959cf25c33caf6976868743",
+          "exportSHA256": "768b08d3b7fdecc0fe3cc3d4cdcf41d2f20680819959cf25c33caf6976868743"
+        },
+        "Sources/TraceApp/HotkeyController.swift": {
+          "originalSHA256": "6bd99fa0f0a0315a5e71c320fedf3acd14a0c0c26e29a6adf01f1ae8ee9ec84e",
+          "exportSHA256": "6bd99fa0f0a0315a5e71c320fedf3acd14a0c0c26e29a6adf01f1ae8ee9ec84e"
+        },
+        "Sources/TraceApp/MainView.swift": {
+          "originalSHA256": "f9447cabd5ebafbeb4e358e7deaee7c1e2c3a0b2a9bdb1f7129c96fd3a30f76a",
+          "exportSHA256": "f9447cabd5ebafbeb4e358e7deaee7c1e2c3a0b2a9bdb1f7129c96fd3a30f76a"
+        },
+        "Sources/TraceApp/NativeScrollView.swift": {
+          "originalSHA256": "f7cca360697b9b4422091ece7a910c0ad6fd1d05de4bf746ee1c42aa0aac2b37",
+          "exportSHA256": "f7cca360697b9b4422091ece7a910c0ad6fd1d05de4bf746ee1c42aa0aac2b37"
+        },
+        "Sources/TraceApp/NavigationState.swift": {
+          "originalSHA256": "a9145fe518fd9367a4e941e45b326529518f1d0a90e19f9f8a95c360cb961939",
+          "exportSHA256": "a9145fe518fd9367a4e941e45b326529518f1d0a90e19f9f8a95c360cb961939"
+        },
+        "Sources/TraceApp/OnboardingView.swift": {
+          "originalSHA256": "8323f92184fbe33c25e1fb1e0abe0026ca9fb61e75726888429da260f08f70a4",
+          "exportSHA256": "8323f92184fbe33c25e1fb1e0abe0026ca9fb61e75726888429da260f08f70a4"
+        },
+        "Sources/TraceApp/PreferencesView.swift": {
+          "originalSHA256": "57372f77fbe2e9f5597e2df38b309d5a90670743add660d8be16b386b0e91741",
+          "exportSHA256": "57372f77fbe2e9f5597e2df38b309d5a90670743add660d8be16b386b0e91741"
+        },
+        "Sources/TraceApp/SearchViews.swift": {
+          "originalSHA256": "216a7080d5df5251ed9c60f43eba7e593c4627f79c96d600d0fc9d51ee09b19c",
+          "exportSHA256": "216a7080d5df5251ed9c60f43eba7e593c4627f79c96d600d0fc9d51ee09b19c"
+        },
+        "Sources/TraceApp/SelectableMessageText.swift": {
+          "originalSHA256": "66e59c020304c17b28500809cbc1df644c970000b5ef923e657909ee394b8a07",
+          "exportSHA256": "66e59c020304c17b28500809cbc1df644c970000b5ef923e657909ee394b8a07"
+        },
+        "Sources/TraceApp/SessionSearchModel.swift": {
+          "originalSHA256": "f1e35ba9799886f2069715897ea53eb3671cd0c4917dbdef74f4cab74fd778be",
+          "exportSHA256": "f1e35ba9799886f2069715897ea53eb3671cd0c4917dbdef74f4cab74fd778be"
+        },
+        "Sources/TraceApp/TraceApp.swift": {
+          "originalSHA256": "c172316161a8e81419db4424c946d99406edb126ee702353b4e703f4ff9ea017",
+          "exportSHA256": "c172316161a8e81419db4424c946d99406edb126ee702353b4e703f4ff9ea017"
+        },
+        "Sources/TraceApp/TraceModel.swift": {
+          "originalSHA256": "907a5b33251600d3e98c69b84d2ed52e0b1db240efaf9af4dcc0c53335fee72a",
+          "exportSHA256": "907a5b33251600d3e98c69b84d2ed52e0b1db240efaf9af4dcc0c53335fee72a"
+        },
+        "Sources/TraceApp/WindowControllers.swift": {
+          "originalSHA256": "d88b87d24e49ce00fe8a7e5addda1cb5b771ed67863da79a1856a8fd6d25caef",
+          "exportSHA256": "d88b87d24e49ce00fe8a7e5addda1cb5b771ed67863da79a1856a8fd6d25caef"
+        },
+        "Sources/TraceBench/TraceBench.swift": {
+          "originalSHA256": "b71a90fb84333cb311bd4d4711447d4f23c6995db6193f232326de093e88437e",
+          "exportSHA256": "b71a90fb84333cb311bd4d4711447d4f23c6995db6193f232326de093e88437e"
+        },
+        "Sources/TraceCore/Adapters/ClaudeCodeSource.swift": {
+          "originalSHA256": "06725f8d84f8f7ec7e4ae6b6a16bae56abaa7723082f691efc6967bca2096772",
+          "exportSHA256": "06725f8d84f8f7ec7e4ae6b6a16bae56abaa7723082f691efc6967bca2096772"
+        },
+        "Sources/TraceCore/Adapters/CodexSource.swift": {
+          "originalSHA256": "50fb2e7317037b7640444a9b83314ac054868bd888789b5aa6de161c2055daac",
+          "exportSHA256": "50fb2e7317037b7640444a9b83314ac054868bd888789b5aa6de161c2055daac"
+        },
+        "Sources/TraceCore/Adapters/GeminiSource.swift": {
+          "originalSHA256": "3c1808271207b2aa3e6aa4c8618b51ab391e16026a5b4799f1a3b10dd9a52cb6",
+          "exportSHA256": "3c1808271207b2aa3e6aa4c8618b51ab391e16026a5b4799f1a3b10dd9a52cb6"
+        },
+        "Sources/TraceCore/Database/IndexDatabase.swift": {
+          "originalSHA256": "f960e022e5d3f2b4567f993e19581d312f198c87c64c4b7a8edc99ddaee54a2b",
+          "exportSHA256": "9011ca02d7031860904219961e8aaee61c0eb09f4737b955dd73ac1f65f99e08"
+        },
+        "Sources/TraceCore/Diagnostics/DiagnosticsStore.swift": {
+          "originalSHA256": "6de38c29fa4f84c30153f9fcc3f4216b3fa007675c7aadee8e884ad2c74c197e",
+          "exportSHA256": "6de38c29fa4f84c30153f9fcc3f4216b3fa007675c7aadee8e884ad2c74c197e"
+        },
+        "Sources/TraceCore/Diagnostics/TracePerformance.swift": {
+          "originalSHA256": "fba35820a0c01c1cc9a7db6578ffba5bc8a838220691100ebcfd14d9667b4dc8",
+          "exportSHA256": "fba35820a0c01c1cc9a7db6578ffba5bc8a838220691100ebcfd14d9667b4dc8"
+        },
+        "Sources/TraceCore/Indexing/CodexMetadataWatcher.swift": {
+          "originalSHA256": "4294a21fd5f0c1290d8e435b849627c23fedb7ca6ac7d45754e69004ebd4b9c4",
+          "exportSHA256": "4294a21fd5f0c1290d8e435b849627c23fedb7ca6ac7d45754e69004ebd4b9c4"
+        },
+        "Sources/TraceCore/Indexing/FSEventsWatcher.swift": {
+          "originalSHA256": "b9ab6791ae8f3a54a372c994d36d3e8f674f667357df49a2b1ffb6f4e9795e6e",
+          "exportSHA256": "b9ab6791ae8f3a54a372c994d36d3e8f674f667357df49a2b1ffb6f4e9795e6e"
+        },
+        "Sources/TraceCore/Indexing/IndexCoordinator.swift": {
+          "originalSHA256": "7c43bebac34031b5199ced6b54962d47d012f97f369ee9e0de483e55574d75ba",
+          "exportSHA256": "5577ff92bd98b5d83ea4545d2a6476005212054f5b642f7ab3d3427d6c01bdb3"
+        },
+        "Sources/TraceCore/Indexing/IndexScheduler.swift": {
+          "originalSHA256": "ffc08410f75e6f06a8647813c3f04ab65cc0a811667e29b4923ff77750d32cbc",
+          "exportSHA256": "ffc08410f75e6f06a8647813c3f04ab65cc0a811667e29b4923ff77750d32cbc"
+        },
+        "Sources/TraceCore/Indexing/SessionMetadata.swift": {
+          "originalSHA256": "cdb4aa23feee374b8ff4cdfb9b379f9c214b309ee366f7f722086e1c53f8b3e8",
+          "exportSHA256": "cdb4aa23feee374b8ff4cdfb9b379f9c214b309ee366f7f722086e1c53f8b3e8"
+        },
+        "Sources/TraceCore/Models.swift": {
+          "originalSHA256": "a72ae02916f50362de861579fa4f2dede29c66b48dce8bd9039342f18d2354c8",
+          "exportSHA256": "a72ae02916f50362de861579fa4f2dede29c66b48dce8bd9039342f18d2354c8"
+        },
+        "Sources/TraceCore/Pricing/PricingCatalog.swift": {
+          "originalSHA256": "f065d4cafe8f6ef815b688ff69a09099edd40963ccd1326df28773a5c9d949a4",
+          "exportSHA256": "f065d4cafe8f6ef815b688ff69a09099edd40963ccd1326df28773a5c9d949a4"
+        },
+        "Sources/TraceCore/Search/FTSQueryParser.swift": {
+          "originalSHA256": "f0ef5959ed837936017299484859a9d0dd1a3fd3b3a64c3d9d86f9c89065556c",
+          "exportSHA256": "f0ef5959ed837936017299484859a9d0dd1a3fd3b3a64c3d9d86f9c89065556c"
+        },
+        "Sources/TraceCore/SessionSource.swift": {
+          "originalSHA256": "49cfa39e45dfc59d118d10b7013c3e70ba76f5a44a0e496fefbd513b67ee7110",
+          "exportSHA256": "048b82411116eb41975632c81ed64e8720ef953cd6ca25e41bc671c8e6b4ec0a"
+        },
+        "Sources/TraceCore/Support/FileIO.swift": {
+          "originalSHA256": "65a88f5fa5694b155e3e78d07f8c235edcfc90483c8a989eca02891e59b0cd46",
+          "exportSHA256": "52c13b0d24a6fdd07a1b4ab0d16a6489eec4f9e4cd312d6b60427498fd7f7f12"
+        },
+        "Sources/TraceCore/Support/JSONHelpers.swift": {
+          "originalSHA256": "60abd12a48aa98b6e8c00d9c4214402197f5f98c20992f7fa8c69d030233ee94",
+          "exportSHA256": "60abd12a48aa98b6e8c00d9c4214402197f5f98c20992f7fa8c69d030233ee94"
+        },
+        "Sources/TraceCore/Support/ProjectCanonicalizer.swift": {
+          "originalSHA256": "7625dc884e070138f2073c0cf584fe46959bb2e5c76f9fd22ef0da23b2e5a29d",
+          "exportSHA256": "7625dc884e070138f2073c0cf584fe46959bb2e5c76f9fd22ef0da23b2e5a29d"
+        },
+        "Sources/TraceCore/Support/SidebarRevealProgress.swift": {
+          "originalSHA256": "e01f1aa175bd71e4c76c5aa33a8b3cf3c8a2fde3b4612fb14c55b1ea4c60bfbc",
+          "exportSHA256": "e01f1aa175bd71e4c76c5aa33a8b3cf3c8a2fde3b4612fb14c55b1ea4c60bfbc"
+        },
+        "Sources/TraceCore/Support/TraceTestHooks.swift": {
+          "originalSHA256": "4f016a521043f4fc7be61fde5542b235b6d5b7cca0ecc6b335b2701d99843e97",
+          "exportSHA256": "4f016a521043f4fc7be61fde5542b235b6d5b7cca0ecc6b335b2701d99843e97"
+        },
+        "Sources/TraceCore/Support/TranscriptMarkdown.swift": {
+          "originalSHA256": "382e24bb317f3c1c46f9bd2b6732a40df9b55ecaa6ce442c2da5ed8cfe1081d9",
+          "exportSHA256": "382e24bb317f3c1c46f9bd2b6732a40df9b55ecaa6ce442c2da5ed8cfe1081d9"
+        },
+        "Sources/TraceCore/Support/TranscriptViewportPolicy.swift": {
+          "originalSHA256": "b05e2716f068c852bb9afd7a5cc9f672615aedea687fdce8ea84a13a695e690b",
+          "exportSHA256": "b05e2716f068c852bb9afd7a5cc9f672615aedea687fdce8ea84a13a695e690b"
+        }
+      },
+      "workloadBundle": {
+        "Scripts/BenchmarkFixtureRoot.swift": "d5f6119231123daf7f6e947453957c56f22d9e8c7294fb0eb9c099965e969362",
+        "Scripts/benchmark-link-qualification.swift": "d7fb6a0cd44baf7913df7b6f675b1895d34c9aabb55b6455a67457995cdd4eb5",
+        "Scripts/benchmark-link-discovery.swift": "4d4b5f551a48affde06d2f449dc1891fe9c415b0fa6d74bbf5182ecfa289fdce",
+        "Scripts/benchmark-incremental-reconciliation.swift": "2ad57a7156005d788ef121cd678cc4048da888c8a20f6562b2ed9818a6bdc8c4"
+      },
+      "additionalHarnesses": {
+        "Scripts/benchmark-process-cleanup.py": "ec66d454bfb0dde758fc447d25f4b3d6211288ff37edc2241db46d534e7cd70b"
+      },
+      "runnerSHA256": "f569dc6a57e056bdec78a714c77c7bf0d87b012e23a9f8e789bab42e8c6a81bd",
+      "CoreFixtureHelperUnmodified": true,
+      "pendingJournalAbsent": true
+    },
+    "candidate": {
+      "revision": "11b778b6961231f061a631cb39556616f92b8011",
+      "sourceCount": 38,
+      "sources": {
+        "Sources/TraceApp/AppSettings.swift": {
+          "originalSHA256": "64e4ca2a005f070b4945a19b8ed8295a6646ae626ea7222f9262ddfeac9e0f3a",
+          "exportSHA256": "64e4ca2a005f070b4945a19b8ed8295a6646ae626ea7222f9262ddfeac9e0f3a"
+        },
+        "Sources/TraceApp/Components.swift": {
+          "originalSHA256": "7606e9c90646d1a1191a7518bb0c3318e6d5127ae320510d0787c7645f3d7f75",
+          "exportSHA256": "7606e9c90646d1a1191a7518bb0c3318e6d5127ae320510d0787c7645f3d7f75"
+        },
+        "Sources/TraceApp/CostsView.swift": {
+          "originalSHA256": "768b08d3b7fdecc0fe3cc3d4cdcf41d2f20680819959cf25c33caf6976868743",
+          "exportSHA256": "768b08d3b7fdecc0fe3cc3d4cdcf41d2f20680819959cf25c33caf6976868743"
+        },
+        "Sources/TraceApp/HotkeyController.swift": {
+          "originalSHA256": "6bd99fa0f0a0315a5e71c320fedf3acd14a0c0c26e29a6adf01f1ae8ee9ec84e",
+          "exportSHA256": "6bd99fa0f0a0315a5e71c320fedf3acd14a0c0c26e29a6adf01f1ae8ee9ec84e"
+        },
+        "Sources/TraceApp/MainView.swift": {
+          "originalSHA256": "f9447cabd5ebafbeb4e358e7deaee7c1e2c3a0b2a9bdb1f7129c96fd3a30f76a",
+          "exportSHA256": "f9447cabd5ebafbeb4e358e7deaee7c1e2c3a0b2a9bdb1f7129c96fd3a30f76a"
+        },
+        "Sources/TraceApp/NativeScrollView.swift": {
+          "originalSHA256": "f7cca360697b9b4422091ece7a910c0ad6fd1d05de4bf746ee1c42aa0aac2b37",
+          "exportSHA256": "f7cca360697b9b4422091ece7a910c0ad6fd1d05de4bf746ee1c42aa0aac2b37"
+        },
+        "Sources/TraceApp/NavigationState.swift": {
+          "originalSHA256": "a9145fe518fd9367a4e941e45b326529518f1d0a90e19f9f8a95c360cb961939",
+          "exportSHA256": "a9145fe518fd9367a4e941e45b326529518f1d0a90e19f9f8a95c360cb961939"
+        },
+        "Sources/TraceApp/OnboardingView.swift": {
+          "originalSHA256": "8323f92184fbe33c25e1fb1e0abe0026ca9fb61e75726888429da260f08f70a4",
+          "exportSHA256": "8323f92184fbe33c25e1fb1e0abe0026ca9fb61e75726888429da260f08f70a4"
+        },
+        "Sources/TraceApp/PreferencesView.swift": {
+          "originalSHA256": "57372f77fbe2e9f5597e2df38b309d5a90670743add660d8be16b386b0e91741",
+          "exportSHA256": "57372f77fbe2e9f5597e2df38b309d5a90670743add660d8be16b386b0e91741"
+        },
+        "Sources/TraceApp/SearchViews.swift": {
+          "originalSHA256": "216a7080d5df5251ed9c60f43eba7e593c4627f79c96d600d0fc9d51ee09b19c",
+          "exportSHA256": "216a7080d5df5251ed9c60f43eba7e593c4627f79c96d600d0fc9d51ee09b19c"
+        },
+        "Sources/TraceApp/SelectableMessageText.swift": {
+          "originalSHA256": "66e59c020304c17b28500809cbc1df644c970000b5ef923e657909ee394b8a07",
+          "exportSHA256": "66e59c020304c17b28500809cbc1df644c970000b5ef923e657909ee394b8a07"
+        },
+        "Sources/TraceApp/SessionSearchModel.swift": {
+          "originalSHA256": "f1e35ba9799886f2069715897ea53eb3671cd0c4917dbdef74f4cab74fd778be",
+          "exportSHA256": "f1e35ba9799886f2069715897ea53eb3671cd0c4917dbdef74f4cab74fd778be"
+        },
+        "Sources/TraceApp/TraceApp.swift": {
+          "originalSHA256": "c172316161a8e81419db4424c946d99406edb126ee702353b4e703f4ff9ea017",
+          "exportSHA256": "c172316161a8e81419db4424c946d99406edb126ee702353b4e703f4ff9ea017"
+        },
+        "Sources/TraceApp/TraceModel.swift": {
+          "originalSHA256": "907a5b33251600d3e98c69b84d2ed52e0b1db240efaf9af4dcc0c53335fee72a",
+          "exportSHA256": "907a5b33251600d3e98c69b84d2ed52e0b1db240efaf9af4dcc0c53335fee72a"
+        },
+        "Sources/TraceApp/WindowControllers.swift": {
+          "originalSHA256": "d88b87d24e49ce00fe8a7e5addda1cb5b771ed67863da79a1856a8fd6d25caef",
+          "exportSHA256": "d88b87d24e49ce00fe8a7e5addda1cb5b771ed67863da79a1856a8fd6d25caef"
+        },
+        "Sources/TraceBench/TraceBench.swift": {
+          "originalSHA256": "b71a90fb84333cb311bd4d4711447d4f23c6995db6193f232326de093e88437e",
+          "exportSHA256": "b71a90fb84333cb311bd4d4711447d4f23c6995db6193f232326de093e88437e"
+        },
+        "Sources/TraceCore/Adapters/ClaudeCodeSource.swift": {
+          "originalSHA256": "06725f8d84f8f7ec7e4ae6b6a16bae56abaa7723082f691efc6967bca2096772",
+          "exportSHA256": "06725f8d84f8f7ec7e4ae6b6a16bae56abaa7723082f691efc6967bca2096772"
+        },
+        "Sources/TraceCore/Adapters/CodexSource.swift": {
+          "originalSHA256": "50fb2e7317037b7640444a9b83314ac054868bd888789b5aa6de161c2055daac",
+          "exportSHA256": "50fb2e7317037b7640444a9b83314ac054868bd888789b5aa6de161c2055daac"
+        },
+        "Sources/TraceCore/Adapters/GeminiSource.swift": {
+          "originalSHA256": "3c1808271207b2aa3e6aa4c8618b51ab391e16026a5b4799f1a3b10dd9a52cb6",
+          "exportSHA256": "3c1808271207b2aa3e6aa4c8618b51ab391e16026a5b4799f1a3b10dd9a52cb6"
+        },
+        "Sources/TraceCore/Database/IndexDatabase.swift": {
+          "originalSHA256": "f960e022e5d3f2b4567f993e19581d312f198c87c64c4b7a8edc99ddaee54a2b",
+          "exportSHA256": "9011ca02d7031860904219961e8aaee61c0eb09f4737b955dd73ac1f65f99e08"
+        },
+        "Sources/TraceCore/Diagnostics/DiagnosticsStore.swift": {
+          "originalSHA256": "6de38c29fa4f84c30153f9fcc3f4216b3fa007675c7aadee8e884ad2c74c197e",
+          "exportSHA256": "6de38c29fa4f84c30153f9fcc3f4216b3fa007675c7aadee8e884ad2c74c197e"
+        },
+        "Sources/TraceCore/Diagnostics/TracePerformance.swift": {
+          "originalSHA256": "fba35820a0c01c1cc9a7db6578ffba5bc8a838220691100ebcfd14d9667b4dc8",
+          "exportSHA256": "fba35820a0c01c1cc9a7db6578ffba5bc8a838220691100ebcfd14d9667b4dc8"
+        },
+        "Sources/TraceCore/Indexing/CodexMetadataWatcher.swift": {
+          "originalSHA256": "4294a21fd5f0c1290d8e435b849627c23fedb7ca6ac7d45754e69004ebd4b9c4",
+          "exportSHA256": "4294a21fd5f0c1290d8e435b849627c23fedb7ca6ac7d45754e69004ebd4b9c4"
+        },
+        "Sources/TraceCore/Indexing/FSEventsWatcher.swift": {
+          "originalSHA256": "b9ab6791ae8f3a54a372c994d36d3e8f674f667357df49a2b1ffb6f4e9795e6e",
+          "exportSHA256": "b9ab6791ae8f3a54a372c994d36d3e8f674f667357df49a2b1ffb6f4e9795e6e"
+        },
+        "Sources/TraceCore/Indexing/IndexCoordinator.swift": {
+          "originalSHA256": "7c43bebac34031b5199ced6b54962d47d012f97f369ee9e0de483e55574d75ba",
+          "exportSHA256": "5577ff92bd98b5d83ea4545d2a6476005212054f5b642f7ab3d3427d6c01bdb3"
+        },
+        "Sources/TraceCore/Indexing/IndexScheduler.swift": {
+          "originalSHA256": "ffc08410f75e6f06a8647813c3f04ab65cc0a811667e29b4923ff77750d32cbc",
+          "exportSHA256": "ffc08410f75e6f06a8647813c3f04ab65cc0a811667e29b4923ff77750d32cbc"
+        },
+        "Sources/TraceCore/Indexing/SessionMetadata.swift": {
+          "originalSHA256": "cdb4aa23feee374b8ff4cdfb9b379f9c214b309ee366f7f722086e1c53f8b3e8",
+          "exportSHA256": "cdb4aa23feee374b8ff4cdfb9b379f9c214b309ee366f7f722086e1c53f8b3e8"
+        },
+        "Sources/TraceCore/Models.swift": {
+          "originalSHA256": "a72ae02916f50362de861579fa4f2dede29c66b48dce8bd9039342f18d2354c8",
+          "exportSHA256": "a72ae02916f50362de861579fa4f2dede29c66b48dce8bd9039342f18d2354c8"
+        },
+        "Sources/TraceCore/Pricing/PricingCatalog.swift": {
+          "originalSHA256": "f065d4cafe8f6ef815b688ff69a09099edd40963ccd1326df28773a5c9d949a4",
+          "exportSHA256": "f065d4cafe8f6ef815b688ff69a09099edd40963ccd1326df28773a5c9d949a4"
+        },
+        "Sources/TraceCore/Search/FTSQueryParser.swift": {
+          "originalSHA256": "f0ef5959ed837936017299484859a9d0dd1a3fd3b3a64c3d9d86f9c89065556c",
+          "exportSHA256": "f0ef5959ed837936017299484859a9d0dd1a3fd3b3a64c3d9d86f9c89065556c"
+        },
+        "Sources/TraceCore/SessionSource.swift": {
+          "originalSHA256": "5c490d9fb3d4e130426399cb757cf7b2e809ae338eec2a6fde563d105e6844d0",
+          "exportSHA256": "873caf9fbc5e9ca8874e8923faf896467bcac2c56f3d69880a2f318688d2fa79"
+        },
+        "Sources/TraceCore/Support/FileIO.swift": {
+          "originalSHA256": "65a88f5fa5694b155e3e78d07f8c235edcfc90483c8a989eca02891e59b0cd46",
+          "exportSHA256": "52c13b0d24a6fdd07a1b4ab0d16a6489eec4f9e4cd312d6b60427498fd7f7f12"
+        },
+        "Sources/TraceCore/Support/JSONHelpers.swift": {
+          "originalSHA256": "60abd12a48aa98b6e8c00d9c4214402197f5f98c20992f7fa8c69d030233ee94",
+          "exportSHA256": "60abd12a48aa98b6e8c00d9c4214402197f5f98c20992f7fa8c69d030233ee94"
+        },
+        "Sources/TraceCore/Support/ProjectCanonicalizer.swift": {
+          "originalSHA256": "7625dc884e070138f2073c0cf584fe46959bb2e5c76f9fd22ef0da23b2e5a29d",
+          "exportSHA256": "7625dc884e070138f2073c0cf584fe46959bb2e5c76f9fd22ef0da23b2e5a29d"
+        },
+        "Sources/TraceCore/Support/SidebarRevealProgress.swift": {
+          "originalSHA256": "e01f1aa175bd71e4c76c5aa33a8b3cf3c8a2fde3b4612fb14c55b1ea4c60bfbc",
+          "exportSHA256": "e01f1aa175bd71e4c76c5aa33a8b3cf3c8a2fde3b4612fb14c55b1ea4c60bfbc"
+        },
+        "Sources/TraceCore/Support/TraceTestHooks.swift": {
+          "originalSHA256": "4f016a521043f4fc7be61fde5542b235b6d5b7cca0ecc6b335b2701d99843e97",
+          "exportSHA256": "4f016a521043f4fc7be61fde5542b235b6d5b7cca0ecc6b335b2701d99843e97"
+        },
+        "Sources/TraceCore/Support/TranscriptMarkdown.swift": {
+          "originalSHA256": "382e24bb317f3c1c46f9bd2b6732a40df9b55ecaa6ce442c2da5ed8cfe1081d9",
+          "exportSHA256": "382e24bb317f3c1c46f9bd2b6732a40df9b55ecaa6ce442c2da5ed8cfe1081d9"
+        },
+        "Sources/TraceCore/Support/TranscriptViewportPolicy.swift": {
+          "originalSHA256": "b05e2716f068c852bb9afd7a5cc9f672615aedea687fdce8ea84a13a695e690b",
+          "exportSHA256": "b05e2716f068c852bb9afd7a5cc9f672615aedea687fdce8ea84a13a695e690b"
+        }
+      },
+      "workloadBundle": {
+        "Scripts/BenchmarkFixtureRoot.swift": "d5f6119231123daf7f6e947453957c56f22d9e8c7294fb0eb9c099965e969362",
+        "Scripts/benchmark-link-qualification.swift": "d7fb6a0cd44baf7913df7b6f675b1895d34c9aabb55b6455a67457995cdd4eb5",
+        "Scripts/benchmark-link-discovery.swift": "4d4b5f551a48affde06d2f449dc1891fe9c415b0fa6d74bbf5182ecfa289fdce",
+        "Scripts/benchmark-incremental-reconciliation.swift": "2ad57a7156005d788ef121cd678cc4048da888c8a20f6562b2ed9818a6bdc8c4"
+      },
+      "additionalHarnesses": {
+        "Scripts/benchmark-process-cleanup.py": "ec66d454bfb0dde758fc447d25f4b3d6211288ff37edc2241db46d534e7cd70b"
+      },
+      "runnerSHA256": "01123a42ea9199547ecd4db2cce703814def5a1d0fbbae02db0443db79729be8",
+      "CoreFixtureHelperUnmodified": true,
+      "pendingJournalAbsent": true
+    }
+  },
+  "vendor": {
+    "checkedInputs": 3015,
+    "changed": [],
+    "headUnchanged": true,
+    "statusUnchanged": true
+  },
+  "exportVendorInputs": {
+    "pr112": {
+      "checkedInputs": 3015,
+      "changed": []
+    },
+    "pr113": {
+      "checkedInputs": 3015,
+      "changed": []
+    },
+    "candidate": {
+      "checkedInputs": 3015,
+      "changed": []
+    }
+  },
+  "preparationRecipes": {
+    "candidate": "11b778b6961231f061a631cb39556616f92b8011",
+    "status": "compiled",
+    "exports": {
+      "pr112": {
+        "revision": "0377543d4bdfd0b31ed89004fa543c19413cf488",
+        "source": "/Volumes/Pro2T/TraceValidation/discovery-scope-preparation-followup/pr112-source",
+        "layout": "component-index"
+      },
+      "pr113": {
+        "revision": "7d96b5900c069bbf6515d13a27cd5cfe0c4b0b3d",
+        "source": "/Volumes/Pro2T/TraceValidation/discovery-scope-preparation-followup/pr113-source",
+        "layout": "live-admission"
+      },
+      "candidate": {
+        "revision": "11b778b6961231f061a631cb39556616f92b8011",
+        "source": "/Volumes/Pro2T/TraceValidation/discovery-scope-preparation-followup/candidate-source",
+        "layout": "live-admission"
+      }
+    },
+    "vendorGitHeads": {
+      "pr112": {
+        "Vendor/GRDB.swift": "36e30a6f1ef10e4194f6af0cff90888526f0c115",
+        "Vendor/GRDB.swift/SQLiteCustom/src": "69395d1f72e61f37cf2e5164c054d85c80d5481c"
+      },
+      "pr113": {
+        "Vendor/GRDB.swift": "36e30a6f1ef10e4194f6af0cff90888526f0c115",
+        "Vendor/GRDB.swift/SQLiteCustom/src": "69395d1f72e61f37cf2e5164c054d85c80d5481c"
+      },
+      "candidate": {
+        "Vendor/GRDB.swift": "36e30a6f1ef10e4194f6af0cff90888526f0c115",
+        "Vendor/GRDB.swift/SQLiteCustom/src": "69395d1f72e61f37cf2e5164c054d85c80d5481c"
+      }
+    }
+  },
+  "toolchain": {
+    "collectedAt": "2026-11-30T17:05:10.325656+00:00",
+    "commands": {
+      "xcode": {
+        "command": [
+          "xcodebuild",
+          "-version"
+        ],
+        "exitCode": 0,
+        "stdout": "Xcode 27.2\nBuild version 27B52\n",
+        "stderr": ""
+      },
+      "swift": {
+        "command": [
+          "xcrun",
+          "swiftc",
+          "-version"
+        ],
+        "exitCode": 0,
+        "stdout": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.0.0\n",
+        "stderr": "swift-driver version: 1.168.6 "
+      },
+      "macOS": {
+        "command": [
+          "sw_vers"
+        ],
+        "exitCode": 0,
+        "stdout": "ProductName:\t\tmacOS\nProductVersion:\t\t27.0.1\nBuildVersion:\t\t26A434\n",
+        "stderr": ""
+      },
+      "architecture": {
+        "command": [
+          "uname",
+          "-m"
+        ],
+        "exitCode": 0,
+        "stdout": "arm64\n",
+        "stderr": ""
+      },
+      "python": {
+        "command": [
+          "/opt/homebrew/bin/python3.13",
+          "--version"
+        ],
+        "exitCode": 0,
+        "stdout": "Python 3.13.18\n",
+        "stderr": ""
+      }
+    }
+  }
+}

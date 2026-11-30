@@ -1,0 +1,61 @@
+{
+  "candidate": "11b778b6961231f061a631cb39556616f92b8011",
+  "records": [
+    {
+      "attempt": "scripts-development-1",
+      "classification": "corrected test injection",
+      "detail": "The staging-failure test patched Path.write_bytes after staging moved to the durable writer. It now injects through _persist.",
+      "failedTests": 1
+    },
+    {
+      "attempt": "scripts-all-development-2",
+      "classification": "corrected test double",
+      "detail": "The prepared-manifest test double did not forward the additive cancellation keyword. It now forwards it.",
+      "failedTests": 1
+    },
+    {
+      "attempts": [
+        "final-frozen-indexing",
+        "final-frozen-release-behavior-final"
+      ],
+      "candidate": "40ee2113f09f8f1e8c344871f3dc754120bcd92e",
+      "classification": "corrected implementation regression",
+      "detail": "Over-broad lexical localization let a public wrapper with lost link identity authorize deletion. The existing regression failed in Debug and Release. The corrected candidate requires captured lexical-to-canonical identity and passes both.",
+      "distinctFailedTests": 1,
+      "failedTestExecutions": 2,
+      "assertionFailures": 4
+    },
+    {
+      "attempt": "attempt1-paired-preparation.json",
+      "classification": "blocked setup before timing",
+      "detail": "Optimized build preparation stopped because native validation rejected the first candidate.",
+      "acceptedSamples": 0
+    },
+    {
+      "attempt": "pair-v2-pr112-configure",
+      "classification": "corrected isolated-export setup",
+      "detail": "Nested vendor Git metadata was omitted from the export, preventing the SQLite configurator from reading original blobs. The metadata was restored and all three builds passed.",
+      "acceptedSamples": 0
+    },
+    {
+      "attempt": "frozen2-script-negative-controls",
+      "classification": "expected negative controls",
+      "failedTests": 2,
+      "errors": 0,
+      "detail": "The new tests fail when replacement ownership is registered too late or hashing ignores cancellation; production source remains unchanged."
+    }
+  ],
+  "relocations": {
+    "relocations": [
+      {
+        "original": "/Volumes/Pro2T/TraceValidation/discovery-scope-preparation-followup/candidate-source",
+        "preservedAt": "/Volumes/Pro2T/TraceValidation/discovery-scope-preparation-followup/candidate-attempt1-source",
+        "candidate": "40ee2113f09f8f1e8c344871f3dc754120bcd92e",
+        "reason": "Preserve the rejected implementation export before regenerating the corrected candidate at the active candidate-source path. Historical commands and snapshots are unchanged.",
+        "originalArchive": "/Volumes/Pro2T/TraceValidation/discovery-scope-preparation-followup/candidate-source.tar",
+        "correctedArchive": "/Volumes/Pro2T/TraceValidation/discovery-scope-preparation-followup/candidate-source-v2.tar"
+      }
+    ]
+  },
+  "historicalCommands": "Preserved without rewriting. No failed attempt is classified as unrelated or inherited."
+}

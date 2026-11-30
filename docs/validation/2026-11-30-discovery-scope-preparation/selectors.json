@@ -1,0 +1,69 @@
+{
+  "coreNew": [
+    "testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage",
+    "testVerifiedNonRegularRetargetRetiresFormerExternalTarget",
+    "testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership",
+    "testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory",
+    "testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership",
+    "testUncertainAliasStillWithholdsUnknownExternalCleanup",
+    "testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup"
+  ],
+  "release": [
+    "testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage",
+    "testVerifiedNonRegularRetargetRetiresFormerExternalTarget",
+    "testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership",
+    "testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory",
+    "testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership",
+    "testUncertainAliasStillWithholdsUnknownExternalCleanup",
+    "testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup",
+    "testDirectoryRetargetSettlesProvenMissingFormerInternalFile",
+    "testDirectoryLinkFailureCannotWithholdWholeTargetDirectory",
+    "testLostIntermediateExternalAliasRetainsLastSuccessfulTarget",
+    "testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource",
+    "testFailedCandidateCannotFallThroughIntoAnotherRoot",
+    "testIncrementalLinkMembershipTouchesOnlyAffectedScope",
+    "testFixtureRootValidationRejectsInvalidOverrides",
+    "testLegacyDiscoveryKeepsHealthyFilesAndDefersUnavailableLinkReads",
+    "testIsolatedBrokenLinkDoesNotProtectAnUnrelatedRemovedExternalLink",
+    "testDeletedInternalTargetSettlesDespiteRemainingBrokenAlias",
+    "testRetargetedFailedLinkCannotReuseCapturedFailureQualification",
+    "testDuplicateConfiguredRootsCannotTrapVerification",
+    "testLexicalDiscoveryMappingPreservesLiteralComponentsAndCapturedCase",
+    "testReconciliationRejectsMismatchedRootAgentForEveryQueryPolicy",
+    "testUnreadableIntermediateLinkCannotAuthorizeExternalAbsence"
+  ],
+  "coreRaces": [
+    "testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage",
+    "testVerifiedNonRegularRetargetRetiresFormerExternalTarget",
+    "testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership",
+    "testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory",
+    "testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership",
+    "testUncertainAliasStillWithholdsUnknownExternalCleanup",
+    "testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup",
+    "testDirectoryRetargetSettlesProvenMissingFormerInternalFile",
+    "testDirectoryLinkFailureCannotWithholdWholeTargetDirectory",
+    "testLostIntermediateExternalAliasRetainsLastSuccessfulTarget",
+    "testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource",
+    "testRetargetedFailedLinkCannotReuseCapturedFailureQualification",
+    "testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry",
+    "testPathCacheRollbackAndCommittedCheckpointFailure"
+  ],
+  "app": [
+    "testRestartedDirectoryRetargetSettlesSelectedReader",
+    "testVerifiedExternalDirectoryRetargetSettlesSelectedReader",
+    "testDirectoryTargetLinkDoesNotHoldDeletedSelectedReader",
+    "testDeletedInternalTargetWithBrokenAliasSettlesSelectedReader",
+    "testTranscriptPreparationPreservesExternalFileLinkOwnerAndControls",
+    "testLiveMetadataIngressEnrollsConfiguredSourceBeforeFallbackPreparation",
+    "testMetadataOutsideTranscriptRootsDoesNotAccumulateNavigationWork",
+    "testCancelledTerminalDeliveryBeforeAdmissionDoesNotPublishOrRead",
+    "testLatestBookmarkAnchorOrExplicitClearWinsOverResetCapture",
+    "testSafetyResetWithoutFileEventsSettlesMissingTargetAndRemapsBookmark"
+  ],
+  "appRaces": [
+    "testRestartedDirectoryRetargetSettlesSelectedReader",
+    "testVerifiedExternalDirectoryRetargetSettlesSelectedReader",
+    "testDirectoryTargetLinkDoesNotHoldDeletedSelectedReader"
+  ],
+  "repetitions": 5
+}

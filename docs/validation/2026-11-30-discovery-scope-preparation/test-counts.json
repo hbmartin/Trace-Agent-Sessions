@@ -1,0 +1,168 @@
+{
+  "candidate": "11b778b6961231f061a631cb39556616f92b8011",
+  "debugGroups": {
+    "indexing": {
+      "executed": 297,
+      "skipped": 1,
+      "failed": 0,
+      "passed": 296
+    },
+    "app": {
+      "executed": 10,
+      "skipped": 0,
+      "failed": 0,
+      "passed": 10
+    },
+    "sourceAndMetadata": {
+      "executed": 67,
+      "skipped": 0,
+      "failed": 0,
+      "passed": 67
+    },
+    "watcherAndSidecar": {
+      "executed": 40,
+      "skipped": 0,
+      "failed": 0,
+      "passed": 40
+    }
+  },
+  "debugAggregate": {
+    "executed": 414,
+    "passed": 413,
+    "skipped": 1,
+    "failed": 0
+  },
+  "requiredLayoutSupplement": {
+    "executed": 1,
+    "skipped": 0,
+    "failed": 0,
+    "passed": 1
+  },
+  "releaseBehavior": {
+    "executed": 22,
+    "skipped": 0,
+    "failed": 0,
+    "passed": 22
+  },
+  "scripts": {
+    "executed": 205,
+    "passed": 205,
+    "skipped": 0,
+    "failed": 0
+  },
+  "ownershipRepetitions": {
+    "core": {
+      "runs": 5,
+      "perRun": [
+        {
+          "executed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "passed": 14
+        },
+        {
+          "executed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "passed": 14
+        },
+        {
+          "executed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "passed": 14
+        },
+        {
+          "executed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "passed": 14
+        },
+        {
+          "executed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "passed": 14
+        }
+      ],
+      "executed": 70
+    },
+    "app": {
+      "runs": 5,
+      "perRun": [
+        {
+          "executed": 3,
+          "skipped": 0,
+          "failed": 0,
+          "passed": 3
+        },
+        {
+          "executed": 3,
+          "skipped": 0,
+          "failed": 0,
+          "passed": 3
+        },
+        {
+          "executed": 3,
+          "skipped": 0,
+          "failed": 0,
+          "passed": 3
+        },
+        {
+          "executed": 3,
+          "skipped": 0,
+          "failed": 0,
+          "passed": 3
+        },
+        {
+          "executed": 3,
+          "skipped": 0,
+          "failed": 0,
+          "passed": 3
+        }
+      ],
+      "executed": 15
+    },
+    "scripts": {
+      "runs": 5,
+      "perRun": [
+        {
+          "executed": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": 0
+        },
+        {
+          "executed": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": 0
+        },
+        {
+          "executed": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": 0
+        },
+        {
+          "executed": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": 0
+        },
+        {
+          "executed": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": 0
+        }
+      ],
+      "executed": 90
+    }
+  },
+  "expectedNegativeControls": {
+    "failedTests": 2,
+    "errors": 0,
+    "classification": "Expected negative-control failures; production source was not edited."
+  }
+}
