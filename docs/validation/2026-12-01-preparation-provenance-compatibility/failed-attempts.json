@@ -1,0 +1,25 @@
+{
+  "policy": "Append corrected evidence without replacing failed raw attempts.",
+  "attempts": [
+    {
+      "attempt": "before-fix-provenance",
+      "disposition": "expected reproduction"
+    },
+    {
+      "attempt": "development-provenance",
+      "disposition": "Patch anchor assertion aborted before source writes; this run still tested original production code. All logs retained."
+    },
+    {
+      "attempt": "development-provenance-2",
+      "disposition": "Descriptor fault gate initially selected input capture; narrowed to the transaction-owned directory. Regression then passed."
+    },
+    {
+      "attempt": "development-scripts",
+      "disposition": "One prior test expected incomplete verification without a captured input snapshot; updated to assert not-started and absence of fabricated tested inputs."
+    },
+    {
+      "attempt": "negative-control",
+      "disposition": "XCTest reproduced one failing test with two assertions on original classification. Driver checked stdout rather than stderr; corrected verification is separate, and the initial record is preserved."
+    }
+  ]
+}
