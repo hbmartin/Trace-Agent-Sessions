@@ -15,6 +15,10 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import sys
+from contextlib import contextmanager
+
+_PREPARATION_PREFIX = '.trace-'
 
 NAMES = ('BenchmarkFixtureRoot.swift', 'benchmark-link-qualification.swift',
          'benchmark-link-discovery.swift', 'benchmark-incremental-reconciliation.swift')
@@ -277,8 +281,15 @@ class _Directories:
                 raise ValueError('Preparation parent changed: ' + str(path))
 
     def close(self):
-        for fd in reversed(list(self.handles.values())):
-            os.close(fd)
+        descriptors = list(self.handles.values())
+        self.handles.clear()
+        errors = []
+        for descriptor in reversed(descriptors):
+            try:
+                os.close(descriptor)
+            except BaseException as error:
+                errors.append(error)
+        return errors
 
 
 def _preflight(directory):
@@ -311,254 +322,363 @@ def _append_event(fd, event):
         os.fsync(output.fileno())
 
 
-def _remove_created_directories(directories, history):
-    for parent in reversed(directories.created):
-        if parent == history or history in parent.parents or parent in history.parents:
-            continue
-        try:
-            os.rmdir(parent.name, dir_fd=directories.open(parent.parent))
-        except FileNotFoundError:
-            pass
-        except OSError as error:
-            if error.errno not in (errno.ENOTEMPTY, errno.EEXIST):
-                raise
+def _retain_created_directories(directories, history):
+    # Live directory names may now belong to an editor. Do not remove or move
+    # them, even after an identity check. Whole-export retirement owns cleanup.
+    return [str(path) for path in directories.created
+            if path != history and history not in path.parents and path not in history.parents]
+
+
+def _paths(root, name):
+    if not re.fullmatch(r'[a-z][a-z0-9-]*', name):
+        raise ValueError('Invalid preparation name')
+    prefix = _PREPARATION_PREFIX + name
+    return root / (prefix + '-preparation.json'), root / (prefix + '-attempts')
+
+
+@contextmanager
+def _locked_directories(root, *, shared=False):
+    directories = _Directories(root)
+    lock = None
+    try:
+        flags = os.O_RDONLY if shared else os.O_RDWR | os.O_CREAT
+        lock = os.open('.trace-benchmark-preparation.lock', flags | os.O_NOFOLLOW,
+                       0o600, dir_fd=directories.open('.'))
+        fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+        yield directories
+    finally:
+        original = sys.exc_info()[1]
+        errors = []
+        if lock is not None:
+            try:
+                os.close(lock)
+            except BaseException as error:
+                errors.append(error)
+        errors.extend(directories.close())
+        if errors:
+            termination = getattr(original, 'interruption', None)
+            for error in [original, *errors]:
+                if termination is None and isinstance(error, (KeyboardInterrupt, SystemExit)):
+                    termination = error
+            raise PreparationError(original or errors[0], [repr(error) for error in errors],
+                                   root / '.trace-benchmark-preparation.pending.json', termination) from original
 
 
 def commit_preparation(root, outputs, bundle, receipt, *, name):
-    """Atomically retain all displaced versions; pending journals forbid use.
-
-    Preparation cannot prevent future editor writes. Consumers verify hashes at
-    their use boundary. Retire the complete export to discard version history.
-    """
-    with _Signals() as signals:
-        result = _commit_preparation(root, outputs, bundle, receipt, name=name, signals=signals)
-        signals.check()
-        return result
+    """Retain displaced versions; consumers must verify at their use boundary."""
+    signals = _Signals()
+    failure = None
+    try:
+        with signals:
+            try:
+                result = _commit_preparation(root, outputs, bundle, receipt, name=name, signals=signals)
+                signals.check()
+            except BaseException as error:
+                signals.remember(error)
+                raise
+    except BaseException as error:
+        failure = error
+    # A collector may run between the body check and __exit__. Teardown must
+    # finish before selecting the outcome, on failure as well as success.
+    if signals.first is not None and failure is not signals.first:
+        if isinstance(failure, PreparationError):
+            raise PreparationError(failure.original, failure.errors, failure.journal, signals.first) from failure
+        if failure is not None:
+            raise PreparationError(failure, [], Path(root) / '.trace-benchmark-preparation.pending.json', signals.first) from failure
+        raise signals.first
+    if failure is not None:
+        raise failure
+    return result
 
 
 def _commit_preparation(root, outputs, bundle, receipt, *, name, signals):
     declared_root = Path(os.path.abspath(root))
     root = declared_root.resolve(strict=True)
-    if not re.fullmatch(r'[a-z][a-z0-9-]*', name):
-        raise ValueError('Invalid preparation name')
-    directories = _Directories(root)
-    root_fd = directories.open('.')
-    lock = os.open('.trace-benchmark-preparation.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=root_fd)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return _prepare_locked(root, outputs, bundle, receipt, name, signals, directories, declared_root)
-    finally:
-        os.close(lock)
-        directories.close()
+    _paths(root, name)
+    with _locked_directories(root) as directories:
+        return _Preparation(root, declared_root, directories, signals, name).run(outputs, bundle, receipt)
 
 
-def _prepare_locked(root, outputs, bundle, receipt, name, signals, directories, declared_root):
-    root_fd = directories.open('.')
-    journal = root / '.trace-benchmark-preparation.pending.json'
-    if journal.exists() or journal.is_symlink():
-        raise ValueError('Incomplete preparation; repair the export using ' + str(journal))
-    def normalized(item):
+class _Preparation:
+    """One invocation owns its staged files, journal identity and execution records."""
+    def __init__(self, root, declared_root, directories, signals, name):
+        self.root, self.declared_root = root, declared_root
+        self.directories, self.signals, self.name = directories, signals, name
+        self.root_fd = directories.open('.')
+        self.journal = root / '.trace-benchmark-preparation.pending.json'
+        self.receipt_path, self.attempts_path = _paths(root, name)
+        self.history = Path('.trace-benchmark-history') / uuid.uuid4().hex
+        self.records, self.attempted, self.conflicts = [], [], []
+        self.event_fd = None
+        self.publication_attempted = False
+        self.published = False
+        self.journal_identity = None
+
+    def run(self, outputs, bundle, receipt):
+        try:
+            try:
+                self.plan(outputs, bundle, receipt)
+                self.preflight()
+                self.stage()
+                self.publish()
+                self.install()
+                self.validate()
+            except BaseException as original:
+                self.original_failure_description = repr(original)
+                self.signals.remember(original)
+                errors = self.rollback()
+                if errors or (self.signals.first is not None and not isinstance(original, (KeyboardInterrupt, SystemExit))):
+                    raise PreparationError(original, errors, self.journal, self.signals.first) from original
+                raise
+            try:
+                self.settle('committed')
+            except BaseException as error:
+                self.signals.remember(error)
+                raise PreparationError(error, ['Committed output settlement did not complete'], self.journal, self.signals.first) from error
+            return self.manifest
+        finally:
+            original = sys.exc_info()[1]
+            if self.event_fd is not None:
+                try:
+                    os.close(self.event_fd)
+                except BaseException as error:
+                    self.signals.remember(error)
+                    primary = original.original if isinstance(original, PreparationError) else original
+                    errors = list(original.errors) if isinstance(original, PreparationError) else []
+                    errors.append(repr(error))
+                    raise PreparationError(primary or error, errors, self.journal, self.signals.first) from original
+
+    def normalized(self, item):
         value = _as_write(item)
         path = Path(os.path.abspath(value.path))
-        if declared_root != root and path.is_relative_to(declared_root):
-            value = PreparedWrite(root / path.relative_to(declared_root), value.data, value.expected, value.mode, value.identity, value.parent_identity)
-        return _normalize_write(root, value)
-    writes = [normalized(item) for item in [*outputs, *bundle]]
-    if len({value.path for value in writes}) != len(writes):
-        raise ValueError('Duplicate preparation destination')
-    for value in writes:
-        if _read_state(value.path) != (value.expected, value.mode):
-            raise ValueError('Preparation input changed before staging: ' + str(value.path.relative_to(root)))
-    prepared = {value.path.relative_to(root).as_posix(): _sha(value.data) for value in writes}
-    prepared_modes = {value.path.relative_to(root).as_posix(): value.mode if value.mode is not None else 0o644 for value in writes}
-    receipt_path = root / ('.trace-' + name + '-preparation.json')
-    receipt_input = PreparedWrite.capture(receipt_path)
-    reused = receipt_input.expected is not None
-    if reused:
-        manifest = json.loads(receipt_input.expected)
-        if not isinstance(manifest, dict) or manifest.get('preparationFormat') != 3 or manifest.get('recipeVersion') != 3:
+        if self.declared_root != self.root and path.is_relative_to(self.declared_root):
+            value = PreparedWrite(self.root / path.relative_to(self.declared_root), value.data,
+                                  value.expected, value.mode, value.identity, value.parent_identity)
+        return _normalize_write(self.root, value)
+
+    def plan(self, outputs, bundle, receipt):
+        if self.journal.exists() or self.journal.is_symlink():
+            raise ValueError('Incomplete preparation; repair the export using ' + str(self.journal))
+        self.writes = [self.normalized(item) for item in [*outputs, *bundle]]
+        if len({value.path for value in self.writes}) != len(self.writes):
+            raise ValueError('Duplicate preparation destination')
+        for value in self.writes:
+            if _read_state(value.path) != (value.expected, value.mode):
+                raise ValueError('Preparation input changed before staging: ' + str(value.path.relative_to(self.root)))
+        prepared = {value.path.relative_to(self.root).as_posix(): _sha(value.data) for value in self.writes}
+        modes = {value.path.relative_to(self.root).as_posix(): self.output_mode(value) for value in self.writes}
+        self.receipt_input = PreparedWrite.capture(self.receipt_path)
+        self.reused = self.receipt_input.expected is not None
+        manifest_bytes = self.select_manifest(receipt, prepared, modes)
+        attempt = {'name': self.name, 'reused': self.reused, 'status': 'validated',
+                   'history': self.history.as_posix(), 'recordedAt': datetime.now(timezone.utc).isoformat(),
+                   'preparationManifestSHA256': _sha(manifest_bytes),
+                   'inputs': {value.path.relative_to(self.root).as_posix(): {
+                       'inputSHA256': _sha(value.expected), 'inputMode': value.mode,
+                       'outputSHA256': _sha(value.data)} for value in self.writes}}
+        attempt_write = PreparedWrite.capture(self.attempts_path / (self.history.name + '.json'),
+                                              (json.dumps(attempt, indent=2) + '\n').encode())
+        self.changes = [*self.writes, attempt_write]
+        if not self.reused:
+            self.changes.append(self.receipt_input.replacing(manifest_bytes))
+        self.checks = list(self.changes)
+        if self.reused:
+            self.checks.append(self.receipt_input)
+
+    @staticmethod
+    def output_mode(value):
+        return value.mode if value.mode is not None else 0o644
+
+    def select_manifest(self, receipt, prepared, modes):
+        if not self.reused:
+            self.manifest = dict(receipt, preparationFormat=3, recipeVersion=3,
+                                 preparedOutputs=prepared, preparedModes=modes,
+                                 history='Retained until the complete export is explicitly retired')
+            return (json.dumps(self.manifest, indent=2) + '\n').encode()
+        self.manifest = json.loads(self.receipt_input.expected)
+        if not isinstance(self.manifest, dict) or self.manifest.get('preparationFormat') != 3 or self.manifest.get('recipeVersion') != 3:
             raise ValueError('Unverifiable preparation receipt; use a fresh export')
-        if _recipe(manifest) != _recipe(receipt) or manifest.get('preparedOutputs') != prepared or manifest.get('preparedModes') != prepared_modes:
+        if _recipe(self.manifest) != _recipe(receipt) or self.manifest.get('preparedOutputs') != prepared or self.manifest.get('preparedModes') != modes:
             raise ValueError('Conflicting preparation recipe; use a fresh export')
-        if any(value.expected != value.data for value in writes):
+        if any(value.expected != value.data for value in self.writes):
             raise ValueError('Prepared output changed; use a fresh export')
-        manifest_bytes = receipt_input.expected
-    else:
-        manifest = dict(receipt, preparationFormat=3, recipeVersion=3, preparedOutputs=prepared, preparedModes=prepared_modes,
-                        history='Retained until the complete export is explicitly retired')
-        manifest_bytes = (json.dumps(manifest, indent=2) + '\n').encode()
-    transaction = uuid.uuid4().hex
-    history = Path('.trace-benchmark-history') / transaction
-    attempt = {'name': name, 'reused': reused, 'status': 'validated',
-               'history': history.as_posix(), 'recordedAt': datetime.now(timezone.utc).isoformat(),
-               'preparationManifestSHA256': _sha(manifest_bytes),
-               'inputs': {value.path.relative_to(root).as_posix(): {
-                   'inputSHA256': _sha(value.expected), 'inputMode': value.mode,
-                   'outputSHA256': _sha(value.data)} for value in writes}}
-    attempt_path = root / ('.trace-' + name + '-attempts') / (transaction + '.json')
-    changes = [*writes, PreparedWrite.capture(attempt_path, (json.dumps(attempt, indent=2) + '\n').encode())]
-    if not reused:
-        changes.append(receipt_input.replacing(manifest_bytes))
-    # Check the volume before source mutations, including destination creation.
-    for value in changes:
-        parent = value.path.relative_to(root).parent
-        while True:
-            try:
-                parent_fd = directories.open(parent)
-                break
-            except FileNotFoundError:
-                parent = parent.parent
-        directories.attached(parent)
-        if os.fstat(parent_fd).st_dev != os.fstat(root_fd).st_dev:
-            raise OSError(errno.EXDEV, 'Preparation destinations must share the export volume')
-    _preflight(root_fd)
-    signals.check()
-    records, attempted, errors = [], [], []
-    journal_owned = False
-    event_fd = None
-    history_fd = directories.open(history, create=True)
-    try:
-        for index, value in enumerate(changes):
-            signals.check()
-            relative = value.path.relative_to(root)
+        return self.receipt_input.expected
+
+    def preflight(self):
+        for value in self.changes:
+            parent = value.path.relative_to(self.root).parent
+            while True:
+                try:
+                    descriptor = self.directories.open(parent)
+                    break
+                except FileNotFoundError:
+                    parent = parent.parent
+            self.directories.attached(parent)
+            if os.fstat(descriptor).st_dev != os.fstat(self.root_fd).st_dev:
+                raise OSError(errno.EXDEV, 'Preparation destinations must share the export volume')
+        _preflight(self.root_fd)
+        self.signals.check()
+
+    def stage(self):
+        self.history_fd = self.directories.open(self.history, create=True)
+        for index, value in enumerate(self.changes):
+            self.signals.check()
             if value.expected == value.data:
                 continue
             candidate, backup = str(index) + '.candidate', str(index) + '.input'
-            _persist_at(history_fd, candidate, value.data, value.mode if value.mode is not None else 0o644)
+            _persist_at(self.history_fd, candidate, value.data, self.output_mode(value))
             if value.expected is not None:
-                _persist_at(history_fd, backup, value.expected, value.mode)
-            records.append({'path': relative.as_posix(), 'existed': value.expected is not None,
+                _persist_at(self.history_fd, backup, value.expected, value.mode)
+            info = os.stat(candidate, dir_fd=self.history_fd, follow_symlinks=False)
+            self.records.append({'path': value.path.relative_to(self.root).as_posix(), 'existed': value.expected is not None,
                 'inputIdentity': value.identity, 'parentIdentity': value.parent_identity,
-                'inputMode': value.mode, 'outputMode': value.mode if value.mode is not None else 0o644,
-                'backup': (history/backup).as_posix(), 'candidate': (history/candidate).as_posix(),
+                'inputMode': value.mode, 'outputMode': self.output_mode(value),
+                'backup': (self.history/backup).as_posix(), 'candidate': (self.history/candidate).as_posix(),
                 'inputSHA256': _sha(value.expected), 'outputSHA256': _sha(value.data),
-                'candidateIdentity': tuple(getattr(os.stat(candidate, dir_fd=history_fd, follow_symlinks=False), key) for key in ['st_dev', 'st_ino']),
-                'rollbackCapture': str(index) + '.rollback'})
-        os.fsync(history_fd)
-        _persist_at(root_fd, journal.name, (json.dumps({'format': 3, 'name': name, 'history': history.as_posix(),
-            'files': records}, indent=2) + '\n').encode(), 0o600)
-        journal_owned = True
-        os.fsync(root_fd)
-        event_fd = os.open('events.jsonl', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=history_fd)
-        for record in records:
-            signals.check()
-            path = Path(record['path'])
-            parent = directories.open(path.parent, create=True)
-            directories.attached(path.parent)
-            parent_info = os.fstat(parent)
-            if record['parentIdentity'] is not None and (parent_info.st_dev, parent_info.st_ino) != tuple(record['parentIdentity']):
+                'candidateIdentity': (info.st_dev, info.st_ino), 'rollbackCapture': str(index) + '.rollback'})
+        # Both dependencies are durable before pending state becomes visible.
+        self.event_fd = os.open('events.jsonl', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=self.history_fd)
+        os.fsync(self.event_fd)
+        self.journal_bytes = (json.dumps({'format': 3, 'name': self.name, 'history': self.history.as_posix(),
+                             'files': self.records}, indent=2) + '\n').encode()
+        _persist_at(self.history_fd, 'pending-journal.json', self.journal_bytes, 0o600)
+        info = os.stat('pending-journal.json', dir_fd=self.history_fd, follow_symlinks=False)
+        self.journal_identity = (info.st_dev, info.st_ino)
+        os.fsync(self.history_fd)
+
+    def publish(self):
+        self.publication_attempted = True
+        _rename_at(self.history_fd, 'pending-journal.json', self.root_fd, self.journal.name, RENAME_EXCL)
+        self.published = True
+        os.fsync(self.root_fd)
+        self.signals.check()
+
+    def owns_pending(self):
+        try:
+            info = os.stat(self.journal.name, dir_fd=self.root_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return False
+        return (info.st_dev, info.st_ino) == self.journal_identity
+
+    def install(self):
+        for record in self.records:
+            self.signals.check()
+            path = Path(record['path']);parent = self.directories.open(path.parent, create=True)
+            self.directories.attached(path.parent)
+            info = os.fstat(parent)
+            if record['parentIdentity'] is not None and (info.st_dev, info.st_ino) != tuple(record['parentIdentity']):
                 raise ValueError('Preparation parent changed since capture: ' + record['path'])
             old, mode, identity = _read_at(parent, path.name)
-            if identity != record['inputIdentity']:
-                raise ValueError('Preparation input identity changed before replacement: ' + record['path'])
-            if (_sha(old), mode) != (record['inputSHA256'], record['inputMode']):
+            if identity != record['inputIdentity'] or (_sha(old), mode) != (record['inputSHA256'], record['inputMode']):
                 raise ValueError('Preparation input changed before replacement: ' + record['path'])
-            _append_event(event_fd, {'operation': 'install', 'path': record['path']})
-            attempted.append(record)  # syscall may succeed before interruption is observed
-            _rename_at(history_fd, Path(record['candidate']).name, parent, path.name,
+            _append_event(self.event_fd, {'operation': 'install', 'path': record['path']})
+            self.attempted.append(record)
+            _rename_at(self.history_fd, Path(record['candidate']).name, parent, path.name,
                        RENAME_SWAP if record['existed'] else RENAME_EXCL)
-            os.fsync(parent); os.fsync(history_fd)
+            os.fsync(parent); os.fsync(self.history_fd)
             if record['existed']:
-                displaced, displaced_mode, identity = _read_at(history_fd, Path(record['candidate']).name)
-                if identity != record['inputIdentity'] or (_sha(displaced), displaced_mode) != (record['inputSHA256'], record['inputMode']):
-                    errors.append('Concurrent edit retained during atomic exchange: ' + record['path'])
-                    raise ValueError(errors[-1])
-            _append_event(event_fd, {'completed': 'install', 'path': record['path']})
-            signals.check()
-        # Include no-op inputs: a manifest only certifies this verification boundary.
-        for value in changes:
-            parent = directories.open(value.path.relative_to(root).parent)
-            directories.attached(value.path.relative_to(root).parent)
-            data, mode, _ = _read_at(parent, value.path.name)
-            if (data, mode) != (value.data, value.mode if value.mode is not None else 0o644):
-                raise ValueError('Preparation output changed during commit: ' + str(value.path.relative_to(root)))
-        signals.check()
-    except BaseException as original:
-        signals.remember(original)
-        for record in reversed(attempted):
-            path = Path(record['path'])
+                displaced, mode, identity = _read_at(self.history_fd, Path(record['candidate']).name)
+                if identity != record['inputIdentity'] or (_sha(displaced), mode) != (record['inputSHA256'], record['inputMode']):
+                    self.conflicts.append('Concurrent edit retained during atomic exchange: ' + record['path'])
+                    raise ValueError(self.conflicts[-1])
+            _append_event(self.event_fd, {'completed': 'install', 'path': record['path']})
+            self.signals.check()
+
+    def validate(self):
+        for value in self.checks:
+            parent = self.directories.open(value.path.relative_to(self.root).parent)
+            self.directories.attached(value.path.relative_to(self.root).parent)
+            data, mode, identity = _read_at(parent, value.path.name)
+            changed_receipt = self.reused and value.path == self.receipt_path and identity != value.identity
+            if changed_receipt or (data, mode) != (value.data, self.output_mode(value)):
+                raise ValueError('Preparation output changed during commit: ' + str(value.path.relative_to(self.root)))
+        self.signals.check()
+
+    def rollback_record(self, record):
+        path = Path(record['path']);parent = self.directories.open(path.parent)
+        value, mode, _ = _read_at(parent, path.name)
+        candidate = Path(record['candidate']).name
+        _, _, displaced_identity = _read_at(self.history_fd, candidate)
+        if displaced_identity == record['candidateIdentity'] or value is None and displaced_identity is None:
+            return None
+        if record['existed']:
+            return self.restore_existing(record, parent, path, candidate, value)
+        if value is None:
+            return None
+        _append_event(self.event_fd, {'operation': 'rollback-retain-new', 'path': record['path']})
+        _rename_at(parent, path.name, self.history_fd, record['rollbackCapture'], RENAME_EXCL)
+        captured, mode, identity = _read_at(self.history_fd, record['rollbackCapture'])
+        unexpected = identity != record['candidateIdentity'] or (_sha(captured), mode) != (record['outputSHA256'], record['outputMode'])
+        if unexpected:
+            _rename_at(self.history_fd, record['rollbackCapture'], parent, path.name, RENAME_EXCL)
+        os.fsync(parent); os.fsync(self.history_fd)
+        return 'Concurrent rollback edit retained for ' + record['path'] if unexpected else None
+
+    def restore_existing(self, record, parent, path, candidate, value):
+        _append_event(self.event_fd, {'operation': 'rollback-exchange', 'path': record['path']})
+        if value is None:
+            return 'Destination removed during rollback; input retained in ' + record['candidate']
+        _rename_at(self.history_fd, candidate, parent, path.name, RENAME_SWAP)
+        captured, mode, identity = _read_at(self.history_fd, candidate)
+        os.fsync(parent); os.fsync(self.history_fd)
+        if identity != record['candidateIdentity'] or (_sha(captured), mode) != (record['outputSHA256'], record['outputMode']):
+            return 'Concurrent rollback edit retained in ' + record['candidate']
+        return None
+
+    def rollback(self):
+        errors = list(self.conflicts)
+        for record in reversed(self.attempted):
             try:
-                parent = directories.open(path.parent)
-                value, mode, _ = _read_at(parent, path.name)
-                candidate = Path(record['candidate']).name
-                displaced, displaced_mode, displaced_identity = _read_at(history_fd, candidate)
-                # If installation did not occur, leave both the editor and candidate untouched.
-                if (displaced, displaced_mode) == (value, mode) == (None, None):
-                    continue
-                if displaced_identity == record['candidateIdentity']:
-                    # An exclusive refusal or an exchange that did not happen.
-                    continue
-                if record['existed']:
-                    _append_event(event_fd, {'operation': 'rollback-exchange', 'path': record['path']})
-                    if value is None:
-                        # A concurrent deletion is intent too. Keep the original
-                        # inode in history; do not silently recreate the path.
-                        errors.append('Destination removed during rollback; input retained in ' + record['candidate'])
-                        continue
-                    _rename_at(history_fd, candidate, parent, path.name, RENAME_SWAP)
-                    captured, captured_mode, captured_identity = _read_at(history_fd, candidate)
-                    if captured_identity != record['candidateIdentity'] or (_sha(captured), captured_mode) != (record['outputSHA256'], record['outputMode']):
-                        errors.append('Concurrent rollback edit retained in ' + record['candidate'])
-                else:
-                    if value is None:
-                        continue
-                    _append_event(event_fd, {'operation': 'rollback-retain-new', 'path': record['path']})
-                    _rename_at(parent, path.name, history_fd, record['rollbackCapture'], RENAME_EXCL)
-                    captured, captured_mode, _ = _read_at(history_fd, record['rollbackCapture'])
-                    if (_sha(captured), captured_mode) != (record['outputSHA256'], record['outputMode']):
-                        errors.append('Concurrent rollback edit retained in ' + str(history/record['rollbackCapture']))
-                        # Restore only if the path is still absent; never overwrite another editor.
-                        _rename_at(history_fd, record['rollbackCapture'], parent, path.name, RENAME_EXCL)
-                os.fsync(parent); os.fsync(history_fd)
+                error = self.rollback_record(record)
+                if error is not None:
+                    errors.append(error)
             except BaseException as error:
-                signals.remember(error)
-                errors.append(repr(error))
+                self.signals.remember(error);errors.append(repr(error))
         try:
-            _remove_created_directories(directories, history)
-            if not errors and journal_owned:
-                _append_event(event_fd, {'settled': 'rolled-back', 'original': repr(original)})
-                _rename_at(root_fd, journal.name, history_fd, 'settled-journal.json', RENAME_EXCL)
-                os.fsync(root_fd); os.fsync(history_fd)
+            self.retained_directories = _retain_created_directories(self.directories, self.history)
+            if not errors and self.publication_attempted:
+                if self.owns_pending():
+                    self.settle('rolled-back')
+                elif self.published:
+                    errors.append('Pending journal ownership changed during rollback')
         except BaseException as error:
-            signals.remember(error)
-            errors.append(repr(error))
-        if errors or (signals.first is not None and not isinstance(original, (KeyboardInterrupt, SystemExit))):
-            raise PreparationError(original, errors, journal, signals.first) from original
-        raise
-    else:
-        try:
-            _append_event(event_fd, {'settled': 'committed'})
-            _rename_at(root_fd, journal.name, history_fd, 'settled-journal.json', RENAME_EXCL)
-            os.fsync(root_fd); os.fsync(history_fd)
-        except BaseException as error:
-            signals.remember(error)
-            raise PreparationError(error, ['Committed output settlement did not complete'], journal, signals.first) from error
-    finally:
-        if event_fd is not None:
-            os.close(event_fd)
-    return manifest
+            self.signals.remember(error);errors.append(repr(error))
+        return errors
+
+    def settle(self, outcome):
+        _append_event(self.event_fd, {'settled': outcome,
+            'retainedDirectories': getattr(self, 'retained_directories', []),
+            'original': getattr(self, 'original_failure_description', None)})
+        # Claim before inspection: an editor's replacement is retained/restored,
+        # never silently retired because a preceding pathname check passed.
+        _rename_at(self.root_fd, self.journal.name, self.history_fd, 'settled-journal.json', RENAME_EXCL)
+        info = os.stat('settled-journal.json', dir_fd=self.history_fd, follow_symlinks=False)
+        valid = (info.st_dev, info.st_ino) == self.journal_identity
+        if valid:
+            valid = _read_at(self.history_fd, 'settled-journal.json')[0] == self.journal_bytes
+        if not valid:
+            _rename_at(self.history_fd, 'settled-journal.json', self.root_fd, self.journal.name, RENAME_EXCL)
+            raise ValueError('Pending journal changed before settlement')
+        os.fsync(self.root_fd); os.fsync(self.history_fd)
 
 
 def verify_preparation(root, *, name):
-    """Consumer boundary: reject incomplete or edited exports before build/use."""
+    """Read-only verification excludes cooperating writers for the full window."""
     root = Path(root).resolve(strict=True)
-    pending = root / '.trace-benchmark-preparation.pending.json'
-    if pending.exists() or pending.is_symlink():
-        raise ValueError('Incomplete preparation; export cannot be consumed')
-    manifest = json.loads((root / ('.trace-' + name + '-preparation.json')).read_bytes())
-    if manifest.get('preparationFormat') != 3 or manifest.get('recipeVersion') != 3:
-        raise ValueError('Unverifiable preparation receipt; use a fresh export')
-    directories = _Directories(root)
-    try:
+    receipt, _ = _paths(root, name)
+    with _locked_directories(root, shared=True) as directories:
+        pending = root / '.trace-benchmark-preparation.pending.json'
+        if pending.exists() or pending.is_symlink():
+            raise ValueError('Incomplete preparation; export cannot be consumed')
+        manifest = json.loads(receipt.read_bytes())
+        if manifest.get('preparationFormat') != 3 or manifest.get('recipeVersion') != 3:
+            raise ValueError('Unverifiable preparation receipt; use a fresh export')
         for relative, expected in manifest['preparedOutputs'].items():
             path = Path(relative)
             if path.is_absolute() or '..' in path.parts:
                 raise ValueError('Invalid prepared output path')
-            parent = directories.open(path.parent)
-            directories.attached(path.parent)
+            parent = directories.open(path.parent);directories.attached(path.parent)
             data, mode, _ = _read_at(parent, path.name)
             if _sha(data) != expected or mode != manifest['preparedModes'].get(relative):
                 raise ValueError('Prepared output changed before consumption: ' + relative)
-    finally:
-        directories.close()
-    return manifest
+        return manifest

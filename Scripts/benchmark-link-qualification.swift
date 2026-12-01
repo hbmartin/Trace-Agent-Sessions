@@ -143,7 +143,13 @@ private struct CapturedLegacySource: SessionSource {
                 if !mode.hasPrefix("membership") { executionCPU += threadCPU() - startThread }
                 elapsed += duration; process += cpu; latencies.append(duration)
                 // All validation is outside the measured intervals.
-                let expected = mode == "ordinary" ? (count,0) : mode == "admission-change" ? (count,count) : mode == "rich" ? (count/10,count-count/10) : (1,0)
+                let expected: (Int, Int)
+                switch mode {
+                case "ordinary": expected = (count, 0)
+                case "admission-change": expected = (count, count)
+                case "rich": expected = (count / 10, count - count / 10)
+                default: expected = (1, 0)
+                }
                 correct = correct && observed == expected
             }
             let state = await coordinator?.linkQualificationBenchmarkState()

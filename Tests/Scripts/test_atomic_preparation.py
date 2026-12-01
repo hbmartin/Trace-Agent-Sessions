@@ -148,7 +148,7 @@ class AtomicPreparationTests(unittest.TestCase):
                         raise OSError('original commit failure')
                     return real(sfd, name, dfd, destination, flags)
                 with patch.object(bundle, '_rename_at', exchange), \
-                     patch.object(bundle, '_remove_created_directories', side_effect=interruption), \
+                     patch.object(bundle, '_retain_created_directories', side_effect=interruption), \
                      self.assertRaises(bundle.PreparationError) as caught:
                     bundle.commit_preparation(root, [(source, b'prepared'), (root/'second', b'second')], [], {}, name='test')
                 self.assertIsInstance(caught.exception.original, OSError)
@@ -160,7 +160,7 @@ class AtomicPreparationTests(unittest.TestCase):
     def test_repeated_signals_during_cleanup_preserve_first_and_handlers(self):
         root, source = self.fixture()
         handlers = {number: signal.getsignal(number) for number in [signal.SIGINT, signal.SIGTERM]}
-        real, cleanup = bundle._rename_at, bundle._remove_created_directories
+        real, cleanup = bundle._rename_at, bundle._retain_created_directories
         def exchange(sfd, name, dfd, destination, flags):
             if destination == 'second':
                 raise OSError('original failure')
@@ -170,7 +170,7 @@ class AtomicPreparationTests(unittest.TestCase):
             os.kill(os.getpid(), signal.SIGINT)
             cleanup(*args)
         with patch.object(bundle, '_rename_at', exchange), \
-             patch.object(bundle, '_remove_created_directories', interrupted_cleanup), \
+             patch.object(bundle, '_retain_created_directories', interrupted_cleanup), \
              self.assertRaises(bundle.PreparationError) as caught:
             bundle.commit_preparation(root, [(source, b'prepared'), (root/'second', b'second')], [], {}, name='test')
         self.assertEqual(caught.exception.exit_code, 143)

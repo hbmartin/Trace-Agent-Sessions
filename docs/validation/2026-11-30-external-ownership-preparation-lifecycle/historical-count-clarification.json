@@ -1,0 +1,9 @@
+{
+  "priorReport": "docs/validation/2026-11-30-link-target-atomic-preparation/verification.json",
+  "field": "finalPreparationTestsPerRepetition",
+  "recorded": 24,
+  "actual": 28,
+  "evidence": "/Volumes/Pro2T/TraceValidation/link-target-atomic-preparation-followup/final-preparation-ownership-1.stderr",
+  "evidenceSHA256": "1ab30aa08b14223b01e81dfc6a8f6874918479212a49469da4e71fc8e7fbdd18",
+  "qualification": "Append-only count clarification: the prior pattern included four workload tests. Historical commands, raw payloads and digests remain unchanged."
+}

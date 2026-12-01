@@ -284,3 +284,35 @@ independent regular memberships, removes the aliases during setup, and times
 verification. Both revisions must retain the independently readable files and
 report exactly one failed admission per removed alias. Alias-only cold-coordinator
 coverage failures are separate correctness controls, not accepted timing samples.
+
+
+## Preparation lifecycle and unknown external ownership
+
+A changed admission with no verified prior alias ownership fences external
+absence for that configured source. Captured fallback targets remain unproven
+across repeated failures and cache refreshes; they are not promoted to successful
+ownership merely by being cached. Qualified discovery or exhaustive root
+settlement clears that uncertainty. Internal unrelated cleanup remains available.
+
+Preparation owns descriptors from acquisition through settlement. Its event log
+and private journal are complete and durable before an exclusive rename publishes
+the pending marker. Partial journal writes or event-log open failures leave no
+transaction-owned pending marker. Interrupted publication is reconciled by inode
+identity. Reuse rechecks the original receipt without rewriting it.
+
+Rollback retains created directories until the complete export is retired. It
+never removes a live directory pathname, including an editor's empty replacement.
+Unexpected file inodes are restored exclusively even when their bytes and mode
+match the installed version. Verification takes a shared, nonblocking preparation
+lock for the complete manifest/output read window; it excludes cooperating
+writers but does not prevent arbitrary later editor writes. Format-3 prepared
+receipts remain compatible. Incomplete historical journals still require repair
+or export replacement.
+
+Collected termination is adjudicated after signal handlers and masks are restored,
+including teardown following a failed operation. Benchmark status mapping honors
+the loaded module's interruption and wrapped-failure contracts. Expected rollback
+exceptions and tracebacks are released before retained-memory sampling; commit,
+rollback and reuse lifetime regressions verify this without substituting object
+counts for physical footprint. Use the same corrected workload harness for both
+revisions, keeping synchronization, setup and validation outside timing.

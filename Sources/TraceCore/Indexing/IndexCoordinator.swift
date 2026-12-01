@@ -149,8 +149,8 @@ public actor IndexCoordinator {
     // Actor-owned component index. Incremental requests touch only their scope;
     // failed leaves retain the last *successful* target, never a guessed spelling.
     private final class DiscoveredLinks {
-        struct Entry { let location: String; let target: String?; let retiredKnownTarget: Bool }
-        enum Observation { case file(String), unavailable, changed(String), nonRegular }
+        struct Entry { let location: String; let target: String?; let retiredKnownTarget: Bool; let unknownOwnership: Bool }
+        enum Observation { case file(String), unavailable, changed(String), nonRegular(authoritative: Bool) }
         private final class Node {
             var children: [String: Node] = [:]
             var entry: Entry?
@@ -200,16 +200,19 @@ public actor IndexCoordinator {
             let previous = current.entry
             switch observation {
             case let .file(target):
-                current.entry = .init(location: location, target: target, retiredKnownTarget: false)
-            case .nonRegular:
+                current.entry = .init(location: location, target: target, retiredKnownTarget: false, unknownOwnership: false)
+            case let .nonRegular(authoritative):
+                let known = authoritative || (previous?.unknownOwnership == false && (previous?.target != nil || previous?.retiredKnownTarget == true))
                 current.entry = .init(location: location, target: nil,
-                    retiredKnownTarget: previous?.target != nil || previous?.retiredKnownTarget == true)
+                    retiredKnownTarget: known, unknownOwnership: !known)
             case let .changed(captured):
                 current.entry = .init(location: location, target: previous?.target ?? captured,
-                    retiredKnownTarget: previous?.retiredKnownTarget ?? false)
+                    retiredKnownTarget: previous?.retiredKnownTarget ?? false,
+                    unknownOwnership: previous?.unknownOwnership ?? true)
             case .unavailable:
                 current.entry = .init(location: location, target: previous?.target,
-                    retiredKnownTarget: previous?.retiredKnownTarget ?? false)
+                    retiredKnownTarget: previous?.retiredKnownTarget ?? false,
+                    unknownOwnership: previous?.unknownOwnership ?? true)
             }
         }
         func prune(scanned: Set<RootRelativeScope>, failed: Set<RootRelativeScope>) {
@@ -258,7 +261,7 @@ public actor IndexCoordinator {
         if let previous = discoveredLinks[root.id] {
             for entry in previous.entries(in: .init(components: [], caseSensitive: previous.context.scanPath.isCaseSensitive)) {
                 // A changed root context cannot inherit retired-target authority.
-                refreshed.record(location: entry.location, observation: entry.target.map { .file($0) } ?? .unavailable)
+                refreshed.record(location: entry.location, observation: entry.target.map { .changed($0) } ?? .unavailable)
             }
         }
         discoveredLinks[root.id] = refreshed
@@ -285,10 +288,20 @@ public actor IndexCoordinator {
         let uncoveredScopes: Set<RootRelativeScope>
     }
 
+    private static func hasExhaustiveLinkMembership(
+        _ failures: [NormalizedDiscoveryFailure], scanned: Set<RootRelativeScope>
+    ) -> Bool {
+        scanned.contains(where: \.isRoot) && failures.allSatisfy {
+            if case .fileLink(_, .nonRegular) = $0.failure.evidence { return true }
+            return false
+        }
+    }
+
     // Deletion and navigation use the same captured discovery qualification.
     private static func uncoveredDiscoveryScopes(
         _ failures: [NormalizedDiscoveryFailure], root: SourceRoot,
-        context: SourceRootPathContext, scanned: Set<RootRelativeScope>, links: DiscoveredLinks
+        context: SourceRootPathContext, scanned: Set<RootRelativeScope>, links: DiscoveredLinks,
+        exhaustiveMembership: Bool
     ) -> Set<RootRelativeScope> {
         var uncovered = Set(failures.map(\.relativeScope))
         func provenInternalDeletion(_ target: String, missing: Bool) -> Bool {
@@ -298,19 +311,16 @@ public actor IndexCoordinator {
         }
         // Only exhaustive discovery with no uncertain memberships can prove
         // that an unknown former external target is no longer reachable.
-        let exhaustiveMembership = scanned.contains(where: \.isRoot) && failures.allSatisfy {
-            if case .fileLink(_, .nonRegular) = $0.failure.evidence { return true }
-            return false
-        }
         for failure in failures {
             let priorEntries = links.entries(in: failure.relativeScope)
             let priorTargets = priorEntries.compactMap(\.target)
+            let unknownOwnership = priorEntries.isEmpty || priorEntries.contains(where: \.unknownOwnership)
             switch failure.failure.evidence {
             case let .fileLink(target, state):
                 if state == .nonRegular {
                     // A narrow scan cannot identify unknown former ownership.
                     // Exhaustive qualified discovery accounts for all live aliases.
-                    if !exhaustiveMembership && !priorEntries.contains(where: { $0.target != nil || $0.retiredKnownTarget }) {
+                    if !exhaustiveMembership && (unknownOwnership || !priorEntries.contains(where: { $0.target != nil || $0.retiredKnownTarget })) {
                         uncovered.insert(.init(components: ["\0external"], caseSensitive: true))
                     }
                     continue
@@ -334,7 +344,7 @@ public actor IndexCoordinator {
                         uncovered.insert(root.navigationScope(forStoredPath: prior, in: context))
                     }
                 }
-                if target == nil || priorTargets.isEmpty {
+                if target == nil || priorTargets.isEmpty || unknownOwnership {
                     uncovered.insert(.init(components: ["\0external"], caseSensitive: true))
                 }
             case let .changedLink(evidence):
@@ -357,6 +367,9 @@ public actor IndexCoordinator {
                     if !provenInternalDeletion(target, missing: missing) {
                         uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
                     }
+                }
+                if unknownOwnership {
+                    uncovered.insert(.init(components: ["\0external"], caseSensitive: true))
                 }
             case .unknown:
                 for target in priorTargets {
@@ -932,15 +945,17 @@ public actor IndexCoordinator {
                 }
                 let prior = linkMembership(for: root, in: mappingContext)
                 let scannedScopes = Set(scopes.map(\.relativeScope))
+                let exhaustiveMembership = Self.hasExhaustiveLinkMembership(result.failures, scanned: scannedScopes)
                 let uncovered = Self.uncoveredDiscoveryScopes(result.failures, root: root,
-                    context: mappingContext, scanned: scannedScopes, links: prior)
+                    context: mappingContext, scanned: scannedScopes, links: prior,
+                    exhaustiveMembership: exhaustiveMembership)
                 prior.prune(scanned: scannedScopes, failed: Set(result.failures.map(\.relativeScope)))
                 for (location, target) in links { prior.record(location: location, observation: .file(target)) }
                 for failure in result.failures {
                     switch failure.failure.evidence {
                     case let .fileLink(_, state):
                         prior.record(location: failure.failure.path,
-                            observation: state == .nonRegular ? .nonRegular : .unavailable)
+                            observation: state == .nonRegular ? .nonRegular(authoritative: exhaustiveMembership) : .unavailable)
                     case let .changedLink(evidence):
                         prior.record(location: failure.failure.path, observation: .changed(evidence.capturedTarget.path))
                     case .unknown: break
@@ -973,7 +988,8 @@ public actor IndexCoordinator {
                     capturedScopes: scopes.map(\.scanPath),
                     failures: deduplicatedNormalizedDiscoveryFailures(failures),
                     uncoveredScopes: Self.uncoveredDiscoveryScopes(failures, root: root, context: mappingContext,
-                        scanned: Set(scopes.map(\.relativeScope)), links: linkMembership(for: root, in: mappingContext))
+                        scanned: Set(scopes.map(\.relativeScope)), links: linkMembership(for: root, in: mappingContext),
+                        exhaustiveMembership: false)
                 ))
             }
 
