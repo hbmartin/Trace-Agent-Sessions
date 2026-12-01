@@ -300,7 +300,8 @@ public actor IndexCoordinator {
     // Deletion and navigation use the same captured discovery qualification.
     private static func uncoveredDiscoveryScopes(
         _ failures: [NormalizedDiscoveryFailure], root: SourceRoot,
-        context: SourceRootPathContext, scanned: Set<RootRelativeScope>, links: DiscoveredLinks
+        context: SourceRootPathContext, scanned: Set<RootRelativeScope>, links: DiscoveredLinks,
+        exhaustiveMembership: Bool
     ) -> Set<RootRelativeScope> {
         var uncovered = Set(failures.map(\.relativeScope))
         func provenInternalDeletion(_ target: String, missing: Bool) -> Bool {
@@ -310,7 +311,6 @@ public actor IndexCoordinator {
         }
         // Only exhaustive discovery with no uncertain memberships can prove
         // that an unknown former external target is no longer reachable.
-        let exhaustiveMembership = hasExhaustiveLinkMembership(failures, scanned: scanned)
         for failure in failures {
             let priorEntries = links.entries(in: failure.relativeScope)
             let priorTargets = priorEntries.compactMap(\.target)
@@ -945,15 +945,17 @@ public actor IndexCoordinator {
                 }
                 let prior = linkMembership(for: root, in: mappingContext)
                 let scannedScopes = Set(scopes.map(\.relativeScope))
+                let exhaustiveMembership = Self.hasExhaustiveLinkMembership(result.failures, scanned: scannedScopes)
                 let uncovered = Self.uncoveredDiscoveryScopes(result.failures, root: root,
-                    context: mappingContext, scanned: scannedScopes, links: prior)
+                    context: mappingContext, scanned: scannedScopes, links: prior,
+                    exhaustiveMembership: exhaustiveMembership)
                 prior.prune(scanned: scannedScopes, failed: Set(result.failures.map(\.relativeScope)))
                 for (location, target) in links { prior.record(location: location, observation: .file(target)) }
                 for failure in result.failures {
                     switch failure.failure.evidence {
                     case let .fileLink(_, state):
                         prior.record(location: failure.failure.path,
-                            observation: state == .nonRegular ? .nonRegular(authoritative: Self.hasExhaustiveLinkMembership(result.failures, scanned: scannedScopes)) : .unavailable)
+                            observation: state == .nonRegular ? .nonRegular(authoritative: exhaustiveMembership) : .unavailable)
                     case let .changedLink(evidence):
                         prior.record(location: failure.failure.path, observation: .changed(evidence.capturedTarget.path))
                     case .unknown: break
