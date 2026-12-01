@@ -1,0 +1,113 @@
+{
+  "records": [
+    {
+      "label": "pr115",
+      "observations": [
+        {
+          "beforeRows": 2,
+          "coordinator": "cold",
+          "failedFiles": 1,
+          "payloadCoverage": true,
+          "payloadExists": true,
+          "payloadRows": 0,
+          "unrelatedGoneRows": 0
+        },
+        {
+          "beforeRows": 2,
+          "coordinator": "warm",
+          "failedFiles": 1,
+          "payloadCoverage": false,
+          "payloadExists": true,
+          "payloadRows": 1,
+          "unrelatedGoneRows": 0
+        }
+      ],
+      "exitCode": 0,
+      "command": [
+        "xcrun",
+        "swiftc",
+        "-O",
+        "-parse-as-library",
+        "-target",
+        "arm64-apple-macos15.0",
+        "-F",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/pr115-products/Build/Products/Release",
+        "-F",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/pr115-products/Build/Products/Release/PackageFrameworks",
+        "-I",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/pr115-products/Build/Products/Release",
+        "-framework",
+        "TraceCore",
+        "-framework",
+        "GRDB",
+        "-Xlinker",
+        "-rpath",
+        "-Xlinker",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/pr115-products/Build/Products/Release",
+        "-Xlinker",
+        "-rpath",
+        "-Xlinker",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/pr115-products/Build/Products/Release/PackageFrameworks",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/public-api-probe/external-unknown-owner.swift",
+        "-o",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/public-api-probe/pr115-external-probe"
+      ]
+    },
+    {
+      "label": "candidate-final-v3",
+      "observations": [
+        {
+          "beforeRows": 2,
+          "coordinator": "cold",
+          "failedFiles": 1,
+          "payloadCoverage": false,
+          "payloadExists": true,
+          "payloadRows": 1,
+          "unrelatedGoneRows": 0
+        },
+        {
+          "beforeRows": 2,
+          "coordinator": "warm",
+          "failedFiles": 1,
+          "payloadCoverage": false,
+          "payloadExists": true,
+          "payloadRows": 1,
+          "unrelatedGoneRows": 0
+        }
+      ],
+      "exitCode": 0,
+      "command": [
+        "xcrun",
+        "swiftc",
+        "-O",
+        "-parse-as-library",
+        "-target",
+        "arm64-apple-macos15.0",
+        "-F",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/candidate-final-v3-products/Build/Products/Release",
+        "-F",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/candidate-final-v3-products/Build/Products/Release/PackageFrameworks",
+        "-I",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/candidate-final-v3-products/Build/Products/Release",
+        "-framework",
+        "TraceCore",
+        "-framework",
+        "GRDB",
+        "-Xlinker",
+        "-rpath",
+        "-Xlinker",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/candidate-final-v3-products/Build/Products/Release",
+        "-Xlinker",
+        "-rpath",
+        "-Xlinker",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/candidate-final-v3-products/Build/Products/Release/PackageFrameworks",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/public-api-probe/external-unknown-owner.swift",
+        "-o",
+        "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-lifecycle-followup/public-api-probe/candidate-final-v3-external-probe"
+      ]
+    }
+  ],
+  "sourceSHA256": "eeb7d5f188847d87f21212a5f3552cc3ef3557cfa476fa0141531eccaa33e67d",
+  "acceptedPerformanceMeasurement": false,
+  "qualification": "Stored external target A differs from captured target B; alias removed before admission. Public API correctness only."
+}
