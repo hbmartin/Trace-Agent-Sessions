@@ -294,25 +294,53 @@ across repeated failures and cache refreshes; they are not promoted to successfu
 ownership merely by being cached. Qualified discovery or exhaustive root
 settlement clears that uncertainty. Internal unrelated cleanup remains available.
 
-Preparation owns descriptors from acquisition through settlement. Its event log
-and private journal are complete and durable before an exclusive rename publishes
-the pending marker. Partial journal writes or event-log open failures leave no
-transaction-owned pending marker. Interrupted publication is reconciled by inode
-identity. Reuse rechecks the original receipt without rewriting it.
+Preparation owns descriptors from acquisition through settlement. The event log
+is initialized and durable, and the private journal is complete and durable,
+before an exclusive rename publishes the pending marker. Install and settlement
+events are appended afterward. Partial journal writes or event-log open failures
+leave no transaction-owned pending marker. Interrupted publication is reconciled
+by inode identity. Reuse rechecks the original receipt without rewriting it.
 
 Rollback retains created directories until the complete export is retired. It
 never removes a live directory pathname, including an editor's empty replacement.
-Unexpected file inodes are restored exclusively even when their bytes and mode
-match the installed version. Verification takes a shared, nonblocking preparation
-lock for the complete manifest/output read window; it excludes cooperating
-writers but does not prevent arbitrary later editor writes. Format-3 prepared
-receipts remain compatible. Incomplete historical journals still require repair
-or export replacement.
+For a newly created output, an unexpected replacement captured during rollback is
+restored exclusively if its live name is free. For an existing output, rollback
+restores the original inode by exchange and retains the editor's replacement in
+the transaction history. An occupied destination keeps the capture in history
+and reports a conflict. Inspection or event-log errors do not suppress guarded
+restoration attempts, and all cleanup diagnostics remain separate from the
+original operation outcome.
+
+Settlement durably creates `.trace-benchmark-preparation.settling.json` before
+claiming the pending journal. An inspection failure attempts to restore the
+claimed journal; the guard keeps verification and preparation blocked even when
+that restoration fails. Incomplete settlement requires repair or replacement of
+the export. Healthy commit and rollback retire the invocation's guard only after
+the journal has been verified and synchronized.
+
+Verification takes a shared, nonblocking preparation lock for the complete
+manifest/output read window. It may create a missing coordination lock, but does
+not modify prepared outputs or receipts. Existing locks are opened read-only;
+an export missing its lock requires write permission once to create it. This
+excludes cooperating writers, not arbitrary later editor writes. Format-3
+receipts remain compatible. Incomplete historical journals require repair or
+export replacement.
 
 Collected termination is adjudicated after signal handlers and masks are restored,
 including teardown following a failed operation. Benchmark status mapping honors
-the loaded module's interruption and wrapped-failure contracts. Expected rollback
-exceptions and tracebacks are released before retained-memory sampling; commit,
-rollback and reuse lifetime regressions verify this without substituting object
-counts for physical footprint. Use the same corrected workload harness for both
-revisions, keeping synchronization, setup and validation outside timing.
+bare and wrapped interruption/exit contracts. Expected rollback tracebacks are
+released before retained-memory sampling. Commit, rollback and reuse lifetime
+tests use live payload-object counts to detect retained payloads; they do not
+measure physical footprint or directly count all exception objects.
+
+Use the same corrected workload harness for both revisions. Fixture setup,
+sampler-start synchronization, independent post-run correctness checks, exports
+and retained-footprint idle waits are outside timing. Transaction lock acquisition,
+internal validation and settlement are included in end-to-end preparation timing.
+Process CPU includes sampler activity during that interval; same-thread CPU
+measures synchronous preparation separately.
+
+The follow-up evidence includes an accessible dependency comparison and the exact
+historical 28-test selector/membership. See
+`validation/2026-11-30-external-ownership-settlement/`; historical raw payloads,
+commands and digests remain unchanged.

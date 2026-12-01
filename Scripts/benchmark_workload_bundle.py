@@ -15,10 +15,14 @@ import json
 import os
 from pathlib import Path
 import tempfile
-import sys
 from contextlib import contextmanager
 
 _PREPARATION_PREFIX = '.trace-'
+_PENDING_NAME = '.trace-benchmark-preparation.pending.json'
+_GUARD_NAME = '.trace-benchmark-preparation.settling.json'
+_PRIVATE_JOURNAL_NAME = 'pending-journal.json'
+_SETTLED_JOURNAL_NAME = 'settled-journal.json'
+_LOCK_NAME = '.trace-benchmark-preparation.lock'
 
 NAMES = ('BenchmarkFixtureRoot.swift', 'benchmark-link-qualification.swift',
          'benchmark-link-discovery.swift', 'benchmark-incremental-reconciliation.swift')
@@ -336,18 +340,46 @@ def _paths(root, name):
     return root / (prefix + '-preparation.json'), root / (prefix + '-attempts')
 
 
+def _extend_failure(original, errors, journal, interruption=None):
+    """Extend diagnostics without nesting away the original operation outcome."""
+    if isinstance(original, PreparationError):
+        interruption = interruption or original.interruption
+        previous, original = original.errors, original.original
+    else:
+        previous = []
+    if interruption is None:
+        interruption = next((error for error in [original, *errors]
+                             if isinstance(error, (KeyboardInterrupt, SystemExit))), None)
+    descriptions = [repr(error) if isinstance(error, BaseException) else str(error) for error in errors]
+    primary = original if original is not None else errors[0]
+    return PreparationError(primary, [*previous, *descriptions], journal, interruption)
+
+
+def _open_lock(directory, shared):
+    if not shared:
+        return os.open(_LOCK_NAME, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+    try:
+        return os.open(_LOCK_NAME, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
+    except FileNotFoundError:
+        try:
+            return os.open(_LOCK_NAME, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                           0o600, dir_fd=directory)
+        except FileExistsError:
+            return os.open(_LOCK_NAME, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
+
+
 @contextmanager
 def _locked_directories(root, *, shared=False):
     directories = _Directories(root)
-    lock = None
+    lock, original = None, None
     try:
-        flags = os.O_RDONLY if shared else os.O_RDWR | os.O_CREAT
-        lock = os.open('.trace-benchmark-preparation.lock', flags | os.O_NOFOLLOW,
-                       0o600, dir_fd=directories.open('.'))
+        lock = _open_lock(directories.open('.'), shared)
         fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
         yield directories
+    except BaseException as error:
+        original = error
+        raise
     finally:
-        original = sys.exc_info()[1]
         errors = []
         if lock is not None:
             try:
@@ -356,12 +388,14 @@ def _locked_directories(root, *, shared=False):
                 errors.append(error)
         errors.extend(directories.close())
         if errors:
-            termination = getattr(original, 'interruption', None)
-            for error in [original, *errors]:
-                if termination is None and isinstance(error, (KeyboardInterrupt, SystemExit)):
-                    termination = error
-            raise PreparationError(original or errors[0], [repr(error) for error in errors],
-                                   root / '.trace-benchmark-preparation.pending.json', termination) from original
+            raise _extend_failure(original, errors, root / _PENDING_NAME) from original
+
+
+def _require_complete(root):
+    for name in [_PENDING_NAME, _GUARD_NAME]:
+        marker = root / name
+        if marker.exists() or marker.is_symlink():
+            raise ValueError('Incomplete preparation; repair or replace the export using ' + str(marker))
 
 
 def commit_preparation(root, outputs, bundle, receipt, *, name):
@@ -384,7 +418,7 @@ def commit_preparation(root, outputs, bundle, receipt, *, name):
         if isinstance(failure, PreparationError):
             raise PreparationError(failure.original, failure.errors, failure.journal, signals.first) from failure
         if failure is not None:
-            raise PreparationError(failure, [], Path(root) / '.trace-benchmark-preparation.pending.json', signals.first) from failure
+            raise PreparationError(failure, [], Path(root) / _PENDING_NAME, signals.first) from failure
         raise signals.first
     if failure is not None:
         raise failure
@@ -405,7 +439,7 @@ class _Preparation:
         self.root, self.declared_root = root, declared_root
         self.directories, self.signals, self.name = directories, signals, name
         self.root_fd = directories.open('.')
-        self.journal = root / '.trace-benchmark-preparation.pending.json'
+        self.journal = root / _PENDING_NAME
         self.receipt_path, self.attempts_path = _paths(root, name)
         self.history = Path('.trace-benchmark-history') / uuid.uuid4().hex
         self.records, self.attempted, self.conflicts = [], [], []
@@ -415,38 +449,43 @@ class _Preparation:
         self.journal_identity = None
 
     def run(self, outputs, bundle, receipt):
+        original = None
         try:
-            try:
-                self.plan(outputs, bundle, receipt)
-                self.preflight()
-                self.stage()
-                self.publish()
-                self.install()
-                self.validate()
-            except BaseException as original:
-                self.original_failure_description = repr(original)
-                self.signals.remember(original)
-                errors = self.rollback()
-                if errors or (self.signals.first is not None and not isinstance(original, (KeyboardInterrupt, SystemExit))):
-                    raise PreparationError(original, errors, self.journal, self.signals.first) from original
-                raise
-            try:
-                self.settle('committed')
-            except BaseException as error:
-                self.signals.remember(error)
-                raise PreparationError(error, ['Committed output settlement did not complete'], self.journal, self.signals.first) from error
+            self.execute(outputs, bundle, receipt)
             return self.manifest
+        except BaseException as error:
+            original = error
+            raise
         finally:
-            original = sys.exc_info()[1]
-            if self.event_fd is not None:
+            event_fd, self.event_fd = self.event_fd, None
+            if event_fd is not None:
                 try:
-                    os.close(self.event_fd)
+                    os.close(event_fd)
                 except BaseException as error:
                     self.signals.remember(error)
-                    primary = original.original if isinstance(original, PreparationError) else original
-                    errors = list(original.errors) if isinstance(original, PreparationError) else []
-                    errors.append(repr(error))
-                    raise PreparationError(primary or error, errors, self.journal, self.signals.first) from original
+                    raise _extend_failure(original, [error], self.journal, self.signals.first) from original
+
+    def execute(self, outputs, bundle, receipt):
+        try:
+            self.plan(outputs, bundle, receipt)
+            self.preflight()
+            self.stage()
+            self.publish()
+            self.install()
+            self.validate()
+        except BaseException as original:
+            self.original_failure_description = repr(original)
+            self.signals.remember(original)
+            errors = self.rollback()
+            if errors or (self.signals.first is not None and not isinstance(original, (KeyboardInterrupt, SystemExit))):
+                raise _extend_failure(original, errors, self.journal, self.signals.first) from original
+            raise
+        try:
+            self.settle('committed')
+        except BaseException as error:
+            self.signals.remember(error)
+            raise _extend_failure(error, ['Committed output settlement did not complete'],
+                                  self.journal, self.signals.first) from error
 
     def normalized(self, item):
         value = _as_write(item)
@@ -457,8 +496,7 @@ class _Preparation:
         return _normalize_write(self.root, value)
 
     def plan(self, outputs, bundle, receipt):
-        if self.journal.exists() or self.journal.is_symlink():
-            raise ValueError('Incomplete preparation; repair the export using ' + str(self.journal))
+        _require_complete(self.root)
         self.writes = [self.normalized(item) for item in [*outputs, *bundle]]
         if len({value.path for value in self.writes}) != len(self.writes):
             raise ValueError('Duplicate preparation destination')
@@ -541,14 +579,14 @@ class _Preparation:
         os.fsync(self.event_fd)
         self.journal_bytes = (json.dumps({'format': 3, 'name': self.name, 'history': self.history.as_posix(),
                              'files': self.records}, indent=2) + '\n').encode()
-        _persist_at(self.history_fd, 'pending-journal.json', self.journal_bytes, 0o600)
-        info = os.stat('pending-journal.json', dir_fd=self.history_fd, follow_symlinks=False)
+        _persist_at(self.history_fd, _PRIVATE_JOURNAL_NAME, self.journal_bytes, 0o600)
+        info = os.stat(_PRIVATE_JOURNAL_NAME, dir_fd=self.history_fd, follow_symlinks=False)
         self.journal_identity = (info.st_dev, info.st_ino)
         os.fsync(self.history_fd)
 
     def publish(self):
         self.publication_attempted = True
-        _rename_at(self.history_fd, 'pending-journal.json', self.root_fd, self.journal.name, RENAME_EXCL)
+        _rename_at(self.history_fd, _PRIVATE_JOURNAL_NAME, self.root_fd, self.journal.name, RENAME_EXCL)
         self.published = True
         os.fsync(self.root_fd)
         self.signals.check()
@@ -594,7 +632,14 @@ class _Preparation:
                 raise ValueError('Preparation output changed during commit: ' + str(value.path.relative_to(self.root)))
         self.signals.check()
 
-    def rollback_record(self, record):
+    def rollback_event(self, payload, errors):
+        try:
+            _append_event(self.event_fd, payload)
+        except BaseException as error:
+            self.signals.remember(error)
+            errors.append(repr(error))
+
+    def rollback_record(self, record, errors):
         path = Path(record['path']);parent = self.directories.open(path.parent)
         value, mode, _ = _read_at(parent, path.name)
         candidate = Path(record['candidate']).name
@@ -602,20 +647,30 @@ class _Preparation:
         if displaced_identity == record['candidateIdentity'] or value is None and displaced_identity is None:
             return None
         if record['existed']:
-            return self.restore_existing(record, parent, path, candidate, value)
+            return self.restore_existing(record, parent, path, candidate, value, errors)
         if value is None:
             return None
-        _append_event(self.event_fd, {'operation': 'rollback-retain-new', 'path': record['path']})
+        self.rollback_event({'operation': 'rollback-retain-new', 'path': record['path']}, errors)
         _rename_at(parent, path.name, self.history_fd, record['rollbackCapture'], RENAME_EXCL)
-        captured, mode, identity = _read_at(self.history_fd, record['rollbackCapture'])
-        unexpected = identity != record['candidateIdentity'] or (_sha(captured), mode) != (record['outputSHA256'], record['outputMode'])
+        unexpected = self.unconfirmed_capture(record, errors)
         if unexpected:
             _rename_at(self.history_fd, record['rollbackCapture'], parent, path.name, RENAME_EXCL)
         os.fsync(parent); os.fsync(self.history_fd)
         return 'Concurrent rollback edit retained for ' + record['path'] if unexpected else None
 
-    def restore_existing(self, record, parent, path, candidate, value):
-        _append_event(self.event_fd, {'operation': 'rollback-exchange', 'path': record['path']})
+    def unconfirmed_capture(self, record, errors):
+        try:
+            captured, mode, identity = _read_at(self.history_fd, record['rollbackCapture'])
+            return identity != record['candidateIdentity'] or (_sha(captured), mode) != (record['outputSHA256'], record['outputMode'])
+        except BaseException as error:
+            # O_NOFOLLOW rejects symlinks. An unconfirmed capture still belongs
+            # at its live name if that name is free; inspection is not disposal.
+            self.signals.remember(error)
+            errors.append(repr(error))
+            return True
+
+    def restore_existing(self, record, parent, path, candidate, value, errors):
+        self.rollback_event({'operation': 'rollback-exchange', 'path': record['path']}, errors)
         if value is None:
             return 'Destination removed during rollback; input retained in ' + record['candidate']
         _rename_at(self.history_fd, candidate, parent, path.name, RENAME_SWAP)
@@ -629,7 +684,7 @@ class _Preparation:
         errors = list(self.conflicts)
         for record in reversed(self.attempted):
             try:
-                error = self.rollback_record(record)
+                error = self.rollback_record(record, errors)
                 if error is not None:
                     errors.append(error)
             except BaseException as error:
@@ -649,27 +704,48 @@ class _Preparation:
         _append_event(self.event_fd, {'settled': outcome,
             'retainedDirectories': getattr(self, 'retained_directories', []),
             'original': getattr(self, 'original_failure_description', None)})
-        # Claim before inspection: an editor's replacement is retained/restored,
-        # never silently retired because a preceding pathname check passed.
-        _rename_at(self.root_fd, self.journal.name, self.history_fd, 'settled-journal.json', RENAME_EXCL)
-        info = os.stat('settled-journal.json', dir_fd=self.history_fd, follow_symlinks=False)
-        valid = (info.st_dev, info.st_ino) == self.journal_identity
-        if valid:
-            valid = _read_at(self.history_fd, 'settled-journal.json')[0] == self.journal_bytes
-        if not valid:
-            _rename_at(self.history_fd, 'settled-journal.json', self.root_fd, self.journal.name, RENAME_EXCL)
-            raise ValueError('Pending journal changed before settlement')
+        # This second durable marker keeps verification blocked even if claiming
+        # the journal succeeds and its later inspection/restoration fails.
+        guard = (json.dumps({'format': 1, 'history': self.history.as_posix(),
+                             'journalSHA256': _sha(self.journal_bytes)}, sort_keys=True) + '\n').encode()
+        _persist_at(self.root_fd, _GUARD_NAME, guard, 0o600)
+        info = os.stat(_GUARD_NAME, dir_fd=self.root_fd, follow_symlinks=False)
+        guard_identity = (info.st_dev, info.st_ino)
+        os.fsync(self.root_fd)
+        self.claim_and_verify_journal()
         os.fsync(self.root_fd); os.fsync(self.history_fd)
+        data, _, identity = _read_at(self.root_fd, _GUARD_NAME)
+        if identity != guard_identity or data != guard:
+            raise ValueError('Settlement guard ownership changed; export remains blocked')
+        os.unlink(_GUARD_NAME, dir_fd=self.root_fd)
+        os.fsync(self.root_fd)
+
+    def claim_and_verify_journal(self):
+        try:
+            _rename_at(self.root_fd, self.journal.name, self.history_fd, _SETTLED_JOURNAL_NAME, RENAME_EXCL)
+            info = os.stat(_SETTLED_JOURNAL_NAME, dir_fd=self.history_fd, follow_symlinks=False)
+            valid = (info.st_dev, info.st_ino) == self.journal_identity
+            if valid:
+                valid = _read_at(self.history_fd, _SETTLED_JOURNAL_NAME)[0] == self.journal_bytes
+            if not valid:
+                raise ValueError('Pending journal changed before settlement')
+        except BaseException as original:
+            self.signals.remember(original)
+            try:
+                _rename_at(self.history_fd, _SETTLED_JOURNAL_NAME, self.root_fd, self.journal.name, RENAME_EXCL)
+                os.fsync(self.root_fd); os.fsync(self.history_fd)
+            except BaseException as error:
+                self.signals.remember(error)
+                raise _extend_failure(original, [error], self.journal, self.signals.first) from original
+            raise
 
 
 def verify_preparation(root, *, name):
-    """Read-only verification excludes cooperating writers for the full window."""
+    """Verify unchanged outputs under a shared lock, creating only a missing lock."""
     root = Path(root).resolve(strict=True)
     receipt, _ = _paths(root, name)
     with _locked_directories(root, shared=True) as directories:
-        pending = root / '.trace-benchmark-preparation.pending.json'
-        if pending.exists() or pending.is_symlink():
-            raise ValueError('Incomplete preparation; export cannot be consumed')
+        _require_complete(root)
         manifest = json.loads(receipt.read_bytes())
         if manifest.get('preparationFormat') != 3 or manifest.get('recipeVersion') != 3:
             raise ValueError('Unverifiable preparation receipt; use a fresh export')

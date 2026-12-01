@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paired preparation workload. Setup, validation, history scans and idle are untimed."""
+"""Paired end-to-end preparation workload; fixture setup and post-checks are untimed."""
 import argparse
 import ctypes
 from contextlib import nullcontext
@@ -140,7 +140,7 @@ def workload(args):
                     history_count += 1; history_bytes += path.stat().st_size
         return {'revision': args.revision, 'mode': args.mode, 'count': args.count,
                 'elapsedSeconds': elapsed, 'processCPUSeconds': process, 'executionThreadCPUSeconds': worker,
-                'cpuDefinition': 'Process CPU includes sampler during commit/rollback only; thread CPU covers synchronous preparation. Setup, validation, history exports and idle excluded.',
+                'cpuDefinition': 'Process CPU includes sampler during commit/rollback only; thread CPU covers synchronous preparation. Transaction locking and validation included; fixture setup, independent post-checks, history exports and idle excluded.',
                 'prePayloadFootprintBytes': before, 'postSetupFootprintBytes': setup,
                 'sampledPeakFootprintBytes': max(samples + [before, setup]),
                 'retainedFootprintBytes': retained, 'retainedGrowthBytes': retained - before,
@@ -154,6 +154,8 @@ def preparation_exit_code(error):
     failure_type = getattr(module, 'PreparationError', None)
     if failure_type is not None and isinstance(error, failure_type):
         return error.exit_code
+    if isinstance(error, SystemExit):
+        return error.code if isinstance(error.code, int) else 0 if error.code is None else 1
     if isinstance(error, KeyboardInterrupt):
         return 128 + getattr(error, 'signum', 2)
     return 2
