@@ -1,0 +1,23 @@
+[
+  {
+    "fixture": "pr110.swift",
+    "commit": "d19d1aa93990430bf00da9e40789c1e0d49a6e44",
+    "source": "Sources/TraceCore/SessionSource.swift",
+    "layout": "pr110",
+    "sha256": "2d76adf5d5f12a665f8c613146ae0963b06e9dd5b96c95db5ea5b7cd1236e057"
+  },
+  {
+    "fixture": "pr111.swift",
+    "commit": "0c59495ae272a69b8b1e78bbcdd7850107606e5d",
+    "source": "Sources/TraceCore/SessionSource.swift",
+    "layout": "component-index",
+    "sha256": "281c889f17e4c17e133ca6a2a7c66f9136d32bf7bcc868ed1f0c3b14b75b5e16"
+  },
+  {
+    "fixture": "pr112.swift",
+    "commit": "7d9fa108a65365ba9c126db02de1fd8f9fbf8f46",
+    "source": "Sources/TraceCore/SessionSource.swift",
+    "layout": "component-index",
+    "sha256": "0dbba4e33ec65a2e8660aba40d2db2aa731d325ba5e91b5f3f906a37dc23d6fe"
+  }
+]

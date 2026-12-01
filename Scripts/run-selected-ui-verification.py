@@ -690,8 +690,9 @@ def run_case(runner: Runner, base: list[str], selector: str, index: int, timeout
 
 def finalize_verification(runner, repo, derived_data, initial_inputs, original_artifacts, pending_signals, exit_code):
     failures = []
-    if pending_signals:
-        runner.receipt["finalInputVerification"] = INCOMPLETE_AFTER_INTERRUPTION
+    for field, captured in [("finalInputVerification", initial_inputs),
+                            ("finalArtifactVerification", original_artifacts)]:
+        runner.receipt[field] = (INCOMPLETE_AFTER_INTERRUPTION if pending_signals else "not-completed") if captured is not None else "not-started"
     if initial_inputs is not None and not pending_signals:
         try:
             final_inputs = capture_inputs(repo, runner=runner)

@@ -153,7 +153,16 @@ def preparation_exit_code(error):
     module = sys.modules.get(type(error).__module__)
     failure_type = getattr(module, 'PreparationError', None)
     if failure_type is not None and isinstance(error, failure_type):
-        return error.exit_code
+        code = getattr(error, 'exit_code', None)
+        if code is not None:
+            return code or 2
+        interruption = getattr(error, 'interruption', None) or getattr(error, 'original', None)
+        if isinstance(interruption, KeyboardInterrupt):
+            return 128 + getattr(interruption, 'signum', 2)
+        if isinstance(interruption, SystemExit):
+            code = interruption.code
+            return (code or 2) if isinstance(code, int) else 2 if code is None else 1
+        return 2
     if isinstance(error, SystemExit):
         return error.code if isinstance(error.code, int) else 0 if error.code is None else 1
     if isinstance(error, KeyboardInterrupt):

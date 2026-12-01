@@ -90,7 +90,7 @@ b.commit_preparation(root,[b.PreparedWrite.capture(source,b'changed')],[],{},nam
             with self.assertRaisesRegex(ValueError, 'before staging'):
                 bundle.commit_preparation(root, [write], [], {}, name='test')
             self.assertEqual(source.read_bytes(), b'concurrent edit')
-            self.assertEqual(source.read_bytes(), b'concurrent edit')
+            self.assertEqual({p.name for p in root.iterdir()}, {'source', '.trace-benchmark-preparation.lock'})
             self.assertFalse((root/'.trace-benchmark-history').exists())
 
     def test_mid_commit_edit_is_preserved_and_earlier_write_is_rolled_back(self):

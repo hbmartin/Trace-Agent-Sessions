@@ -344,3 +344,43 @@ The follow-up evidence includes an accessible dependency comparison and the exac
 historical 28-test selector/membership. See
 `validation/2026-11-30-external-ownership-settlement/`; historical raw payloads,
 commands and digests remain unchanged.
+
+
+## Preparation provenance and completion
+
+Qualification layouts are checked against exact historical source fixtures:
+`component-index` supports both #111 and #112, independently of the optional
+captured-type optimization. Instrumentation already present in an export requires
+its original matching manifest. Deleting the manifest does not turn prepared
+sources into original inputs; use a fresh export instead. Valid reuse preserves
+the original manifest bytes and appends a separate attempt.
+
+Payload staging records the actual permission mode of each new file before the
+manifest is constructed. Existing-file modes must be preserved before pending
+state is published. The observed mode qualifies commit checks, rollback and later
+verification; unsupported atomic operations still fail preflight. This permits
+volumes with synthesized modes without pretending they enforce POSIX permissions.
+The format-3 fields retain their existing meaning and older valid receipts remain
+compatible.
+
+`settlementStarted` and `journalVerified` describe intermediate facts. A `settled`
+event is appended only after journal verification, synchronization and durable
+retirement of the settlement guard. Failures before that boundary leave the
+export blocked. A later event-log or descriptor failure is still nonzero, but
+reports that commit or rollback already settled; it does not claim an unfinished
+recovery journal exists. All structured preparation failures are nonzero, even
+when an intercepted `SystemExit` requested zero. Clean bare zero exit requests
+remain zero, and SIGINT/SIGTERM retain 130/143.
+
+Exports and their private coordination locks are supported for the same macOS
+user. Verification can create a missing lock; it does not change an existing
+lock's permissions or bypass it for another user. The stable lock inode remains
+for the export's lifetime. Existing-output rollback continues restoring the
+original inode and retaining an editor replacement in history, with a conflict;
+this follow-up does not adopt a different live-edit policy.
+
+Configured-root aliases are mapped before deciding whether a failed admission
+changed a leaf link. A root mapping-context change still requires renewed
+ownership qualification; a normal scan with the same context does not invalidate
+that qualification. Verification receipts distinguish checks that never started
+from captured inputs or artifacts whose final checks were interrupted.

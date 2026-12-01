@@ -179,7 +179,8 @@ def prepare(root, *, layout, allow_checkout=False):
             'sourceSHA256': hashlib.sha256(original.encode('utf-8')).hexdigest(),
             'inputSHA256': hashlib.sha256(incoming).hexdigest(),
             'instrumentedSHA256': hashlib.sha256(result.encode('utf-8')).hexdigest()}
-    return commit_preparation(root, [value.replacing(result.encode('utf-8'))], bundle, receipt, name='reconciliation')
+    return commit_preparation(root, [value.replacing(result.encode('utf-8'))], bundle, receipt, name='reconciliation',
+                              requires_manifest=BEGIN in source)
 
 
 def main():

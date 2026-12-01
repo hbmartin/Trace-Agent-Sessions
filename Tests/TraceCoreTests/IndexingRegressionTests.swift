@@ -8,6 +8,69 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    func testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory() async throws {
+        let parent = try directory()
+        let actual = parent.appendingPathComponent("actual")
+        let configured = parent.appendingPathComponent("configured")
+        try FileManager.default.createDirectory(at: actual, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: configured, withDestinationURL: actual)
+        let file = actual.appendingPathComponent("ordinary.jsonl")
+        try Data(line(1).utf8).write(to: file)
+        let source = ClaudeCodeSource(roots: [configured])
+        let root = source.roots[0], context = root.mappingContext
+        let captured = DiscoveredSourceFile(agent: source.agent, root: configured,
+            url: configured.appendingPathComponent("ordinary.jsonl"), format: .claudeJSONL)
+        XCTAssertNotEqual(captured.discoveryPath, captured.canonicalPath.path)
+        XCTAssertEqual(root.lexicalDiscoveryScope(captured.discoveryPath, in: context)?.scanPath.path,
+            captured.canonicalPath.path)
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        await IndexCoordinator(database: database, sources: [source]).indexAll(scope: .proseOnly)
+        try FileManager.default.removeItem(at: file)
+        let verified = verifiedDiscoveryResult(.init(files: [captured]), agent: source.agent, root: root,
+            capturedContext: context, currentContext: context, configuredRoots: [root], scopes: [root.rootScope(in: context)])
+        XCTAssertTrue(verified.files.isEmpty)
+        let failure = try XCTUnwrap(verified.failures.first)
+        if case .changedLink = failure.failure.evidence {
+            XCTFail("A configured-root alias is not a changed leaf link")
+        }
+        let coordinator = IndexCoordinator(database: database, sources: [CapturedDiscoverySource(base: source, file: captured)])
+        let update = await coordinator.indexAllResult(scope: .proseOnly)
+        XCTAssertEqual(update.failedFiles, 1)
+        #if DEBUG
+        let state = await coordinator.linkMembershipStateForTesting(root: root)
+        XCTAssertEqual(state.count, 0)
+        #endif
+        // A later real discovery can settle the missing ordinary file.
+        let settled = await IndexCoordinator(database: database, sources: [source]).indexAllResult(scope: .proseOnly)
+        XCTAssertEqual(settled.failedFiles, 0)
+        let remaining = try await database.sessions()
+        XCTAssertTrue(remaining.isEmpty)
+    }
+
+    func testConfiguredAliasStillPreservesCapturedLeafLinkTarget() throws {
+        let parent = try directory()
+        let actual = parent.appendingPathComponent("actual")
+        let configured = parent.appendingPathComponent("configured")
+        try FileManager.default.createDirectory(at: actual, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: configured, withDestinationURL: actual)
+        let target = parent.appendingPathComponent("external.txt")
+        try Data(line(1).utf8).write(to: target)
+        let leaf = actual.appendingPathComponent("alias.jsonl")
+        try FileManager.default.createSymbolicLink(at: leaf, withDestinationURL: target)
+        let source = ClaudeCodeSource(roots: [configured]), root = source.roots[0], context = root.mappingContext
+        let captured = DiscoveredSourceFile(agent: source.agent, root: configured,
+            url: configured.appendingPathComponent("alias.jsonl"), format: .claudeJSONL)
+        try FileManager.default.removeItem(at: leaf)
+        let verified = verifiedDiscoveryResult(.init(files: [captured]), agent: source.agent, root: root,
+            capturedContext: context, currentContext: context, configuredRoots: [root], scopes: [root.rootScope(in: context)])
+        let failure = try XCTUnwrap(verified.failures.first)
+        guard case let .changedLink(evidence) = failure.failure.evidence else {
+            return XCTFail("A real changed leaf link must preserve its captured target")
+        }
+        XCTAssertEqual(evidence.capturedTarget.path, target.path)
+        XCTAssertEqual(failure.relativeScope.components, ["alias.jsonl"])
+    }
+
     func testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence() async throws {
         for warm in [false, true] {
             let parent = try directory()

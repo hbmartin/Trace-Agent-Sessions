@@ -1,0 +1,18 @@
+{
+  "baselineRevision": "becb2d85e14af2d1f1733f12d242c14e9a72b4cc",
+  "candidateRevision": "0e8915faf0c1ae9b5a84d1ecb4f77c7d46e37fae",
+  "count": 3015,
+  "allEqual": true,
+  "qualification": "Identical preserved local dependency snapshot, including pre-existing vendor edits; not a claim these edits are committed in either revision.",
+  "canonicalMap": {
+    "commit": "becb2d85e14af2d1f1733f12d242c14e9a72b4cc",
+    "path": "docs/validation/2026-11-30-external-ownership-settlement/vendor-inputs.json",
+    "sha256": "2ad413f00e00d3dda465e899860ee4dbd202b1b60b51b1189aa2f1f182a89ae5"
+  },
+  "verifiedExports": [
+    "baseline",
+    "candidate",
+    "pr111",
+    "pr112"
+  ]
+}

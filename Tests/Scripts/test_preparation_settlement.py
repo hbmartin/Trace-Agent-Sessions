@@ -246,12 +246,12 @@ b.commit_preparation(root,[(root/'source',b'prepared')],[],{},name='test')
         self.assertFalse((root/GUARD).exists())
         self.assertFalse((root/PENDING).exists())
 
-    def test_bare_and_wrapped_system_exit_have_the_same_status(self):
+    def test_clean_exit_and_failed_recovery_have_distinct_status(self):
         for code, expected in [(17, 17), (0, 0), (None, 0), ('message', 1)]:
             with self.subTest(code=code):
                 self.assertEqual(m.preparation_exit_code(SystemExit(code)), expected)
                 error = b.PreparationError(SystemExit(code), ['cleanup'], Path('pending'))
-                self.assertEqual(m.preparation_exit_code(error), expected)
+                self.assertEqual(m.preparation_exit_code(error), expected or 2)
 
 
 if __name__ == '__main__':
