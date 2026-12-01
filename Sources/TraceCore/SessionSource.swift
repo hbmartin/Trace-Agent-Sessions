@@ -282,18 +282,24 @@ func verifiedDiscoveryResult(
             : targetType
         let regular = currentType == .typeRegular
         guard regular && identityMatches else {
-            let mappedDiscovery = root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext)?.scanPath
+            let mappedDiscovery = lexical ?? root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext)
             let capturedLinkIdentity = mappedDiscovery.map {
-                TraceFileIO.comparisonKey($0.path, caseSensitive: file.canonicalPath.isCaseSensitive)
+                TraceFileIO.comparisonKey($0.scanPath.path, caseSensitive: file.canonicalPath.isCaseSensitive)
                     != file.canonicalPath.comparisonKey
             } ?? false
             let failureScope: SourceRootScope?
             if file.capturedRegularNonLink {
                 failureScope = root.scope(forScanPath: file.canonicalPath, in: capturedContext)
             } else if capturedLinkIdentity {
-                failureScope = lexical ?? root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext)
+                failureScope = mappedDiscovery
             } else {
-                failureScope = nil
+                // A public reconstruction can lose a vanished intermediate link.
+                // An available canonical parent proves an ordinary leaf's origin;
+                // otherwise retain the conservative whole-root fallback.
+                let parentType: FileAttributeType? = currentType == .typeSymbolicLink ? nil
+                    : (try? FileManager.default.attributesOfItem(atPath:
+                        file.url.deletingLastPathComponent().path)[.type]) as? FileAttributeType
+                failureScope = parentType == .typeDirectory ? mappedDiscovery : nil
             }
             if let fileScope = failureScope, matcher.contains(fileScope.scanPath) {
                 var failure = DiscoveryFailure(agent: agent, root: root.url, path: file.discoveryPath,

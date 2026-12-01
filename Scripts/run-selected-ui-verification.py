@@ -719,6 +719,8 @@ def finalize_verification(runner, repo, derived_data, initial_inputs, original_a
             runner.receipt["finalArtifactVerification"] = INCOMPLETE_AFTER_INTERRUPTION
         except Exception as error:
             failures.append(error_description(error))
+    elif original_artifacts is not None:
+        runner.receipt["finalArtifactVerification"] = INCOMPLETE_AFTER_INTERRUPTION
     if not failures and not pending_signals and "executionOutcome" in runner.receipt:
         runner.receipt["status"] = runner.receipt["executionOutcome"]["status"]
     if failures:
