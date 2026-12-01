@@ -102,24 +102,29 @@ class PreparationInterrupted(KeyboardInterrupt):
 
 class PreparationError(Exception):
     """Original outcome and settlement failures remain independent."""
-    def __init__(self, original, errors, journal, interruption=None):
+    def __init__(self, original, errors, journal, interruption=None, *, settlement_outcome=None):
         self.original, self.errors, self.journal = original, list(errors), journal
         self.interruption = interruption
+        self.settlement_outcome = settlement_outcome
         if self.interruption is None and isinstance(original, (KeyboardInterrupt, SystemExit)):
             self.interruption = original
         if isinstance(self.interruption, SystemExit):
             code = self.interruption.code
             if isinstance(code, int):
-                self.exit_code = code
+                self.exit_code = code or 2
             elif code is None:
-                self.exit_code = 0
+                self.exit_code = 2
             else:
                 self.exit_code = 1
         else:
             self.exit_code = 128 + getattr(self.interruption, 'signum', signal.SIGINT) if self.interruption else 2
-        super().__init__('Preparation failed: ' + repr(original) + '; recovery failed: ' +
-                         '; '.join(map(str, errors)) + '; recovery journal ' + str(journal) +
-                         ('; ' + str(self.interruption) if self.interruption else ''))
+        if settlement_outcome is not None:
+            message = 'Preparation ' + settlement_outcome + '; post-settlement failure: ' + repr(original)
+            message += '; diagnostics: ' + '; '.join(map(str, errors))
+        else:
+            message = ('Preparation failed: ' + repr(original) + '; recovery failed: ' +
+                       '; '.join(map(str, errors)) + '; recovery journal ' + str(journal))
+        super().__init__(message + ('; ' + str(self.interruption) if self.interruption else ''))
 
 
 def _read_state(path):
@@ -184,15 +189,23 @@ RENAME_SWAP = 2
 RENAME_EXCL = 4
 
 
-def _rename_at(source_fd, source, destination_fd, destination, flags):
-    library = ctypes.CDLL(None, use_errno=True)
+def _bind_rename():
     try:
-        rename = library.renameatx_np
-    except AttributeError as error:
-        raise OSError(errno.ENOTSUP, 'Atomic preparation requires macOS renameatx_np') from error
-    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-    rename.restype = ctypes.c_int
-    if rename(source_fd, os.fsencode(source), destination_fd, os.fsencode(destination), flags):
+        function = ctypes.CDLL(None, use_errno=True).renameatx_np
+    except AttributeError:
+        return None
+    function.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    function.restype = ctypes.c_int
+    return function
+
+
+_RENAME_AT = _bind_rename()
+
+
+def _rename_at(source_fd, source, destination_fd, destination, flags):
+    if _RENAME_AT is None:
+        raise OSError(errno.ENOTSUP, 'Atomic preparation requires macOS renameatx_np')
+    if _RENAME_AT(source_fd, os.fsencode(source), destination_fd, os.fsencode(destination), flags):
         number = ctypes.get_errno()
         raise OSError(number, os.strerror(number), str(destination))
 
@@ -256,6 +269,7 @@ class _Directories:
         self.root = root
         self.handles = {'.': os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)}
         self.created = []
+        self.settlement_outcome = None
 
     def open(self, relative, create=False):
         relative = Path(relative)
@@ -340,10 +354,11 @@ def _paths(root, name):
     return root / (prefix + '-preparation.json'), root / (prefix + '-attempts')
 
 
-def _extend_failure(original, errors, journal, interruption=None):
+def _extend_failure(original, errors, journal, interruption=None, *, settlement_outcome=None):
     """Extend diagnostics without nesting away the original operation outcome."""
     if isinstance(original, PreparationError):
         interruption = interruption or original.interruption
+        settlement_outcome = settlement_outcome or original.settlement_outcome
         previous, original = original.errors, original.original
     else:
         previous = []
@@ -352,7 +367,8 @@ def _extend_failure(original, errors, journal, interruption=None):
                              if isinstance(error, (KeyboardInterrupt, SystemExit))), None)
     descriptions = [repr(error) if isinstance(error, BaseException) else str(error) for error in errors]
     primary = original if original is not None else errors[0]
-    return PreparationError(primary, [*previous, *descriptions], journal, interruption)
+    return PreparationError(primary, [*previous, *descriptions], journal, interruption,
+                            settlement_outcome=settlement_outcome)
 
 
 def _open_lock(directory, shared):
@@ -373,7 +389,12 @@ def _locked_directories(root, *, shared=False):
     directories = _Directories(root)
     lock, original = None, None
     try:
-        lock = _open_lock(directories.open('.'), shared)
+        try:
+            lock = _open_lock(directories.open('.'), shared)
+        except PermissionError as error:
+            raise PermissionError(error.errno,
+                'Private preparation lock is unavailable; verify as the export owner (same user)',
+                str(root / _LOCK_NAME)) from error
         fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
         yield directories
     except BaseException as error:
@@ -388,7 +409,8 @@ def _locked_directories(root, *, shared=False):
                 errors.append(error)
         errors.extend(directories.close())
         if errors:
-            raise _extend_failure(original, errors, root / _PENDING_NAME) from original
+            raise _extend_failure(original, errors, root / _PENDING_NAME,
+                                  settlement_outcome=directories.settlement_outcome) from original
 
 
 def _require_complete(root):
@@ -398,14 +420,15 @@ def _require_complete(root):
             raise ValueError('Incomplete preparation; repair or replace the export using ' + str(marker))
 
 
-def commit_preparation(root, outputs, bundle, receipt, *, name):
+def commit_preparation(root, outputs, bundle, receipt, *, name, requires_manifest=False):
     """Retain displaced versions; consumers must verify at their use boundary."""
     signals = _Signals()
     failure = None
     try:
         with signals:
             try:
-                result = _commit_preparation(root, outputs, bundle, receipt, name=name, signals=signals)
+                result = _commit_preparation(root, outputs, bundle, receipt, name=name, signals=signals,
+                                             requires_manifest=requires_manifest)
                 signals.check()
             except BaseException as error:
                 signals.remember(error)
@@ -416,7 +439,8 @@ def commit_preparation(root, outputs, bundle, receipt, *, name):
     # finish before selecting the outcome, on failure as well as success.
     if signals.first is not None and failure is not signals.first:
         if isinstance(failure, PreparationError):
-            raise PreparationError(failure.original, failure.errors, failure.journal, signals.first) from failure
+            raise PreparationError(failure.original, failure.errors, failure.journal, signals.first,
+                                   settlement_outcome=failure.settlement_outcome) from failure
         if failure is not None:
             raise PreparationError(failure, [], Path(root) / _PENDING_NAME, signals.first) from failure
         raise signals.first
@@ -425,17 +449,17 @@ def commit_preparation(root, outputs, bundle, receipt, *, name):
     return result
 
 
-def _commit_preparation(root, outputs, bundle, receipt, *, name, signals):
+def _commit_preparation(root, outputs, bundle, receipt, *, name, signals, requires_manifest=False):
     declared_root = Path(os.path.abspath(root))
     root = declared_root.resolve(strict=True)
     _paths(root, name)
     with _locked_directories(root) as directories:
-        return _Preparation(root, declared_root, directories, signals, name).run(outputs, bundle, receipt)
+        return _Preparation(root, declared_root, directories, signals, name, requires_manifest).run(outputs, bundle, receipt)
 
 
 class _Preparation:
     """One invocation owns its staged files, journal identity and execution records."""
-    def __init__(self, root, declared_root, directories, signals, name):
+    def __init__(self, root, declared_root, directories, signals, name, requires_manifest=False):
         self.root, self.declared_root = root, declared_root
         self.directories, self.signals, self.name = directories, signals, name
         self.root_fd = directories.open('.')
@@ -447,6 +471,8 @@ class _Preparation:
         self.publication_attempted = False
         self.published = False
         self.journal_identity = None
+        self.requires_manifest = requires_manifest
+        self.settlement_outcome = None
 
     def run(self, outputs, bundle, receipt):
         original = None
@@ -463,7 +489,8 @@ class _Preparation:
                     os.close(event_fd)
                 except BaseException as error:
                     self.signals.remember(error)
-                    raise _extend_failure(original, [error], self.journal, self.signals.first) from original
+                    raise _extend_failure(original, [error], self.journal, self.signals.first,
+                                          settlement_outcome=self.settlement_outcome) from original
 
     def execute(self, outputs, bundle, receipt):
         try:
@@ -478,14 +505,16 @@ class _Preparation:
             self.signals.remember(original)
             errors = self.rollback()
             if errors or (self.signals.first is not None and not isinstance(original, (KeyboardInterrupt, SystemExit))):
-                raise _extend_failure(original, errors, self.journal, self.signals.first) from original
+                raise _extend_failure(original, errors, self.journal, self.signals.first,
+                                      settlement_outcome=self.settlement_outcome) from original
             raise
         try:
             self.settle('committed')
         except BaseException as error:
             self.signals.remember(error)
-            raise _extend_failure(error, ['Committed output settlement did not complete'],
-                                  self.journal, self.signals.first) from error
+            detail = 'Completion evidence failed' if self.settlement_outcome else 'Committed output settlement did not complete'
+            raise _extend_failure(error, [detail], self.journal, self.signals.first,
+                                  settlement_outcome=self.settlement_outcome) from error
 
     def normalized(self, item):
         value = _as_write(item)
@@ -503,29 +532,27 @@ class _Preparation:
         for value in self.writes:
             if _read_state(value.path) != (value.expected, value.mode):
                 raise ValueError('Preparation input changed before staging: ' + str(value.path.relative_to(self.root)))
-        prepared = {value.path.relative_to(self.root).as_posix(): _sha(value.data) for value in self.writes}
-        modes = {value.path.relative_to(self.root).as_posix(): self.output_mode(value) for value in self.writes}
+        self.prepared = {value.path.relative_to(self.root).as_posix(): _sha(value.data) for value in self.writes}
+        self.output_modes = {value.path: value.mode for value in self.writes if value.mode is not None}
         self.receipt_input = PreparedWrite.capture(self.receipt_path)
         self.reused = self.receipt_input.expected is not None
-        manifest_bytes = self.select_manifest(receipt, prepared, modes)
-        attempt = {'name': self.name, 'reused': self.reused, 'status': 'validated',
-                   'history': self.history.as_posix(), 'recordedAt': datetime.now(timezone.utc).isoformat(),
-                   'preparationManifestSHA256': _sha(manifest_bytes),
-                   'inputs': {value.path.relative_to(self.root).as_posix(): {
-                       'inputSHA256': _sha(value.expected), 'inputMode': value.mode,
-                       'outputSHA256': _sha(value.data)} for value in self.writes}}
-        attempt_write = PreparedWrite.capture(self.attempts_path / (self.history.name + '.json'),
-                                              (json.dumps(attempt, indent=2) + '\n').encode())
-        self.changes = [*self.writes, attempt_write]
-        if not self.reused:
-            self.changes.append(self.receipt_input.replacing(manifest_bytes))
-        self.checks = list(self.changes)
+        if self.requires_manifest and not self.reused:
+            raise ValueError('Instrumented inputs require the original preparation manifest; use a fresh export')
+        self.receipt_description = receipt
         if self.reused:
-            self.checks.append(self.receipt_input)
+            # Reject conflicts before staging; unchanged outputs already supply
+            # their actual modes. Recheck with captured stage modes afterward.
+            self.select_manifest(receipt, self.prepared, self.prepared_modes())
+        self.attempt_input = PreparedWrite.capture(self.attempts_path / (self.history.name + '.json'), b'')
+        self.changes = [*self.writes, self.attempt_input]
+        if not self.reused:
+            self.changes.append(self.receipt_input.replacing(b''))
 
-    @staticmethod
-    def output_mode(value):
-        return value.mode if value.mode is not None else 0o644
+    def output_mode(self, value):
+        return self.output_modes.get(value.path, value.mode if value.mode is not None else 0o644)
+
+    def prepared_modes(self):
+        return {value.path.relative_to(self.root).as_posix(): self.output_mode(value) for value in self.writes}
 
     def select_manifest(self, receipt, prepared, modes):
         if not self.reused:
@@ -557,23 +584,49 @@ class _Preparation:
         _preflight(self.root_fd)
         self.signals.check()
 
+    def stage_write(self, index, value):
+        self.signals.check()
+        if value.expected == value.data:
+            self.output_modes[value.path] = value.mode
+            return
+        candidate, backup = str(index) + '.candidate', str(index) + '.input'
+        _persist_at(self.history_fd, candidate, value.data, self.output_mode(value))
+        info = os.stat(candidate, dir_fd=self.history_fd, follow_symlinks=False)
+        actual_mode = stat.S_IMODE(info.st_mode)
+        if value.expected is not None and actual_mode != value.mode:
+            raise ValueError('Cannot preserve existing file permissions on this export volume: ' + str(value.path.relative_to(self.root)))
+        self.output_modes[value.path] = actual_mode
+        if value.expected is not None:
+            _persist_at(self.history_fd, backup, value.expected, value.mode)
+        self.records.append({'path': value.path.relative_to(self.root).as_posix(), 'existed': value.expected is not None,
+            'inputIdentity': value.identity, 'parentIdentity': value.parent_identity,
+            'inputMode': value.mode, 'outputMode': actual_mode,
+            'backup': (self.history/backup).as_posix(), 'candidate': (self.history/candidate).as_posix(),
+            'inputSHA256': _sha(value.expected), 'outputSHA256': _sha(value.data),
+            'candidateIdentity': (info.st_dev, info.st_ino), 'rollbackCapture': str(index) + '.rollback'})
+
     def stage(self):
         self.history_fd = self.directories.open(self.history, create=True)
-        for index, value in enumerate(self.changes):
-            self.signals.check()
-            if value.expected == value.data:
-                continue
-            candidate, backup = str(index) + '.candidate', str(index) + '.input'
-            _persist_at(self.history_fd, candidate, value.data, self.output_mode(value))
-            if value.expected is not None:
-                _persist_at(self.history_fd, backup, value.expected, value.mode)
-            info = os.stat(candidate, dir_fd=self.history_fd, follow_symlinks=False)
-            self.records.append({'path': value.path.relative_to(self.root).as_posix(), 'existed': value.expected is not None,
-                'inputIdentity': value.identity, 'parentIdentity': value.parent_identity,
-                'inputMode': value.mode, 'outputMode': self.output_mode(value),
-                'backup': (self.history/backup).as_posix(), 'candidate': (self.history/candidate).as_posix(),
-                'inputSHA256': _sha(value.expected), 'outputSHA256': _sha(value.data),
-                'candidateIdentity': (info.st_dev, info.st_ino), 'rollbackCapture': str(index) + '.rollback'})
+        for index, value in enumerate(self.writes):
+            self.stage_write(index, value)
+        # New-output permissions are observed, not assumed. The manifest and
+        # attempt can only be constructed once payload staging supplies them.
+        manifest_bytes = self.select_manifest(self.receipt_description, self.prepared, self.prepared_modes())
+        attempt = {'name': self.name, 'reused': self.reused, 'status': 'validated',
+                   'history': self.history.as_posix(), 'recordedAt': datetime.now(timezone.utc).isoformat(),
+                   'preparationManifestSHA256': _sha(manifest_bytes),
+                   'inputs': {value.path.relative_to(self.root).as_posix(): {
+                       'inputSHA256': _sha(value.expected), 'inputMode': value.mode,
+                       'outputSHA256': _sha(value.data)} for value in self.writes}}
+        metadata = [self.attempt_input.replacing((json.dumps(attempt, indent=2) + '\n').encode())]
+        if not self.reused:
+            metadata.append(self.receipt_input.replacing(manifest_bytes))
+        else:
+            self.output_modes[self.receipt_path] = self.receipt_input.mode
+        self.changes = [*self.writes, *metadata]
+        self.checks = [*self.changes, *([self.receipt_input] if self.reused else [])]
+        for index, value in enumerate(metadata, start=len(self.writes)):
+            self.stage_write(index, value)
         # Both dependencies are durable before pending state becomes visible.
         self.event_fd = os.open('events.jsonl', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=self.history_fd)
         os.fsync(self.event_fd)
@@ -701,7 +754,7 @@ class _Preparation:
         return errors
 
     def settle(self, outcome):
-        _append_event(self.event_fd, {'settled': outcome,
+        _append_event(self.event_fd, {'settlementStarted': outcome,
             'retainedDirectories': getattr(self, 'retained_directories', []),
             'original': getattr(self, 'original_failure_description', None)})
         # This second durable marker keeps verification blocked even if claiming
@@ -717,8 +770,23 @@ class _Preparation:
         data, _, identity = _read_at(self.root_fd, _GUARD_NAME)
         if identity != guard_identity or data != guard:
             raise ValueError('Settlement guard ownership changed; export remains blocked')
-        os.unlink(_GUARD_NAME, dir_fd=self.root_fd)
-        os.fsync(self.root_fd)
+        _append_event(self.event_fd, {'journalVerified': outcome})
+        try:
+            os.unlink(_GUARD_NAME, dir_fd=self.root_fd)
+            os.fsync(self.root_fd)
+        except BaseException as original:
+            self.signals.remember(original)
+            try:
+                _persist_at(self.root_fd, _GUARD_NAME, guard, 0o600)
+                os.fsync(self.root_fd)
+            except FileExistsError:
+                pass  # The remaining marker, including a foreign one, blocks use.
+            except BaseException as error:
+                raise _extend_failure(original, [error], self.journal, self.signals.first) from original
+            raise
+        self.settlement_outcome = outcome
+        self.directories.settlement_outcome = outcome
+        _append_event(self.event_fd, {'settled': outcome})
 
     def claim_and_verify_journal(self):
         try:
@@ -736,7 +804,8 @@ class _Preparation:
                 os.fsync(self.root_fd); os.fsync(self.history_fd)
             except BaseException as error:
                 self.signals.remember(error)
-                raise _extend_failure(original, [error], self.journal, self.signals.first) from original
+                raise _extend_failure(original, [error], self.journal, self.signals.first,
+                                      settlement_outcome=self.settlement_outcome) from original
             raise
 
 

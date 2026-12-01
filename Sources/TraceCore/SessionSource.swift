@@ -282,8 +282,11 @@ func verifiedDiscoveryResult(
             : targetType
         let regular = currentType == .typeRegular
         guard regular && identityMatches else {
-            let capturedLinkIdentity = TraceFileIO.comparisonKey(file.discoveryPath,
-                caseSensitive: file.canonicalPath.isCaseSensitive) != file.canonicalPath.comparisonKey
+            let mappedDiscovery = root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext)?.scanPath
+            let capturedLinkIdentity = mappedDiscovery.map {
+                TraceFileIO.comparisonKey($0.path, caseSensitive: file.canonicalPath.isCaseSensitive)
+                    != file.canonicalPath.comparisonKey
+            } ?? false
             let failureScope: SourceRootScope?
             if file.capturedRegularNonLink {
                 failureScope = root.scope(forScanPath: file.canonicalPath, in: capturedContext)

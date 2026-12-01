@@ -127,12 +127,13 @@ def validate_admission_contract(source, layout):
     start = source.index('func verifiedDiscoveryResult(')
     section = source[start:source.index('func sourceFormat(', start)]
     live = 'let currentIdentity = TraceFileIO.canonicalPath(file.discoveryPath)' in section
+    component = 'guard regular else {' in section and 'guard identityAccepted && linkAccepted else {' in section
     captured_bypass = 'file.capturedRegularNonLink ||' in section
-    if live and not captured_bypass:
+    if live and not component and not captured_bypass:
         actual = 'live-admission'
-    elif captured_bypass and not live:
+    elif component and not live:
         actual = 'component-index'
-    elif not live and not captured_bypass:
+    elif not live and not component and not captured_bypass:
         actual = 'pr110'
     else:
         actual = None
@@ -140,6 +141,9 @@ def validate_admission_contract(source, layout):
         raise ValueError('Admission contract does not match layout ' + layout + '; observed ' + str(actual))
     if live:
         exactly(section, 'guard regular && identityMatches else {')
+    if component:
+        exactly(section, 'guard regular else {')
+        exactly(section, 'guard identityAccepted && linkAccepted else {')
     return actual
 
 
@@ -152,12 +156,14 @@ def prepare(root, *, layout):
              ('Sources/TraceCore/Support/FileIO.swift', 'fileio'),
              ('Sources/TraceCore/SessionSource.swift', 'session-source')]
     outputs = []
+    requires_manifest = False
     records = {}
     for name, kind in files:
         value = PreparedWrite.capture(root / name)
         if value.expected is None:
             raise ValueError('Missing preparation source: ' + name)
         original = value.expected.decode('utf-8')
+        requires_manifest |= 'LINK QUALIFICATION MEASUREMENT' in original or 'LINK QUALIFICATION TYPE CHECKS' in original
         result = transform(original, kind=kind, layout=layout).encode('utf-8')
         outputs.append(value.replacing(result))
         records[name] = {'inputSHA256': hashlib.sha256(value.expected).hexdigest(),
@@ -168,7 +174,8 @@ def prepare(root, *, layout):
                 'absorptionThreadCPU': 'same-thread CPU inside synchronous discovery absorption only',
                 'canonicalCalls': 'canonicalPath invocations, not syscalls; synchronized counter overhead is included',
                 'verificationTypeChecks': 'verification attribute-query calls, not syscalls; synchronous counter overhead included'}}
-    return commit_preparation(root, outputs, bundle, receipt, name='link-qualification')
+    return commit_preparation(root, outputs, bundle, receipt, name='link-qualification',
+                              requires_manifest=requires_manifest)
 
 
 def main():

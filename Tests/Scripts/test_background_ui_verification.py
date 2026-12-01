@@ -140,7 +140,10 @@ class BackgroundUIVerificationTests(unittest.TestCase):
             receipt = json.loads((output/'verification.json').read_text())
             self.assertEqual(receipt['status'], 'interrupted')
             self.assertEqual(receipt['phases'][0]['status'], 'interrupted')
-            self.assertEqual(receipt['finalInputVerification'], 'not completed after interruption')
+            self.assertEqual(receipt['finalInputVerification'], 'not-started')
+            self.assertEqual(receipt['finalArtifactVerification'], 'not-started')
+            self.assertNotIn('testedInputs', receipt)
+            self.assertNotIn('inputsUnchanged', receipt)
 
     def test_metadata_timeout_preserves_main_exit_code(self):
         with tempfile.TemporaryDirectory() as temp:

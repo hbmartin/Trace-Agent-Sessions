@@ -31,7 +31,7 @@ class LinkQualificationInstrumentationTests(unittest.TestCase):
         self.assertEqual(MODULE.validate_admission_contract(source,'live-admission'),'live-admission')
         with self.assertRaisesRegex(ValueError,'Admission contract'):
             MODULE.transform(source,kind='session-source',layout='component-index')
-        component='func verifiedDiscoveryResult() { let regular = file.capturedRegularNonLink || oldType }\nfunc sourceFormat('
+        component=(ROOT/'Tests/Scripts/fixtures/qualification-layouts/pr111.swift').read_text()
         self.assertEqual(MODULE.validate_admission_contract(component,'component-index'),'component-index')
         with self.assertRaisesRegex(ValueError,'Admission contract'):
             MODULE.validate_admission_contract(component,'live-admission')
@@ -116,9 +116,7 @@ class LinkQualificationInstrumentationTests(unittest.TestCase):
 
     def test_older_verifier_layout_has_one_explicit_type_check(self):
         source=(ROOT/'Sources/TraceCore/SessionSource.swift').read_text()
-        start=source.index('        // Captured enumeration metadata')
-        end=source.index('        files.append(.init',start)
-        baseline=(source[:start]+source[end:]).replace('let currentIdentity = TraceFileIO.canonicalPath(file.discoveryPath)', 'let oldIdentity = TraceFileIO.canonicalPath(file.discoveryPath)')
+        baseline=(ROOT/'Tests/Scripts/fixtures/qualification-layouts/pr110.swift').read_text()
         value=MODULE.transform(baseline,kind='session-source',layout='pr110')
         self.assertEqual(MODULE.transform(value,kind='session-source',layout='pr110'),value)
         section=value[value.index('func verifiedDiscoveryResult('):value.index('func sourceFormat(')]
