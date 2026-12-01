@@ -384,3 +384,40 @@ changed a leaf link. A root mapping-context change still requires renewed
 ownership qualification; a normal scan with the same context does not invalidate
 that qualification. Verification receipts distinguish checks that never started
 from captured inputs or artifacts whose final checks were interrupted.
+
+
+### Discovery failure and validation follow-up
+
+A proven root-mapped lexical origin keeps an admission failure scoped to that
+file, including public adapter values without private enumeration evidence.
+Unrelated deletions in the same scan may settle. A reconstructed ordinary leaf
+requires an available canonical parent; a lost intermediate link remains
+conservative. Changed links retain captured/current target protection.
+
+Preparation records staged ownership before validating output permissions.
+A rejected existing-file mode retains its candidate with a transaction-local
+`<index>.rejected.json` description (destination, input/output hashes and modes,
+and phase). This is retained history, not installed output or a published
+preparation. Failure to persist that description reports both the original mode
+error and the metadata error plus candidate location. Existing history and
+exchange/rollback policy are unchanged. A completed rollback is reported
+separately from the original preparation failure; it does not move that failure
+to a later phase.
+
+Generate and check the project with the XcodeGen version pinned in `.mise.toml`:
+
+```sh
+mise install
+mise exec -- xcodegen generate
+mise exec -- Scripts/check-project-drift.sh
+```
+
+The drift check rejects a different generator before touching project files.
+Historical qualification fixtures remain byte-for-byte snapshots. The Sonar
+configuration excludes only their directory from duplication counting, leaving
+other analysis and the quality threshold unchanged.
+
+Appended vendor comparison evidence records each export revision, entry count,
+normalized map digest and canonical-map reference. Earlier manifests and raw
+attempts are preserved. The three development runs questioned in #118 passed;
+their expected fault-injection diagnostics do not make them failed attempts.

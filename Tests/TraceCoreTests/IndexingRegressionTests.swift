@@ -25,6 +25,10 @@ final class IndexingRegressionTests: XCTestCase {
             captured.canonicalPath.path)
         let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
         await IndexCoordinator(database: database, sources: [source]).indexAll(scope: .proseOnly)
+        let seeded = try await database.sessions()
+        XCTAssertEqual(seeded.count, 1)
+        XCTAssertEqual(seeded.first?.navigationReference?.externalSessionID, "session")
+        XCTAssertEqual(seeded.first?.sourcePath, file.path)
         try FileManager.default.removeItem(at: file)
         let verified = verifiedDiscoveryResult(.init(files: [captured]), agent: source.agent, root: root,
             capturedContext: context, currentContext: context, configuredRoots: [root], scopes: [root.rootScope(in: context)])
@@ -45,6 +49,41 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(settled.failedFiles, 0)
         let remaining = try await database.sessions()
         XCTAssertTrue(remaining.isEmpty)
+    }
+
+    func testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion() async throws {
+        let parent = try directory()
+        let actual = parent.appendingPathComponent("actual")
+        let configured = parent.appendingPathComponent("configured")
+        try FileManager.default.createDirectory(at: actual, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: configured, withDestinationURL: actual)
+        let ordinary = actual.appendingPathComponent("ordinary.jsonl")
+        let gone = actual.appendingPathComponent("gone.jsonl")
+        try Data(line(1).utf8).write(to: ordinary)
+        try Data(line(2).replacingOccurrences(of: "\"sessionId\":\"session\"",
+            with: "\"sessionId\":\"gone\"").utf8).write(to: gone)
+        let source = ClaudeCodeSource(roots: [configured])
+        let root = source.roots[0], context = root.mappingContext
+        // A public adapter reconstruction has no private enumeration evidence.
+        let captured = DiscoveredSourceFile(agent: source.agent, root: configured,
+            url: configured.appendingPathComponent("ordinary.jsonl"), format: .claudeJSONL)
+        XCTAssertFalse(captured.capturedRegularNonLink)
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        await IndexCoordinator(database: database, sources: [source]).indexAll(scope: .proseOnly)
+        let seeded = try await database.sessions()
+        XCTAssertEqual(Set(seeded.map(\.sourcePath)), [ordinary.path, gone.path])
+        try FileManager.default.removeItem(at: ordinary)
+        try FileManager.default.removeItem(at: gone)
+        let verified = verifiedDiscoveryResult(.init(files: [captured]), agent: source.agent, root: root,
+            capturedContext: context, currentContext: context, configuredRoots: [root], scopes: [root.rootScope(in: context)])
+        let failure = try XCTUnwrap(verified.failures.first)
+        XCTAssertEqual(failure.relativeScope.components, ["ordinary.jsonl"])
+        let coordinator = IndexCoordinator(database: database, sources: [CapturedDiscoverySource(base: source, file: captured)])
+        let update = await coordinator.indexAllResult(scope: .proseOnly)
+        XCTAssertEqual(update.failedFiles, 1)
+        let remaining = try await database.sessions()
+        XCTAssertEqual(remaining.map(\.sourcePath), [ordinary.path])
+        XCTAssertEqual(remaining.first?.navigationReference?.externalSessionID, "session")
     }
 
     func testConfiguredAliasStillPreservesCapturedLeafLinkTarget() throws {

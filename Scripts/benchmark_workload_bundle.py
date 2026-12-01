@@ -119,7 +119,7 @@ class PreparationError(Exception):
         else:
             self.exit_code = 128 + getattr(self.interruption, 'signum', signal.SIGINT) if self.interruption else 2
         if settlement_outcome is not None:
-            message = 'Preparation ' + settlement_outcome + '; post-settlement failure: ' + repr(original)
+            message = 'Preparation ' + settlement_outcome + '; original failure: ' + repr(original)
             message += '; diagnostics: ' + '; '.join(map(str, errors))
         else:
             message = ('Preparation failed: ' + repr(original) + '; recovery failed: ' +
@@ -593,17 +593,30 @@ class _Preparation:
         _persist_at(self.history_fd, candidate, value.data, self.output_mode(value))
         info = os.stat(candidate, dir_fd=self.history_fd, follow_symlinks=False)
         actual_mode = stat.S_IMODE(info.st_mode)
-        if value.expected is not None and actual_mode != value.mode:
-            raise ValueError('Cannot preserve existing file permissions on this export volume: ' + str(value.path.relative_to(self.root)))
-        self.output_modes[value.path] = actual_mode
-        if value.expected is not None:
-            _persist_at(self.history_fd, backup, value.expected, value.mode)
-        self.records.append({'path': value.path.relative_to(self.root).as_posix(), 'existed': value.expected is not None,
+        record = {'path': value.path.relative_to(self.root).as_posix(), 'existed': value.expected is not None,
             'inputIdentity': value.identity, 'parentIdentity': value.parent_identity,
             'inputMode': value.mode, 'outputMode': actual_mode,
             'backup': (self.history/backup).as_posix(), 'candidate': (self.history/candidate).as_posix(),
             'inputSHA256': _sha(value.expected), 'outputSHA256': _sha(value.data),
-            'candidateIdentity': (info.st_dev, info.st_ino), 'rollbackCapture': str(index) + '.rollback'})
+            'candidateIdentity': (info.st_dev, info.st_ino), 'rollbackCapture': str(index) + '.rollback'}
+        # Own staged payloads before validation can reject them. No live output
+        # has changed; retain their provenance with the transaction's history.
+        self.records.append(record)
+        if value.expected is not None and actual_mode != value.mode:
+            rejection = ValueError('Cannot preserve existing file permissions on this export volume: ' + record['path'])
+            details = {'phase': 'staging-rejected', 'reason': str(rejection), 'file': record}
+            try:
+                _persist_at(self.history_fd, str(index) + '.rejected.json',
+                            (json.dumps(details, indent=2) + '\n').encode(), 0o600)
+                os.fsync(self.history_fd)
+            except BaseException as error:
+                self.signals.remember(error)
+                raise ValueError(str(rejection) + '; rejection metadata failed: ' + repr(error) +
+                                 '; staged candidate retained at ' + str(self.root / self.history / candidate)) from error
+            raise rejection
+        self.output_modes[value.path] = actual_mode
+        if value.expected is not None:
+            _persist_at(self.history_fd, backup, value.expected, value.mode)
 
     def stage(self):
         self.history_fd = self.directories.open(self.history, create=True)

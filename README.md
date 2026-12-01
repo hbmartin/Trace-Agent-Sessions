@@ -166,7 +166,7 @@ launching another build against the same database.
 
 - macOS 15 or later on Apple silicon
 - Xcode 26.3 or later
-- XcodeGen 2.46.0
+- mise, with the pinned XcodeGen 2.46.0 installed
 - Git submodules initialized recursively
 
 ### Build
@@ -174,7 +174,8 @@ launching another build against the same database.
 ```sh
 git submodule update --init --recursive
 Scripts/configure-grdb.sh
-xcodegen generate
+mise install
+mise exec -- xcodegen generate
 xcodebuild -project Trace.xcodeproj -scheme Trace -configuration Debug \
   -destination 'platform=macOS,arch=arm64' build
 ```

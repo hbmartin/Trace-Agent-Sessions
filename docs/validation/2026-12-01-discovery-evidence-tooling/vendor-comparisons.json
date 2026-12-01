@@ -1,0 +1,56 @@
+{
+  "canonicalMap": {
+    "commit": "becb2d85e14af2d1f1733f12d242c14e9a72b4cc",
+    "path": "docs/validation/2026-11-30-external-ownership-settlement/vendor-inputs.json",
+    "sha256": "2ad413f00e00d3dda465e899860ee4dbd202b1b60b51b1189aa2f1f182a89ae5"
+  },
+  "mapDigestDefinition": {
+    "hash": "SHA-256",
+    "encoding": "UTF-8",
+    "serialization": "json.dumps(map, sort_keys=True, ensure_ascii=True, separators=(',', ':')).encode('utf-8'); no trailing newline",
+    "entryHash": "SHA-256 of regular-file bytes or UTF-8 symlink target, excluding .git metadata"
+  },
+  "exports": [
+    {
+      "label": "baseline",
+      "revision": "becb2d85e14af2d1f1733f12d242c14e9a72b4cc",
+      "export": "/Volumes/Pro2T/TraceValidation/preparation-provenance-compatibility-followup/baseline-source",
+      "entryCount": 3015,
+      "matchesCanonical": true,
+      "mapSHA256": "a64634895a9bdb1aa69711354ff70de09f79f2ff4f6bae94b7b4a8a2bee0e470"
+    },
+    {
+      "label": "candidate",
+      "revision": "0e8915faf0c1ae9b5a84d1ecb4f77c7d46e37fae",
+      "export": "/Volumes/Pro2T/TraceValidation/preparation-provenance-compatibility-followup/candidate-source",
+      "entryCount": 3015,
+      "matchesCanonical": true,
+      "mapSHA256": "a64634895a9bdb1aa69711354ff70de09f79f2ff4f6bae94b7b4a8a2bee0e470"
+    },
+    {
+      "label": "pr111",
+      "revision": "0c59495ae272a69b8b1e78bbcdd7850107606e5d",
+      "export": "/Volumes/Pro2T/TraceValidation/preparation-provenance-compatibility-followup/pr111-source",
+      "entryCount": 3015,
+      "matchesCanonical": true,
+      "mapSHA256": "a64634895a9bdb1aa69711354ff70de09f79f2ff4f6bae94b7b4a8a2bee0e470"
+    },
+    {
+      "label": "pr112",
+      "revision": "7d9fa108a65365ba9c126db02de1fd8f9fbf8f46",
+      "export": "/Volumes/Pro2T/TraceValidation/preparation-provenance-compatibility-followup/pr112-source",
+      "entryCount": 3015,
+      "matchesCanonical": true,
+      "mapSHA256": "a64634895a9bdb1aa69711354ff70de09f79f2ff4f6bae94b7b4a8a2bee0e470"
+    }
+  ],
+  "workingCandidate": {
+    "entryCount": 3015,
+    "matchesCanonical": true,
+    "mapSHA256": "a64634895a9bdb1aa69711354ff70de09f79f2ff4f6bae94b7b4a8a2bee0e470",
+    "revision": "d0ad8fd2c6284ebb53beff42fc12bc7bba7e4b1b",
+    "status": "verified-after-final-builds"
+  },
+  "qualification": "Identical preserved local dependency snapshot, including pre-existing vendor edits; not a claim that those edits are committed in any revision.",
+  "allEqual": true
+}
