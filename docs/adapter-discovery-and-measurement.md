@@ -250,8 +250,9 @@ SIGINT/SIGTERM settle first and retain exit codes 130/143, with original and
 recovery errors reported separately. The initial manifest remains immutable and
 reuse produces a separate attempt record. Older recipes require fresh exports.
 
-Consumers must reject `.trace-benchmark-preparation.pending.json` and verify all
-prepared-output hashes immediately before build/use. The shared
+Consumers must reject `.trace-benchmark-preparation.pending.json` and
+`.trace-benchmark-preparation.settling.json`, reject active or invalid coordination
+state, and verify all prepared-output hashes immediately before build/use. The shared
 `verify_preparation(root, name=...)` helper performs that check for format 3.
 Verification certifies a boundary, not immunity from later edits. Never remove
 retained versions while editors might still hold the original inodes.
@@ -319,9 +320,11 @@ the export. Healthy commit and rollback retire the invocation's guard only after
 the journal has been verified and synchronized.
 
 Verification takes a shared, nonblocking preparation lock for the complete
-manifest/output read window. It may create a missing coordination lock, but does
-not modify prepared outputs or receipts. Existing locks are opened read-only;
-an export missing its lock requires write permission once to create it. This
+manifest/output read window. It may create a missing coordination lock only when
+the current effective user owns the export directory; it does not modify prepared
+outputs or receipts. Existing locks are opened read-only. Other users must ask
+the export owner to establish a missing lock, rather than creating a private lock
+with different ownership. Permission diagnostics retain the underlying cause. This
 excludes cooperating writers, not arbitrary later editor writes. Format-3
 receipts remain compatible. Incomplete historical journals require repair or
 export replacement.
@@ -421,3 +424,47 @@ Appended vendor comparison evidence records each export revision, entry count,
 normalized map digest and canonical-map reference. Earlier manifests and raw
 attempts are preserved. The three development runs questioned in #118 passed;
 their expected fault-injection diagnostics do not make them failed attempts.
+
+
+### Qualified failures and atomic guard settlement
+
+Private discovery provenance distinguishes ordinary-file failures from link-origin
+failures and unresolved discovery scopes. Revalidating a failed link cannot erase
+its origin when the path becomes regular. A proven ordinary-file failure with no
+uncertain link membership withholds its own scope without fencing unrelated
+external rows. Unreadable scopes and lost origins remain conservative. Public
+adapter signatures are unchanged.
+
+The private coordination lock now carries a version-1 transaction state. An empty
+lock remains compatible with historical format-3 exports; malformed, unknown, or
+active state rejects both preparation and verification. Active ownership is
+synchronized before publishing a journal. Journal and guard are claimed through
+exclusive renames into history and their captured identities are verified there.
+Unexpected captures are preserved and restoration is exclusive. A hard termination
+between guard claim and validation therefore remains blocked even if both public
+marker names are absent. Complete state is synchronized only after successful
+claims and directory synchronization; `settled` is appended afterward. No manifest
+or recipe migration is required. Do not delete coordination state to bypass recovery.
+
+Guard/journal inspection failures identify their history and coordination locations.
+Rollback inspection errors describe an unverified capture, rather than asserting
+that an editor changed it. Completed rollback reports the original operation
+failure separately; failures after a committed preparation are post-settlement
+diagnostics. Late termination preserves the completed outcome and first signal.
+Every failed-workload exit is normalized to 1 through 255, or 2 otherwise; a bare
+`SystemExit(0)` in a failure path is not a valid measurement.
+
+Reuse caches validated manifest bytes and mode maps, while still checking receipt
+identity and live outputs before acceptance. A rejected mode produces a candidate-
+specific record containing only retained artifacts. JSON is written to a retained
+`<index>.rejected.partial` and exclusively published as `<index>.rejected.json`
+after successful writing. Failed metadata publication identifies both retained
+locations and the candidate; partial bytes are never presented as complete JSON.
+
+The project-drift check requires Python 3.11 or newer for standard-library TOML
+parsing, reads only `[tools].xcodegen`, and accepts a string or version table. Missing
+or failing XcodeGen prints the pinned installation instructions before mutation.
+These changes have focused functional validation only. Targeted measurements and
+the three full Release comparison pairs are omitted by explicit user selection;
+there is no new local 10% performance-acceptance claim. Historical measurements
+remain separate evidence and are not reclassified by this follow-up.

@@ -376,7 +376,9 @@ public actor IndexCoordinator {
                     uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
                 }
                 let type = (try? FileManager.default.attributesOfItem(atPath: failure.failure.path)[.type]) as? FileAttributeType
-                if unknownOwnership || type != .typeRegular { uncovered.insert(.init(components: ["\0external"], caseSensitive: true)) }
+                let uncertainLink = failure.failure.origin == .link || priorEntries.contains(where: \.unknownOwnership)
+                let uncertainScope = failure.failure.origin == .unresolvedScope && type != .typeRegular
+                if uncertainLink || uncertainScope { uncovered.insert(.init(components: ["\0external"], caseSensitive: true)) }
             }
         }
         return uncovered

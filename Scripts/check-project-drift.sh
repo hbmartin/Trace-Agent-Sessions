@@ -6,16 +6,28 @@ trace_root="$(cd "${script_dir}/.." && pwd)"
 
 cd "${trace_root}"
 expected_version="$(python3 - "${trace_root}/.mise.toml" <<'PY_VERSION'
-import re
 import sys
 from pathlib import Path
-versions = re.findall(r'(?m)^xcodegen\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*$', Path(sys.argv[1]).read_text())
-if len(versions) != 1:
-    raise SystemExit("Expected one pinned XcodeGen version in .mise.toml")
-print(versions[0])
+try:
+    import tomllib
+except ImportError:
+    raise SystemExit("Project drift verification requires Python 3.11 or newer (tomllib); put a supported python3 on PATH")
+try:
+    tools = tomllib.loads(Path(sys.argv[1]).read_text()).get('tools', {})
+    version = tools.get('xcodegen')
+    if isinstance(version, dict):
+        version = version.get('version')
+    if not isinstance(version, str) or not version:
+        raise ValueError("Expected a pinned [tools].xcodegen string or version table")
+except (OSError, ValueError, AttributeError) as error:
+    raise SystemExit("Could not read XcodeGen pin: " + str(error))
+print(version)
 PY_VERSION
 )"
-actual_version="$(xcodegen --version)"
+if ! actual_version="$(xcodegen --version 2>&1)"; then
+  echo "error: XcodeGen ${expected_version} is required but could not run: ${actual_version}. Run mise install, then mise exec -- Scripts/check-project-drift.sh" >&2
+  exit 2
+fi
 if [[ "${actual_version}" != "Version: ${expected_version}" ]]; then
   echo "error: XcodeGen ${expected_version} is required; found '${actual_version}'. Run mise install, then mise exec -- Scripts/check-project-drift.sh" >&2
   exit 2

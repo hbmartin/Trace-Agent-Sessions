@@ -167,6 +167,7 @@ launching another build against the same database.
 - macOS 15 or later on Apple silicon
 - Xcode 26.3 or later
 - mise, with the pinned XcodeGen 2.46.0 installed
+- Python 3.11 or newer for the project-drift check (standard-library TOML parsing)
 - Git submodules initialized recursively
 
 ### Build

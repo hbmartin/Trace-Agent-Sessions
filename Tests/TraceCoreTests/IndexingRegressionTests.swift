@@ -8,6 +8,39 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    func testOrdinaryDiscoveryFailureDoesNotFenceUnrelatedExternalDeletion() async throws {
+        for warm in [false, true] {
+            for publicFailure in [false, true] {
+                let parent = try directory(), root = parent.appendingPathComponent("root")
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                let target = parent.appendingPathComponent("external.txt")
+                let alias = root.appendingPathComponent("alias.jsonl")
+                let ordinary = root.appendingPathComponent("ordinary.jsonl")
+                try Data(line(1).utf8).write(to: target)
+                try Data(line(2).replacingOccurrences(of: "\"sessionId\":\"session\"", with: "\"sessionId\":\"ordinary\"").utf8).write(to: ordinary)
+                try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+                let source = OrdinaryDiscoveryFailureSource(root: root)
+                let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+                let initial = IndexCoordinator(database: database, sources: [source])
+                await initial.indexAll(scope: .proseOnly)
+                let seed = try await database.sessions()
+                XCTAssertEqual(Set(seed.map(\.sourcePath)), [target.path, ordinary.path])
+                let reference = try XCTUnwrap(seed.first { $0.sourcePath == target.path }?.navigationReference)
+                try FileManager.default.removeItem(at: alias)
+                let coordinator = warm ? initial : IndexCoordinator(database: database, sources: [source])
+                for _ in 0..<3 {
+                    if !publicFailure { try Data(line(2).utf8).write(to: ordinary) }
+                    source.fail(ordinary, publicFailure: publicFailure)
+                    let update = await coordinator.indexAllResult(scope: .proseOnly)
+                    XCTAssertEqual(update.failedFiles, 1)
+                    let rows = try await database.sessions()
+                    XCTAssertEqual(rows.map(\.sourcePath), [ordinary.path], "warm=\(warm) public=\(publicFailure)")
+                    XCTAssertTrue(try XCTUnwrap(update.navigationCoverage).covers(reference))
+                }
+            }
+        }
+    }
+
     func testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory() async throws {
         let parent = try directory()
         let actual = parent.appendingPathComponent("actual")
@@ -9604,6 +9637,39 @@ private final class AdmissionRaceSource: SessionSource {
         let result = try base.discoverResult(scopedTo: paths)
         let action = mutation.withLock { value in let action = value; value = nil; return action }
         try action?()
+        return result
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary)
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialSessionID: String?) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary, initialSessionID: initialSessionID)
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialContext: SourceReadContext) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary, initialContext: initialContext)
+    }
+    func hydrate(fileURL: URL, format: SourceFormat, locator: RecordLocator) throws -> HydratedMessage {
+        try base.hydrate(fileURL: fileURL, format: format, locator: locator)
+    }
+}
+
+private final class OrdinaryDiscoveryFailureSource: SessionSource {
+    let base: ClaudeCodeSource
+    private let failure = OSAllocatedUnfairLock<(URL, Bool)?>(initialState: nil)
+    init(root: URL) { base = ClaudeCodeSource(roots: [root]) }
+    func fail(_ path: URL, publicFailure: Bool) { failure.withLock { $0 = (path, publicFailure) } }
+    var agent: AgentKind { base.agent }
+    var roots: [SourceRoot] { base.roots }
+    var supportsFileScopedDiscovery: Bool { base.supportsFileScopedDiscovery }
+    func discover() throws -> [DiscoveredSourceFile] { try base.discover() }
+    func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult {
+        let result = try base.discoverResult(scopedTo: paths)
+        guard let (path, publicFailure) = failure.withLock({ $0 }) else { return result }
+        if publicFailure {
+            return .init(files: result.files.filter { $0.url.path != path.path },
+                failures: result.failures + [.init(agent: agent, root: roots[0].url, path: path.path, message: "ordinary discovery fault")])
+        }
+        try FileManager.default.removeItem(at: path)
         return result
     }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> {

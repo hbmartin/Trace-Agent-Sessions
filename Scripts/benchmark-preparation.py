@@ -13,6 +13,8 @@ import tempfile
 import threading
 import time
 from unittest.mock import patch
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from benchmark_workload_bundle import _failure_exit_code
 
 
 class PhysicalUsage(ctypes.Structure):
@@ -120,8 +122,12 @@ def workload(args):
         expected = original if args.mode == 'rollback' else prepared
         if any(path.read_bytes() != expected for path in paths):
             raise ValueError('Preparation output correctness failed')
-        if (root / '.trace-benchmark-preparation.pending.json').exists():
-            raise ValueError('Preparation left unfinished recovery')
+        for marker in ['.trace-benchmark-preparation.pending.json', '.trace-benchmark-preparation.settling.json']:
+            path = root/marker
+            if path.exists() or path.is_symlink():
+                raise ValueError('Preparation left unfinished recovery: ' + str(path))
+        if hasattr(module, '_verify_preparation_state'):
+            module._verify_preparation_state(root)
         if hasattr(module, 'verify_preparation') and args.mode != 'rollback':
             module.verify_preparation(root, name='measurement')
         # Release all payload-sized Python collections before retained sampling.
@@ -155,16 +161,16 @@ def preparation_exit_code(error):
     if failure_type is not None and isinstance(error, failure_type):
         code = getattr(error, 'exit_code', None)
         if code is not None:
-            return code or 2
+            return _failure_exit_code(code)
         interruption = getattr(error, 'interruption', None) or getattr(error, 'original', None)
         if isinstance(interruption, KeyboardInterrupt):
             return 128 + getattr(interruption, 'signum', 2)
         if isinstance(interruption, SystemExit):
             code = interruption.code
-            return (code or 2) if isinstance(code, int) else 2 if code is None else 1
+            return _failure_exit_code(code)
         return 2
     if isinstance(error, SystemExit):
-        return error.code if isinstance(error.code, int) else 0 if error.code is None else 1
+        return _failure_exit_code(error.code)
     if isinstance(error, KeyboardInterrupt):
         return 128 + getattr(error, 'signum', 2)
     return 2

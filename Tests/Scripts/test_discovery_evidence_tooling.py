@@ -95,7 +95,7 @@ class DiscoveryEvidenceToolingTests(unittest.TestCase):
         source.chmod(0o640)
         original = bundle._persist_at
         def persist(fd, name, data, mode):
-            if name.endswith('.rejected.json') and metadata_error:
+            if name.endswith('.rejected.partial') and metadata_error:
                 raise OSError('rejection metadata disk full')
             original(fd, name, data, mode)
             if name.endswith('.candidate'):
@@ -130,7 +130,9 @@ class DiscoveryEvidenceToolingTests(unittest.TestCase):
         with modes, self.assertRaisesRegex(ValueError, 'preserve.*permissions') as caught:
             bundle.commit_preparation(root, [(source, b'candidate')], [], {}, name='test')
         self.assertIn('rejection metadata disk full', str(caught.exception))
-        self.assertIn('candidate', str(caught.exception))
+        candidate = next(root.glob('.trace-benchmark-history/*/*.candidate'))
+        self.assertIn(str(candidate), str(caught.exception))
+        self.assertEqual(candidate.read_bytes(), b'candidate')
         self.assertEqual(source.read_bytes(), b'original')
         self.assertEqual(len(list(root.glob('.trace-benchmark-history/*/*.candidate'))), 1)
         self.assertFalse((root/bundle._PENDING_NAME).exists())
@@ -162,6 +164,38 @@ class DiscoveryEvidenceToolingTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((root/'generated').exists())
         self.assertIn('2.46.0', result.stdout)
+
+    def test_pin_parser_obeys_tables_comments_and_version_objects(self):
+        for config in ['[tools]\nxcodegen = "2.46.0" # pinned\n',
+                       '[tools]\nxcodegen = {version = "2.46.0"}\n[other]\nxcodegen = "wrong"\n']:
+            root, result = self.generator_fixture('2.46.0')
+            (root/'.mise.toml').write_text(config)
+            result = subprocess.run(['bash', str(root/'Scripts/check-project-drift.sh')],
+                env=dict(os.environ, PATH=str(root/'bin')+':'+os.environ['PATH']), capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_invalid_pin_is_rejected_before_generation(self):
+        for config in ['[other]\nxcodegen = "2.46.0"\n', '[tools]\nxcodegen = [broken\n']:
+            root, _ = self.generator_fixture('2.46.0')
+            (root/'generated').unlink()
+            (root/'.mise.toml').write_text(config)
+            result = subprocess.run(['/bin/bash', str(root/'Scripts/check-project-drift.sh')],
+                env=dict(os.environ, PATH=str(root/'bin')+':'+os.environ['PATH']), capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('XcodeGen pin', result.stderr)
+            self.assertFalse((root/'generated').exists())
+
+    def test_missing_generator_prints_installation_hint(self):
+        root, _ = self.generator_fixture('2.46.0')
+        (root/'generated').unlink()
+        (root/'bin/xcodegen').unlink()
+        (root/'bin/python3').symlink_to(sys.executable)
+        (root/'bin/dirname').symlink_to('/usr/bin/dirname')
+        result = subprocess.run(['/bin/bash', str(root/'Scripts/check-project-drift.sh')],
+            env=dict(os.environ, PATH=str(root/'bin')), capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('mise install', result.stderr)
+        self.assertFalse((root/'generated').exists())
 
     def test_duplication_exclusion_is_limited_to_historical_fixtures(self):
         content = (ROOT/'.sonarcloud.properties').read_text()
