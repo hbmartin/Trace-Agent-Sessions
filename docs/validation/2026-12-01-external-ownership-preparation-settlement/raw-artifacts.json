@@ -1,0 +1,752 @@
+{
+  "availability": "local-only; not downloadable repository/CI artifacts",
+  "root": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup",
+  "selection": "Top-level commands, receipts, logs, drivers, frozen inputs, verified tools/vendor and product reports present at evidence generation. Build trees are described by frozen inputs and commands. Later publication receipts are outside this immutable inventory.",
+  "files": [
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-native-build.json",
+      "bytes": 964,
+      "sha256": "bb113fed7c7e9f522bf2443a99cf3c2bff57a938b6e1be7117429a5bfcc7740c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-native-build.log",
+      "bytes": 530651,
+      "sha256": "10ba767fbd4b33c4fd7f278253f19818ea0c1191727390d7ff3a514ac1a306f9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-native-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-native-regression.json",
+      "bytes": 1165,
+      "sha256": "05f66f71f404ac7cc54757e5b62e56d638fcc5a96a96a33ce01efc9d19ef127b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-native-regression.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-native-regression.stderr",
+      "bytes": 11291,
+      "sha256": "68bb8c1940e4e6b9ee752027a8451fcce408f620b6dd6ce2cfbc928f00e75b48"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-script-contracts.json",
+      "bytes": 447,
+      "sha256": "592f09b22df00798831e6fae86d3e418e6d9f5a5722e24399e27768272698119"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-script-contracts.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-script-contracts.stderr",
+      "bytes": 18713,
+      "sha256": "1c6e0707be1255400013173e815609c3ed4470adb9a970caf0a099d93e3baf09"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-candidate-build.json",
+      "bytes": 963,
+      "sha256": "71cf7e7d8522db077780fb5880f5d506ad53a3f98aac624d225e8fc0518a78ee"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-candidate-build.log",
+      "bytes": 340141,
+      "sha256": "1cabe2d275c04178b2a52f9c5c4270829e81a90767f90bac340f2788712450d9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-candidate-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-contracts-2.json",
+      "bytes": 447,
+      "sha256": "6f3bcc5a320be2f44e23b3ebf97ae395c809cee9f1eac2e6c8eaa356c9f66f4d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-contracts-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-contracts-2.stderr",
+      "bytes": 117,
+      "sha256": "463202c77dee265b2bb3528aad75d66e1e208237c7d9ea530b9c523741d7b7c6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-core-groups.json",
+      "bytes": 1037,
+      "sha256": "a280c0bf79dd5267408d772e6fab316b722fd5f830f5d588bb48648d69e1fea8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-core-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-core-groups.stderr",
+      "bytes": 108331,
+      "sha256": "074ee820288ab455f45038eb9842fc4ee19f565f3e1d426ace1870d8a03b33c8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-evidence-2.json",
+      "bytes": 442,
+      "sha256": "54a6b9ac411480717740da35026e34456f8af1829d61e7f3ea28796b0a0cc7d5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-evidence-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-evidence-2.stderr",
+      "bytes": 111,
+      "sha256": "9f906c3cd8fd3338d4a7975aa8df384b2d96c760f23399f994d5405054a5adc2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-final-contracts.json",
+      "bytes": 447,
+      "sha256": "3182772daa89d7c261b9e3a2ea900fe7e6e228bb4609b2d1f5a1d6628e4bfa4b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-final-contracts.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-final-contracts.stderr",
+      "bytes": 118,
+      "sha256": "7b463216f90894d621ce0941a2d2f82f290811a72962ad9d4c5fc10d999bbafc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-preparation-2.json",
+      "bytes": 429,
+      "sha256": "dcd74be86f26f3b1a328f923d2e0bee8d4ed3409787b285358135323a8840159"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-preparation-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-preparation-2.stderr",
+      "bytes": 169,
+      "sha256": "c310802690b67d0732dcb7a48c7ce892ec12962a98077708c0e9bd20943fa459"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-scripts-1.json",
+      "bytes": 390,
+      "sha256": "b03496e696884b3d131c611ebc419a40aa1098cebeb1c72764784132b197d137"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-scripts-1.log",
+      "bytes": 3314,
+      "sha256": "5b42cadc457503b4795b698ef627e03dd47623089e21ec67af8d8b7dee756e12"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-scripts-1.stderr",
+      "bytes": 5964,
+      "sha256": "7791ced730ae1b930a8909e55c415a097f39b62292defa909f573c4bf0e1fec2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-app-groups.json",
+      "bytes": 2078,
+      "sha256": "6a3c7309be2f5ade24074b724d073a1cc0a1ff8a5fea6e715b6e75c262ccfe61"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-app-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-app-groups.stderr",
+      "bytes": 4521,
+      "sha256": "ee4cd92e23704fe47fdd5f2923e2ba0eb3385cfe9c11479f2f51119e14e88307"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-core-groups.json",
+      "bytes": 1035,
+      "sha256": "26a09a27274e65c02e34254624793ad08bcb1effea18441e1ff68fb740512146"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-core-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-core-groups.stderr",
+      "bytes": 108331,
+      "sha256": "e714f49786147295ea7147b43f465619784b81e0544420520b082f8168b46e65"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-debug-build.json",
+      "bytes": 963,
+      "sha256": "49459f25dbc9ca2ef2f4c7dfb0b2872d1a541eb7eb72fb04e60d622bad680cec"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-debug-build.log",
+      "bytes": 178110,
+      "sha256": "be139c993522447f12d3c70c1697a1c201ac590eea4a606f284be682a14cc5b2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-debug-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-debug-network.json",
+      "bytes": 464,
+      "sha256": "e10d64f5256e0b942d98222bc0f4c9159f561a103331db56db099f10e99a426e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-debug-network.log",
+      "bytes": 235,
+      "sha256": "65002c72e8dfca726d66fa00ff4b836a503dd420053bcbdb2f3788a9e5c2d266"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-debug-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-debug-signature.json",
+      "bytes": 434,
+      "sha256": "bcf3561f6d29765f62002e46f1e4a7a9c8970f7d49d39eadc7c5b08fec369d59"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-debug-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-debug-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-external-client.json",
+      "bytes": 900,
+      "sha256": "218010be60501ad6a7e87b888131557b47572d64674be5bbe9357d2e31b6187d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-external-client.log",
+      "bytes": 403892,
+      "sha256": "978d790e426d91d2697687a4f16ce82307d36bb1458b12cfd67679f73fc7ffad"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-external-client.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-1.json",
+      "bytes": 447,
+      "sha256": "a0f887fcc9c137754e106027849f957f60674b1a36e8398f044107f9dfdb554b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-1.stderr",
+      "bytes": 118,
+      "sha256": "969b701713f6bf51ede30f46781b4203c17c22394b7990c28326dd6cd664f483"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-2.json",
+      "bytes": 447,
+      "sha256": "2a22462f6a8b1c813b287d254c51bc58acc091c5146b702d7eb43980ce849c20"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-2.stderr",
+      "bytes": 118,
+      "sha256": "69bea8018ea059ec57a716e11d1df21d7236d4863c2e6a46eb7f650079f3e76f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-3.json",
+      "bytes": 447,
+      "sha256": "2a34eda400690fec3d43b6f3a3c18d24fd69de4d0e3dd083b497d2af9efe55c6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-3.stderr",
+      "bytes": 118,
+      "sha256": "75ff09bd1558ab98ef1b9064378d2494d04aac17ed38830d88133559b6dd2a7f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-4.json",
+      "bytes": 446,
+      "sha256": "8971da2ec65486b25d1887d29cb6f160a27a9e1a6fba9413a581a3f85a83f0bc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-4.stderr",
+      "bytes": 118,
+      "sha256": "dc1c70ccd8178383f3a00e32b471823c02a985a4385a60948d0c5fe9d3aba2cb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-5.json",
+      "bytes": 446,
+      "sha256": "42c94caad4bd479862581767cf9a9d539d6ab0ac040a200d8e1324e7fd3d5d80"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-contracts-5.stderr",
+      "bytes": 118,
+      "sha256": "dc1c70ccd8178383f3a00e32b471823c02a985a4385a60948d0c5fe9d3aba2cb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-1.json",
+      "bytes": 3213,
+      "sha256": "ee541362497d3fb9d25cd2b9c03d3127155e967a7ddb3345e6ed6a20e6fb2893"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-1.stderr",
+      "bytes": 7490,
+      "sha256": "6c02af0ef931a011f24d4da8236f64b59bcef783bace5b0a2ec87bd878950b38"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-2.json",
+      "bytes": 3213,
+      "sha256": "08b57b5e3226208ded2761c591ac0ba659bb27f5ddb174d0cdf62c62b818a505"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-2.stderr",
+      "bytes": 7490,
+      "sha256": "a65fadf9973589d13f56d20b3b131989e9b056457077dc8a6635f7a0dbdb4f36"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-3.json",
+      "bytes": 3213,
+      "sha256": "95a47a1c02b2eb397c8f58b10061b1e1a0ff290ec8c2d68e39a12cd4e8218694"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-3.stderr",
+      "bytes": 7490,
+      "sha256": "021bce55f7a4d4a6a8ae41a40a9f5f9f63c4c1464c1be8b760509112aaa3855a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-4.json",
+      "bytes": 3213,
+      "sha256": "24272c7e73917ef8623e147a71d5f8c7c3c01eb6c52ace509ddbfab8917b3afb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-4.stderr",
+      "bytes": 7490,
+      "sha256": "183483e93a59a4c2f14dd23769fd8e030e29cee14b40781ded26f5c7d4c63c64"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-5.json",
+      "bytes": 3212,
+      "sha256": "8559690e3f96c44f76a14486a711a079b09a755fc10c303af2fb0e898bd76da5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-core-5.stderr",
+      "bytes": 7490,
+      "sha256": "71bba32765e57c000ace0df806161e158a3b057ce64c8acb36a695506e3e5acc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-1.json",
+      "bytes": 440,
+      "sha256": "efb491bc705c8ddc20024783e1854c8c7e9af4800d1d8a01a057e280fe908fb4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-1.stderr",
+      "bytes": 111,
+      "sha256": "049a2b776565b1b3ecd5acbce6e71e99a39e1641345c2724c4f0940ba5d3e932"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-2.json",
+      "bytes": 442,
+      "sha256": "080a4ece02cc489cb9232ec954d26757158e22df6112a377a6136d5bd9b4344a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-2.stderr",
+      "bytes": 111,
+      "sha256": "93ef6725727ad19d33b1d235754872a40aea2ff2b53a87b1ec65ea7ac2c724b2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-3.json",
+      "bytes": 440,
+      "sha256": "1b03688827ea154a7c2cf9b4d3cdc7b3a471f41010b6b125d1ca307c7d43e9a9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-3.stderr",
+      "bytes": 111,
+      "sha256": "854bcfdf5eedd4de6616284089ac50c3f1e5add6b605c2a88ac8a7b326207cd2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-4.json",
+      "bytes": 442,
+      "sha256": "760b178a337d746df10e9b09fa4973d66e1672d55b9d257c8a0f470d1c728970"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-4.stderr",
+      "bytes": 111,
+      "sha256": "f353745d54d04c7fc7afe1b94891913624b1a7e32b2dc40b7563c6daae600364"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-5.json",
+      "bytes": 442,
+      "sha256": "665fbf6f668de9034df1990eef5f12e7f3bd9608f44272587f925244efbe551f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-evidence-5.stderr",
+      "bytes": 111,
+      "sha256": "853ac4a592e92c4a5879d4c7ffc57e699d4c2f57a2e4cb7095b313006b6acddf"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-1.json",
+      "bytes": 429,
+      "sha256": "579ab331cd0d1ac799e3c3e68dbe8386fc6d40d6a13c7b763baf744a260b360a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-1.stderr",
+      "bytes": 169,
+      "sha256": "41d494a3cca138ce264a1440090e8bc879b6bb2019ff79968119b51ed4086d03"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-2.json",
+      "bytes": 429,
+      "sha256": "78313619e9da0d47f2348a1167fca866d9a44fa21d4727171c387a61392f304a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-2.stderr",
+      "bytes": 169,
+      "sha256": "1ae6ef4985daa04e846a6bef67e1cf727ff70f5e09f4ae9050195df970d9e656"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-3.json",
+      "bytes": 429,
+      "sha256": "8f25c24c978747d6cb29055dece1e902945328d18a90a35032b0e869c92aec1e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-3.stderr",
+      "bytes": 169,
+      "sha256": "73c2415c7770e36a7cd9904b862d7ca98aecc4ad6d746bee14c5ae42ae9c4bf4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-4.json",
+      "bytes": 429,
+      "sha256": "0e2cccca980f6dfcaf0b12ae99c5cff1565461083a12d671d4014e5fb7aad775"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-4.stderr",
+      "bytes": 169,
+      "sha256": "5895bd8c80ae49a2077c71e4d090e5da93fed3e89627f142c89f0230faaf3831"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-5.json",
+      "bytes": 429,
+      "sha256": "211d404c5e8d7280dd74fabe6a818a8d9968dd4d6e93ef8aeb53be63d19b1841"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-ownership-preparation-5.stderr",
+      "bytes": 169,
+      "sha256": "cd0d4140a52a2a161850da4660de4e61cf784ea57553feaa42847ceb8dca71f5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-pinned-whitespace.json",
+      "bytes": 385,
+      "sha256": "4a02bf5afac84c40356160a4bd682f66f7d22ac38f7da8fceea38bd809b6813a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-pinned-whitespace.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-pinned-whitespace.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-private-var-supplement.json",
+      "bytes": 1665,
+      "sha256": "ef5ea707cb8bfaeb60be992904ae5e149d822d39c56bcaeeb62d88f7ffdc0091"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-private-var-supplement.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-private-var-supplement.stderr",
+      "bytes": 3251,
+      "sha256": "5e731a3075fb192681eba27c58aa23e9d32d5e8c231091d8a8d7f780039edb7b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-project-drift.json",
+      "bytes": 1657,
+      "sha256": "7138b3f9fed3aff736349ba320224ee84d79a7f9507dd9c425ef66018fbe95a6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-project-drift.log",
+      "bytes": 49,
+      "sha256": "ea9a5a92e29a701807170518e51ee67633ffb50d837c9f3d8c8cf8c5fd6649b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-project-drift.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-app-build.json",
+      "bytes": 879,
+      "sha256": "b43d6626f87e61fc16f2d3978af331f0087098020cf0ab129f675d8f5245e9de"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-app-build.log",
+      "bytes": 415069,
+      "sha256": "a700f1b29e1a7463702353d7d222f380238a0ed1570ef27d7d9a882e531068f1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-app-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-behavior.json",
+      "bytes": 4059,
+      "sha256": "35a5ed142783fe16130f4514984afdd041d6959d07c937233989ab47a45e6472"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-behavior.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-behavior.stderr",
+      "bytes": 8968,
+      "sha256": "f72e0ee95a9bf3b4b767b7519e902d4c5a032c6d9c01357691911a135bb4b051"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-core-build.json",
+      "bytes": 1248,
+      "sha256": "b1c8ff6b686cdbae9e04f786f81841c746c671ae56b277f677b295ae26ccd108"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-core-build.log",
+      "bytes": 866271,
+      "sha256": "87c453bc886250c2e93519fe7d6a44e94a5df414f4d2feda60108ed093900a3f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-core-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-network.json",
+      "bytes": 468,
+      "sha256": "1c41108fc1cda998509b467b37e94165f60b6e0a9237ba489d3527de394a7b1b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-network.log",
+      "bytes": 239,
+      "sha256": "60dbc68f1e796ca84d8476701b07b764465c4a8f340a2d5e113ef55efb742458"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-signature.json",
+      "bytes": 439,
+      "sha256": "36a932380d32fccf37cb1ec633df953eb368a35676b3ca49a140e2e3889de67d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-release-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-scripts-all.json",
+      "bytes": 389,
+      "sha256": "c88a3ab0589ffaa40edbafacf0802009b9dcc1ab38d0aea9a174aa6f821091ef"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "9ad82ee5fc84597651b5068ffe06836223717e3fcac82e96072b2000db287f59"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-scripts-all.stderr",
+      "bytes": 3806,
+      "sha256": "9f8a08a3453f6bb464374df6b6c9cafe2a0261c15550ad7f6aedce00ce4a04e0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-signing-settings.json",
+      "bytes": 648,
+      "sha256": "61bce8522ca432b2e5ce2e61ab1651dc17f0b68111f89cf425842ffc87c67b18"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-signing-settings.log",
+      "bytes": 61,
+      "sha256": "992ca313463e20c569af3dddcc2693d5a068e8e4e4ab605eee35656ca4b5bdce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/final-signing-settings.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/freeze-and-validate.py",
+      "bytes": 3737,
+      "sha256": "56754f15babcb0184142fac56c669261db3595007546e2d7e5d9500c86a63350"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/freeze.json",
+      "bytes": 18459,
+      "sha256": "1e6b2e7ab1d1a7e139d3f4c0d459e3ab643faf704ffb6c013f331863746c46f5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/negative-native-inputs.json",
+      "bytes": 670,
+      "sha256": "d43404893b4ebd0ecc73bbb8709ffaf778aab8ad1e11a801a738cd5f12ab9475"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/run-job.py",
+      "bytes": 1350,
+      "sha256": "2f7ffd44ec5c1b5ce35e5b91422637d70a8f7eb1bb38c00c38fb8af5822523cc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/start.json",
+      "bytes": 880,
+      "sha256": "44db5b5c246c23b977c7bbe7a834f1560249ce30bb3ead2c49adf7a1fe046280"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/tested-products.json",
+      "bytes": 2094,
+      "sha256": "92cae862a4422144cfb59a22a3377c51a575f31a7502e2cc4f7b43d60c74691d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/tool-inputs.json",
+      "bytes": 338,
+      "sha256": "fe560e71136d0ab5cf2fde34fd423011df371f3ed002550e61a8b03c8672fc1a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/validation-complete.json",
+      "bytes": 132,
+      "sha256": "1c80dd6f05fee0bd2830103208f1297510d37c6a79dfe84b4015d2a1b9cd3fc6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/validation-selection.json",
+      "bytes": 35459,
+      "sha256": "d4fded0cb01b5ba733f46b902e1c45f81a9e2bcb30da0445c8c3a5942c1e9929"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/vendor-verification.json",
+      "bytes": 989,
+      "sha256": "d5fb7e99859de1027d42e0b575b10da8023e0aaf70887d7dda20ffabd40f907d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/write-evidence.py",
+      "bytes": 12884,
+      "sha256": "0ca9b9579e176ce6448950fe015dcbbffd2e687248d35edd0d2bdf85173b2bff"
+    }
+  ]
+}
