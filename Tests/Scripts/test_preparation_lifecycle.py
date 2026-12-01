@@ -258,6 +258,31 @@ class PreparationLifecycleTests(unittest.TestCase):
         self.assertEqual(pending.read_bytes(), b'foreign marker')
         self.assertEqual(source.read_bytes(), b'original')
 
+    def test_event_close_failure_preserves_original_operation_error(self):
+        root, source = self.fixture()
+        original_open, original_close, original_rename = b.os.open, b.os.close, b._rename_at
+        event_descriptors = []
+        def opening(name, *args, **kwargs):
+            descriptor = original_open(name, *args, **kwargs)
+            if name == 'events.jsonl':
+                event_descriptors.append(descriptor)
+            return descriptor
+        def closing(descriptor):
+            original_close(descriptor)
+            if descriptor in event_descriptors:
+                raise OSError('event close result')
+        def renaming(sfd, name, dfd, destination, flags):
+            if destination == 'later':
+                raise ValueError('original operation error')
+            return original_rename(sfd, name, dfd, destination, flags)
+        with patch.object(b.os, 'open', opening), patch.object(b.os, 'close', closing), \
+             patch.object(b, '_rename_at', renaming), self.assertRaises(b.PreparationError) as caught:
+            b.commit_preparation(root, [(source, b'prepared'), (root/'later', b'later')], [], {}, name='test')
+        self.assertIsInstance(caught.exception.original, ValueError)
+        self.assertIn('original operation error', str(caught.exception))
+        self.assertIn('event close result', str(caught.exception))
+        self.assertEqual(source.read_bytes(), b'original')
+
 
 if __name__ == '__main__':
     unittest.main()

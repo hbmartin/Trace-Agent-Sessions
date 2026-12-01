@@ -437,8 +437,16 @@ class _Preparation:
                 raise PreparationError(error, ['Committed output settlement did not complete'], self.journal, self.signals.first) from error
             return self.manifest
         finally:
+            original = sys.exc_info()[1]
             if self.event_fd is not None:
-                os.close(self.event_fd)
+                try:
+                    os.close(self.event_fd)
+                except BaseException as error:
+                    self.signals.remember(error)
+                    primary = original.original if isinstance(original, PreparationError) else original
+                    errors = list(original.errors) if isinstance(original, PreparationError) else []
+                    errors.append(repr(error))
+                    raise PreparationError(primary or error, errors, self.journal, self.signals.first) from original
 
     def normalized(self, item):
         value = _as_write(item)
