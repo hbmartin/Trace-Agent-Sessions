@@ -8,6 +8,60 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    func testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh() async throws {
+        for warm in [false, true] {
+            for refresh in [false, true] {
+                let parent = try directory()
+                let firstRoot = parent.appendingPathComponent("first")
+                let nextRoot = parent.appendingPathComponent("next")
+                let configured = parent.appendingPathComponent("configured")
+                for root in [firstRoot, nextRoot] { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+                try FileManager.default.createSymbolicLink(at: configured, withDestinationURL: firstRoot)
+                let original = parent.appendingPathComponent("original.txt")
+                let captured = parent.appendingPathComponent("captured.txt")
+                let gone = firstRoot.appendingPathComponent("gone.jsonl")
+                for file in [original, captured, gone] { try Data(line(1).utf8).write(to: file) }
+                var alias = firstRoot.appendingPathComponent("alias.jsonl")
+                try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: original)
+                let source = AdmissionRaceSource(base: ClaudeCodeSource(roots: [configured]))
+                let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+                let initial = IndexCoordinator(database: database, sources: [source])
+                await initial.indexAll(scope: .proseOnly)
+                let rows = try await database.sessions()
+                let reference = try XCTUnwrap(rows.first { $0.sourcePath == original.path }?.navigationReference)
+                try FileManager.default.removeItem(at: gone)
+                try FileManager.default.removeItem(at: alias)
+                let coordinator = warm ? initial : IndexCoordinator(database: database, sources: [source])
+                for pass in 0..<3 {
+                    if refresh && pass == 1 {
+                        try FileManager.default.removeItem(at: configured)
+                        try FileManager.default.createSymbolicLink(at: configured, withDestinationURL: nextRoot)
+                        alias = nextRoot.appendingPathComponent("alias.jsonl")
+                        source.refreshRoots([configured])
+                    }
+                    try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: captured)
+                    let currentAlias = alias
+                    source.arm { try FileManager.default.removeItem(at: currentAlias) }
+                    let update = await coordinator.indexAllResult(scope: .proseOnly)
+                    let retained = try await database.sessions()
+                    XCTAssertEqual(update.failedFiles, 1)
+                    XCTAssertTrue(retained.contains { $0.sourcePath == original.path }, "warm=\(warm), refresh=\(refresh), pass=\(pass)")
+                    XCTAssertFalse(retained.contains { $0.sourcePath == gone.path })
+                    XCTAssertFalse(try XCTUnwrap(update.navigationCoverage).covers(reference))
+                }
+                let settled = await coordinator.indexAllResult(scope: .proseOnly)
+                let final = try await database.sessions()
+                XCTAssertFalse(final.contains { $0.sourcePath == original.path })
+                XCTAssertTrue(try XCTUnwrap(settled.navigationCoverage).covers(reference))
+                XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+                #if DEBUG
+                let state = await coordinator.linkMembershipStateForTesting(root: source.roots[0])
+                XCTAssertEqual(state.count, 0)
+                #endif
+            }
+        }
+    }
+
     func testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces() async throws {
         for warm in [false, true] {
             for external in [false, true] {
@@ -9389,9 +9443,11 @@ private struct CapturedDiscoverySource: SessionSource {
 }
 
 private final class AdmissionRaceSource: SessionSource {
-    let base: ClaudeCodeSource
+    private let source: OSAllocatedUnfairLock<ClaudeCodeSource>
+    var base: ClaudeCodeSource { source.withLock { $0 } }
     private let mutation = OSAllocatedUnfairLock<(@Sendable () throws -> Void)?>(initialState: nil)
-    init(base: ClaudeCodeSource) { self.base = base }
+    init(base: ClaudeCodeSource) { source = .init(initialState: base) }
+    func refreshRoots(_ roots: [URL]) { source.withLock { $0 = ClaudeCodeSource(roots: roots) } }
     var agent: AgentKind { base.agent }
     var roots: [SourceRoot] { base.roots }
     var supportsFileScopedDiscovery: Bool { base.supportsFileScopedDiscovery }

@@ -127,7 +127,7 @@ b.commit_preparation(root,[b.PreparedWrite.capture(source,b'changed')],[],{},nam
                 bundle.commit_preparation(root,[(source,b'changed')],[],{'layout':'test'},name='test')
             self.assertEqual(path.read_bytes(),original)
 
-    def test_rollback_removes_only_created_empty_directories(self):
+    def test_rollback_retains_created_directories_and_preserves_unrelated_entries(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp).resolve(); scripts=root/'Scripts'; scripts.mkdir(); retained=scripts/'keep'; retained.write_bytes(b'keep')
             source=root/'source'; source.write_bytes(b'original'); helper=scripts/'new'/'nested'/'helper'
@@ -138,7 +138,11 @@ b.commit_preparation(root,[b.PreparedWrite.capture(source,b'changed')],[],{},nam
             with patch.object(bundle,'_rename_at',replace), self.assertRaisesRegex(OSError,'injected failure'):
                 bundle.commit_preparation(root,[(source,b'new')],[(helper,b'helper')],{},name='test')
             self.assertEqual(source.read_bytes(),b'original')
-            self.assertTrue(scripts.is_dir()); self.assertEqual(list(scripts.iterdir()),[retained])
+            self.assertTrue(scripts.is_dir())
+            self.assertEqual(retained.read_bytes(), b'keep')
+            self.assertTrue(helper.parent.is_dir())
+            self.assertEqual(list(helper.parent.iterdir()), [])
+            self.assertFalse(helper.exists())
             self.assertFalse((root/'.trace-test-attempts').exists())
 
     def test_incomplete_recovery_has_clean_cli_error_and_retained_journal(self):

@@ -115,8 +115,22 @@ finally:original(signal.SIG_SETMASK,initial)
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);path=root/'Sources/TraceCore/Database/IndexDatabase.swift'
             path.parent.mkdir(parents=True);path.write_text(source);path.chmod(0o640)
-            with patch('benchmark_workload_bundle._rename_at', side_effect=PermissionError('injected replacement failure')):
-                with self.assertRaises(PermissionError):MODULE.prepare(root,layout='connection-matcher')
+            import benchmark_workload_bundle as bundle
+            real = bundle._rename_at
+            installed = []
+            def fail_later(sfd, source_name, dfd, target, flags):
+                if target == 'BenchmarkFixtureRoot.swift':
+                    self.assertNotEqual(path.read_text(), source)
+                    self.assertIn(MODULE.BEGIN, path.read_text())
+                    raise PermissionError('injected later install failure')
+                result = real(sfd, source_name, dfd, target, flags)
+                if target == path.name:
+                    installed.append(True)
+                return result
+            with patch.object(bundle, '_rename_at', fail_later), self.assertRaises(PermissionError):
+                MODULE.prepare(root, layout='connection-matcher')
+            self.assertTrue(installed)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
             self.assertEqual(path.read_text(),source)
             self.assertEqual(list(path.parent.glob('*.tmp')),[])
             MODULE.prepare(root,layout='connection-matcher')

@@ -125,6 +125,9 @@ def workload(args):
         if hasattr(module, 'verify_preparation') and args.mode != 'rollback':
             module.verify_preparation(root, name='measurement')
         # Release all payload-sized Python collections before retained sampling.
+        if failure is not None:
+            failure.__traceback__ = None
+        failure = None
         del outputs, paths
         gc.collect()
         time.sleep(2)
@@ -146,6 +149,16 @@ def workload(args):
                 'payloadCollectionsReleased': True, 'correct': True}
 
 
+def preparation_exit_code(error):
+    module = sys.modules.get(type(error).__module__)
+    failure_type = getattr(module, 'PreparationError', None)
+    if failure_type is not None and isinstance(error, failure_type):
+        return error.exit_code
+    if isinstance(error, KeyboardInterrupt):
+        return 128 + getattr(error, 'signum', 2)
+    return 2
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--module', type=Path, required=True)
@@ -160,7 +173,7 @@ def main():
         print(json.dumps({'correct': False, 'error': repr(error), 'revision': args.revision,
                           'mode': args.mode, 'count': args.count}), flush=True)
         print('Preparation workload failed: ' + repr(error), file=sys.stderr)
-        return 130 if isinstance(error, KeyboardInterrupt) else 2
+        return preparation_exit_code(error)
 
 
 if __name__ == '__main__':
