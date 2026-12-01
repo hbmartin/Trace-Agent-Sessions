@@ -988,7 +988,8 @@ public actor IndexCoordinator {
                     capturedScopes: scopes.map(\.scanPath),
                     failures: deduplicatedNormalizedDiscoveryFailures(failures),
                     uncoveredScopes: Self.uncoveredDiscoveryScopes(failures, root: root, context: mappingContext,
-                        scanned: Set(scopes.map(\.relativeScope)), links: linkMembership(for: root, in: mappingContext))
+                        scanned: Set(scopes.map(\.relativeScope)), links: linkMembership(for: root, in: mappingContext),
+                        exhaustiveMembership: false)
                 ))
             }
 
