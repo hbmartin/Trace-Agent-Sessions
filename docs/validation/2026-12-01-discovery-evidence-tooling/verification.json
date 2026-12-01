@@ -1,0 +1,786 @@
+{
+  "candidate": "d0ad8fd2c6284ebb53beff42fc12bc7bba7e4b1b",
+  "base": "0614260d5e763d82244351cc1f3774d6e333ba61",
+  "reviewedPR118": "a5dff7e2dbe2f55c804df661157562e26e93809e",
+  "sourceManifest": "source-hashes.json",
+  "checks": {
+    "final-debug-build": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "xcodebuild",
+        "build-for-testing",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "Trace",
+        "-configuration",
+        "Debug",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryDebug",
+        "-jobs",
+        "1",
+        "-skip-testing:TraceUITests",
+        "-skip-testing:TracePerformanceTests"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:04:19.717275+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 7.630525000015041
+    },
+    "final-core-groups": {
+      "command": [
+        "env",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests,TraceCoreTests.SessionFileSafetyTests,TraceCoreTests.SessionMetadataTests,TraceCoreTests.FSEventsWatcherTests,TraceCoreTests.SidecarDependencyTests",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:04:27.391081+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 35.786536125000566
+    },
+    "final-private-var-supplement": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "env",
+        "-u",
+        "TRACE_TEST_FIXTURE_ROOT",
+        "-u",
+        "TMPDIR",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testPrivateVarConfiguredRootKeepsDatabaseIdentityDuringIndexing,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:05:03.226756+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.2687091660045553
+    },
+    "final-app-groups": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceAppTests.AppReviewFollowupTests/testRestartedDirectoryRetargetSettlesSelectedReader,TraceAppTests.AppReviewFollowupTests/testVerifiedExternalDirectoryRetargetSettlesSelectedReader,TraceAppTests.AppReviewFollowupTests/testDirectoryTargetLinkDoesNotHoldDeletedSelectedReader,TraceAppTests.AppReviewFollowupTests/testDeletedInternalTargetWithBrokenAliasSettlesSelectedReader,TraceAppTests.AppReviewFollowupTests/testTranscriptPreparationPreservesExternalFileLinkOwnerAndControls,TraceAppTests.AppReviewFollowupTests/testLiveMetadataIngressEnrollsConfiguredSourceBeforeFallbackPreparation,TraceAppTests.AppReviewFollowupTests/testMetadataOutsideTranscriptRootsDoesNotAccumulateNavigationWork,TraceAppTests.AppReviewFollowupTests/testCancelledTerminalDeliveryBeforeAdmissionDoesNotPublishOrRead,TraceAppTests.AppReviewFollowupTests/testLatestBookmarkAnchorOrExplicitClearWinsOverResetCapture,TraceAppTests.AppReviewFollowupTests/testSafetyResetWithoutFileEventsSettlesMissingTargetAndRemapsBookmark",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceAppTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:05:03.532522+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.3486869999906048
+    },
+    "final-release-core-build": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "xcodebuild",
+        "build",
+        "-project",
+        "Trace.xcodeproj",
+        "-target",
+        "TraceCoreTests",
+        "-configuration",
+        "Release",
+        "-sdk",
+        "macosx",
+        "-arch",
+        "arm64",
+        "-jobs",
+        "1",
+        "ENABLE_TESTABILITY=YES",
+        "SYMROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/release-core/Build/Products",
+        "OBJROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/release-core/Build/Intermediates",
+        "-clonedSourcePackagesDirPath",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/SourcePackages"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:05:04.919299+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 163.48804125000606
+    },
+    "final-release-behavior": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/release-core/Build/Products/Release:/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/release-core/Build/Products/Release/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testFailedCandidateCannotFallThroughIntoAnotherRoot,TraceCoreTests.IndexingRegressionTests/testIncrementalLinkMembershipTouchesOnlyAffectedScope,TraceCoreTests.IndexingRegressionTests/testFixtureRootValidationRejectsInvalidOverrides,TraceCoreTests.IndexingRegressionTests/testLegacyDiscoveryKeepsHealthyFilesAndDefersUnavailableLinkReads,TraceCoreTests.IndexingRegressionTests/testIsolatedBrokenLinkDoesNotProtectAnUnrelatedRemovedExternalLink,TraceCoreTests.IndexingRegressionTests/testDeletedInternalTargetSettlesDespiteRemainingBrokenAlias,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testDuplicateConfiguredRootsCannotTrapVerification,TraceCoreTests.IndexingRegressionTests/testLexicalDiscoveryMappingPreservesLiteralComponentsAndCapturedCase,TraceCoreTests.IndexingRegressionTests/testReconciliationRejectsMismatchedRootAgentForEveryQueryPolicy,TraceCoreTests.IndexingRegressionTests/testUnreadableIntermediateLinkCannotAuthorizeExternalAbsence,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion",
+        "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/release-core/Build/Products/Release/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:07:48.499101+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.611606499995105
+    },
+    "final-release-app-build": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "xcodebuild",
+        "build",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "Trace",
+        "-configuration",
+        "Release",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryRelease",
+        "-jobs",
+        "1"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:07:50.148374+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 219.92446720798034
+    },
+    "final-external-client": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "xcodebuild",
+        "build",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "TraceExternalClientFixture",
+        "-configuration",
+        "Release",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryExternal",
+        "-jobs",
+        "1"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:11:30.128725+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 129.14817862500786
+    },
+    "final-project-drift": {
+      "command": [
+        "env",
+        "PATH=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/generator/unpacked/xcodegen/bin:/Users/haroldmartin/.local/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Library/Apple/usr/bin:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/haroldmartin/.codex/tmp/arg0-macos/codex-arg0KIjPjr:/Users/haroldmartin/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:/Users/haroldmartin/.grok/bin:/Users/haroldmartin/.local/bin:/Users/haroldmartin/Library/pnpm:/Users/haroldmartin/.local/share/mise/shims:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/haroldmartin/.cargo/bin:/opt/homebrew/opt/fzf/bin:/Users/haroldmartin/.rvm/bin:/Users/haroldmartin/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/Applications/ChatGPT.app/Contents/Resources:/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS:/Users/haroldmartin/.cargo/bin:/Users/haroldmartin/.local/bin",
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "Scripts/check-project-drift.sh"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:39.315277+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.2925411250034813
+    },
+    "final-signing-settings": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "Scripts/check-signing-settings.sh"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:39.642028+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 6.073287999985041
+    },
+    "final-debug-signature": {
+      "command": [
+        "codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/Trace.app"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:45.752174+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.07708670798456296
+    },
+    "final-debug-network": {
+      "command": [
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/Scripts/check-network-surface.sh",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/Trace.app"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:45.861752+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.07777695800177753
+    },
+    "final-release-signature": {
+      "command": [
+        "codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryRelease/Build/Products/Release/Trace.app"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:45.972250+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.07791995801380835
+    },
+    "final-release-network": {
+      "command": [
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/Scripts/check-network-surface.sh",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryRelease/Build/Products/Release/Trace.app"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:46.081293+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.13015408400679007
+    },
+    "final-ownership-core-1": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry,TraceCoreTests.IndexingRegressionTests/testPathCacheRollbackAndCommittedCheckpointFailure,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:46.246062+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.5881745420047082
+    },
+    "final-ownership-preparation-1": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*preparation*.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:47.868680+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.8875798749795649
+    },
+    "final-ownership-evidence-1": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_discovery_evidence_tooling.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:48.791160+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.2911597089841962
+    },
+    "final-ownership-core-2": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry,TraceCoreTests.IndexingRegressionTests/testPathCacheRollbackAndCommittedCheckpointFailure,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:49.117438+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.488767791975988
+    },
+    "final-ownership-preparation-2": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*preparation*.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:50.640207+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.7698784579988569
+    },
+    "final-ownership-evidence-2": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_discovery_evidence_tooling.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:51.442713+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.28881333299796097
+    },
+    "final-ownership-core-3": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry,TraceCoreTests.IndexingRegressionTests/testPathCacheRollbackAndCommittedCheckpointFailure,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:51.766273+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.5473309170047287
+    },
+    "final-ownership-preparation-3": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*preparation*.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:53.348330+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.7747422089742031
+    },
+    "final-ownership-evidence-3": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_discovery_evidence_tooling.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:54.159486+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.2912488750007469
+    },
+    "final-ownership-core-4": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry,TraceCoreTests.IndexingRegressionTests/testPathCacheRollbackAndCommittedCheckpointFailure,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:54.485618+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.5445877090096474
+    },
+    "final-ownership-preparation-4": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*preparation*.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:56.069070+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.8375688749947585
+    },
+    "final-ownership-evidence-4": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_discovery_evidence_tooling.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:56.938105+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.29153016599593684
+    },
+    "final-ownership-core-5": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry,TraceCoreTests.IndexingRegressionTests/testPathCacheRollbackAndCommittedCheckpointFailure,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:57.265712+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.523878041014541
+    },
+    "final-ownership-preparation-5": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*preparation*.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:58.824165+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.7794184169906657
+    },
+    "final-ownership-evidence-5": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_discovery_evidence_tooling.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:59.637917+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.28544762497767806
+    },
+    "final-scripts-all": {
+      "command": [
+        "python3.13",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:13:59.958791+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 150.2462446250138
+    },
+    "final-pinned-whitespace": {
+      "command": [
+        "git",
+        "diff",
+        "0614260d5e763d82244351cc1f3774d6e333ba61...d0ad8fd2c6284ebb53beff42fc12bc7bba7e4b1b",
+        "--check"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-01T16:16:30.240914+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.042009291995782405
+    }
+  },
+  "debugCore": {
+    "executedTests": 410,
+    "exitCode": 0
+  },
+  "layoutSupplement": {
+    "executedTests": 4,
+    "exitCode": 0
+  },
+  "debugApp": {
+    "executedTests": 10,
+    "exitCode": 0
+  },
+  "releaseCore": {
+    "executedTests": 28,
+    "exitCode": 0
+  },
+  "scriptTests": {
+    "executedTests": 276,
+    "exitCode": 0
+  },
+  "ownershipRepetitions": [
+    {
+      "repetition": 1,
+      "core": {
+        "executedTests": 20,
+        "exitCode": 0
+      },
+      "preparation": {
+        "executedTests": 70,
+        "exitCode": 0
+      },
+      "evidence": {
+        "executedTests": 9,
+        "exitCode": 0
+      }
+    },
+    {
+      "repetition": 2,
+      "core": {
+        "executedTests": 20,
+        "exitCode": 0
+      },
+      "preparation": {
+        "executedTests": 70,
+        "exitCode": 0
+      },
+      "evidence": {
+        "executedTests": 9,
+        "exitCode": 0
+      }
+    },
+    {
+      "repetition": 3,
+      "core": {
+        "executedTests": 20,
+        "exitCode": 0
+      },
+      "preparation": {
+        "executedTests": 70,
+        "exitCode": 0
+      },
+      "evidence": {
+        "executedTests": 9,
+        "exitCode": 0
+      }
+    },
+    {
+      "repetition": 4,
+      "core": {
+        "executedTests": 20,
+        "exitCode": 0
+      },
+      "preparation": {
+        "executedTests": 70,
+        "exitCode": 0
+      },
+      "evidence": {
+        "executedTests": 9,
+        "exitCode": 0
+      }
+    },
+    {
+      "repetition": 5,
+      "core": {
+        "executedTests": 20,
+        "exitCode": 0
+      },
+      "preparation": {
+        "executedTests": 70,
+        "exitCode": 0
+      },
+      "evidence": {
+        "executedTests": 9,
+        "exitCode": 0
+      }
+    }
+  ],
+  "negativeControls": {
+    "native": {
+      "status": "expected-failure",
+      "executedTests": 3,
+      "failedTests": 1,
+      "assertionFailures": 2,
+      "productionSourceSHA256": "5426894e5618c36031eb53672ee219dd26d0f8851ce8865dc219df7397d9f21b"
+    },
+    "scripts": {
+      "status": "expected-failure",
+      "executedMethods": 9,
+      "assertionFailureRecords": 7,
+      "errorRecords": 1,
+      "qualification": "Includes missing new config, unguarded generator behavior and subtest failures."
+    }
+  },
+  "generator": {
+    "version": "Version: 2.46.0",
+    "archiveSHA256": "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806",
+    "binarySHA256": "8774da746668bc18fe74e54cbaf10f2631a1fb05947cd374179aa912f14f99db",
+    "upstream": "https://github.com/yonaskolb/XcodeGen/releases/tag/2.46.0",
+    "exports": [
+      {
+        "label": "pr118",
+        "revision": "a5dff7e2dbe2f55c804df661157562e26e93809e",
+        "driftExitCode": 1
+      },
+      {
+        "label": "base",
+        "revision": "0614260d5e763d82244351cc1f3774d6e333ba61",
+        "driftExitCode": 1
+      },
+      {
+        "label": "pr118",
+        "attempt": 2,
+        "driftExitCode": 1,
+        "dependencySnapshot": "preserved recovery-worktree vendor, .git excluded"
+      },
+      {
+        "label": "base",
+        "attempt": 2,
+        "driftExitCode": 1,
+        "dependencySnapshot": "preserved recovery-worktree vendor, .git excluded"
+      }
+    ]
+  },
+  "historicalSuccessfulAttempts": [
+    {
+      "attempt": "development-provenance-3",
+      "status": "passed",
+      "exitCode": 0,
+      "rawReceipt": "/Volumes/Pro2T/TraceValidation/preparation-provenance-compatibility-followup/development-provenance-3.json",
+      "rawReceiptSHA256": "d658b14b6ff0fa3c0dc2af01eb089260e35e198e4b3001293088fcf997202873",
+      "disposition": "Expected fault-injection stderr does not constitute a failed attempt."
+    },
+    {
+      "attempt": "development-provenance-4",
+      "status": "passed",
+      "exitCode": 0,
+      "rawReceipt": "/Volumes/Pro2T/TraceValidation/preparation-provenance-compatibility-followup/development-provenance-4.json",
+      "rawReceiptSHA256": "a922d273859b8f71956fd8d0f2900b8b5def775f8f795b5f78c08c8ad4da5a4a",
+      "disposition": "Expected fault-injection stderr does not constitute a failed attempt."
+    },
+    {
+      "attempt": "development-runner-scripts-2",
+      "status": "passed",
+      "exitCode": 0,
+      "rawReceipt": "/Volumes/Pro2T/TraceValidation/preparation-provenance-compatibility-followup/development-runner-scripts-2.json",
+      "rawReceiptSHA256": "428cd3f53067804b2b65f0471ebcd2205c0dee10987d6a9f0530ea0a812e544f",
+      "disposition": "Expected fault-injection stderr does not constitute a failed attempt."
+    }
+  ],
+  "omissions": {
+    "uiTests": "omitted as selected",
+    "performanceMeasurements": "omitted as selected",
+    "completeLocalNativeSuites": "omitted as selected",
+    "fullReleaseComparisonPairs": "omitted as selected",
+    "acceptedPerformanceSamples": 0,
+    "local10PercentAcceptanceClaim": false
+  },
+  "limitations": [
+    "Permission synthesis is deterministic fault injection; no real exFAT/FAT/SMB acceptance claim.",
+    "Raw payloads remain local-only; not downloadable repository or CI artifacts.",
+    "Hosted CI/Sonar state is recorded separately after publication."
+  ]
+}

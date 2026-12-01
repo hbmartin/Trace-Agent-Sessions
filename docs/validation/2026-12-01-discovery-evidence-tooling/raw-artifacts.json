@@ -1,0 +1,957 @@
+{
+  "availability": "local-only; not downloadable repository/CI artifacts",
+  "root": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup",
+  "selection": "Top-level command/log/receipt/source-archive evidence, pinned generator archive/binary, diagnostic executable and clean-export schemes. Build trees are described by frozen inputs and commands. Inventory precedes publication; later publication evidence remains local-only.",
+  "files": [
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/SessionSource-before.swift",
+      "bytes": 34408,
+      "sha256": "5426894e5618c36031eb53672ee219dd26d0f8851ce8865dc219df7397d9f21b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/base-generation.tar",
+      "bytes": 21575680,
+      "sha256": "d80215b7eec64aa87cab51ccb5b885cb9ad97d45e542c8758944132eb49c3cc4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-base-Trace-scheme-2.diff",
+      "bytes": 657,
+      "sha256": "b3e3d04f6a72ae8a687c2f8206266b8211a1ffadefb138c6272411fe99afd93b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-base-Trace-scheme.diff",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-base-project-drift-2.json",
+      "bytes": 1702,
+      "sha256": "7d8b1056bf37251de15db37e51a2a6310376e4c61a447f330f5220bdc22ddd9b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-base-project-drift-2.log",
+      "bytes": 2002,
+      "sha256": "9398abdf4b6ef9bb8bbf03856e84aa29911de509d386e545dee0a25430cf0ba0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-base-project-drift-2.stderr",
+      "bytes": 61,
+      "sha256": "e60e282fa95822015f7c114e2a7fb4ce38134ff9ae11f8ecf0936f6ea72a995f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-base-project-drift.json",
+      "bytes": 1702,
+      "sha256": "f047ee42779f428918c6e93e5d916bcb45c8cec0beaf1f808bb90d58c50df06a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-base-project-drift.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-base-project-drift.stderr",
+      "bytes": 136,
+      "sha256": "3f58169e3c20d6b23418d0d7b01b733fed2c2e6e395e2e6748ef775ca091836a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-build-2.json",
+      "bytes": 918,
+      "sha256": "f3050ff988ba24e0802a5ab4e78c95d47eb65aa69597f216859267d71b4b268d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-build-2.log",
+      "bytes": 326168,
+      "sha256": "ad92b2806581960faf884370cfaae8dea2c86e65c2d8c9b1e91cce59404298fb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-build-2.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-build.json",
+      "bytes": 918,
+      "sha256": "b5df8728436157c4171c417a4de326126dc82ababbd9a63fe481a5a834ef4fa6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-build.log",
+      "bytes": 412335,
+      "sha256": "46a19ea7e5867cacea4268038c100e131c3048305644c4823944e62cf6cfa139"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-build.stderr",
+      "bytes": 653,
+      "sha256": "000b795c17db9482f3de1951267fc309d3510d96a67060ca8baffa9520e9726a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-regression.json",
+      "bytes": 1146,
+      "sha256": "0f3b2038d61f1cb0d06adc0ee3d0fdcf48ad3895de845c379428008f8a9e36ca"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-regression.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-regression.stderr",
+      "bytes": 3908,
+      "sha256": "e7f4b6bf27c8961de5009c467ce7d3aa83f635b4e91b5173419514564c37d8af"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-pr118-Trace-scheme-2.diff",
+      "bytes": 658,
+      "sha256": "ce04c790052862742e330f5e33b13a1927b1c8b95799e0ba24d946fd59aaf8f9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-pr118-Trace-scheme.diff",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-pr118-project-drift-2.json",
+      "bytes": 1702,
+      "sha256": "f81037e3a315d16a5b246cecf0ceda36338292ea14d3c16080dda9eff359e579"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-pr118-project-drift-2.log",
+      "bytes": 2002,
+      "sha256": "ab6ba1419e13d57c69d73b0643c38dc3b90e9696bbd6ce5099a85d4af9c5cfd2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-pr118-project-drift-2.stderr",
+      "bytes": 61,
+      "sha256": "e60e282fa95822015f7c114e2a7fb4ce38134ff9ae11f8ecf0936f6ea72a995f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-pr118-project-drift.json",
+      "bytes": 1703,
+      "sha256": "bb5aacc3cffecbfae66982dcf21a35778ce216e66cb55b83acc418f76c84112a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-pr118-project-drift.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-pr118-project-drift.stderr",
+      "bytes": 136,
+      "sha256": "3f58169e3c20d6b23418d0d7b01b733fed2c2e6e395e2e6748ef775ca091836a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-script-regressions.json",
+      "bytes": 398,
+      "sha256": "0b7348e5b43b3533d069ea8136f98b392744399e83a36fc62e2aa3640a3b1ee7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-script-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-script-regressions.stderr",
+      "bytes": 7301,
+      "sha256": "bff4d17798daf26abcb91a7bbb1c39fea458c681a2a051aea3abcb87cb6924ef"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/candidate-ci-steps-1.json",
+      "bytes": 594,
+      "sha256": "d75d8c81c3cdbce720bc10dc40a16d2fd4c82b760345218bb08d0270b9c7ebd9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups-2.json",
+      "bytes": 1021,
+      "sha256": "d48b5c06c3a4d072b19d3e0216635ff4fe736cea6c7fe344cf9505620db36997"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups-2.stderr",
+      "bytes": 108565,
+      "sha256": "a4c5378bed552a3e8fdf5db3cdf3f12262be2f6d98b62a4acf525215a94db440"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups-3.json",
+      "bytes": 1021,
+      "sha256": "6008332c7e26ebde56e0ba8dbfbd69f06881ee628590bad454bcb2efcd41ccf4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups-3.stderr",
+      "bytes": 108056,
+      "sha256": "b87d50f3e79ad1f434d7de1f36253941da457b7b692ad9f71f0ad2c833b8598b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups.json",
+      "bytes": 1021,
+      "sha256": "3750e4b0fa1f0ef19c524cd271d37f978d13f856b7c51e51d72d727b56f6e74c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups.stderr",
+      "bytes": 108565,
+      "sha256": "9c58c25ccc317eac884502172d1629451e4c3b1f412fa6e463b2ba65a3b5a41b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-native-build-2.json",
+      "bytes": 919,
+      "sha256": "2f15a841f77db741f1e4afc962dd0bbf354a7d49f17eea3cabd1aaff07c5dfb8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-native-build-2.log",
+      "bytes": 214329,
+      "sha256": "5f6561f495be347cf42d685a47987425cd71a094fbcb348343545b827f5ab874"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-native-build-2.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-native-build-3.json",
+      "bytes": 919,
+      "sha256": "88728c0659b47913ad499efe23ae723e24df39424bc0689546c269de96ad9b8e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-native-build-3.log",
+      "bytes": 214327,
+      "sha256": "ba6794b737ad2d46f87f2e611b148cd8f737f457a7da5a4ba0f7a06246e99d3e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-native-build-3.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-native-build.json",
+      "bytes": 917,
+      "sha256": "cedad7ba17d12d1ac3941375c589da4f20fb85ec42a9a392bfce814cfd958614"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-native-build.log",
+      "bytes": 238955,
+      "sha256": "cc21baf27e4a785adc644c5826db6ddb32d5905434c672fab01c89d092228119"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-native-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-project-drift.json",
+      "bytes": 474,
+      "sha256": "8b1347202228c66b38b3d24c5302c5327d2d818f4c7bf22a498382deaab0d6ec"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-project-drift.log",
+      "bytes": 49,
+      "sha256": "ea9a5a92e29a701807170518e51ee67633ffb50d837c9f3d8c8cf8c5fd6649b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-project-drift.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-script-regressions-2.json",
+      "bytes": 398,
+      "sha256": "e2c2d5368cc71fd92e6243a636f4e0335bffb9f6e5f0a5b7273d529a3e01302a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-script-regressions-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-script-regressions-2.stderr",
+      "bytes": 107,
+      "sha256": "6ab3df2717f851c33dfeea838a1088a3f318eb0795f80a23781d95b6587ddf4e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-script-regressions.json",
+      "bytes": 399,
+      "sha256": "46ac9c063833dfede5373a66d8f7e9e7e405db503b627da92f78d78ee60150e6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-script-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-script-regressions.stderr",
+      "bytes": 107,
+      "sha256": "baf401bb8411482feb7cb24640b8f1095c96df811cc05c2c94b57d2cc4247007"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-scripts-all.json",
+      "bytes": 345,
+      "sha256": "0935834d7c10df0077188ca93e2c9eb39177b797c72956ada1c2066c35390033"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "88608041421282d316e4a707ac4580a9cf96a1eaa4c7fe10785246a6fc3d5c9d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-scripts-all.stderr",
+      "bytes": 3784,
+      "sha256": "d1b97b629858ad2fb1ba9a847c27126d06025722d7b5dd410661db9139da9e68"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-app-groups.json",
+      "bytes": 2033,
+      "sha256": "72a3a4b14a876a8a4db1fc989ffac381bf3705193429a8c2b63b507feb97b5b5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-app-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-app-groups.stderr",
+      "bytes": 4521,
+      "sha256": "d7452af2fcfe6037cae9c30981ac1ada55321476f055a989496e3b0f19f2cec8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-core-groups.json",
+      "bytes": 1022,
+      "sha256": "b781c111ffab2d58555bdaea44a2eb71c4729aa6a58261dfe96b5d98132a6ad9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-core-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-core-groups.stderr",
+      "bytes": 108058,
+      "sha256": "137c97554f7008399049a473a3d97bf607368c12872e3dea0ca8a82e9f3b0133"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-debug-build.json",
+      "bytes": 918,
+      "sha256": "2d0863431afb4780eba17c2f1acc098864e073c7fac1743d761114b4b48aa9eb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-debug-build.log",
+      "bytes": 178065,
+      "sha256": "59d59d579cfd668e4b9ff31589d50e67a4ff0e10cd58ab51e7ccbfd9206f895c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-debug-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-debug-network.json",
+      "bytes": 464,
+      "sha256": "824e27f102fdaf9857ba240fead848d74785b62edc1de0ea45e51524e755c2a2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-debug-network.log",
+      "bytes": 235,
+      "sha256": "65002c72e8dfca726d66fa00ff4b836a503dd420053bcbdb2f3788a9e5c2d266"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-debug-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-debug-signature.json",
+      "bytes": 435,
+      "sha256": "d9e94220e75e6d7a23bba1dbd1b240dfd485490ae39657c9fc1e6801af5c9f29"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-debug-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-debug-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-external-client.json",
+      "bytes": 856,
+      "sha256": "6ec97557b9e78f07c32ab9803a7572883f95d0060fc68b51d1d6d713d0a9b46f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-external-client.log",
+      "bytes": 642092,
+      "sha256": "6242c0d1826b2836dbd3b5bebfa3614bae957c0eadcebeb48583a8ccd92408e8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-external-client.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-1.json",
+      "bytes": 3063,
+      "sha256": "b7cb110787eff1babd24a61c91f11fe707c506210e3bc5d71d31ba206bfddcf9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-1.stderr",
+      "bytes": 7217,
+      "sha256": "de951eaf5626c28915e2fc71df60dbb923967a1bc6c6924fc8705c60d7b2de97"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-2.json",
+      "bytes": 3062,
+      "sha256": "ff71e5fce272de6719583012971881dbd1657f83f444ecc097ed8c6d5cedd89c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-2.stderr",
+      "bytes": 7217,
+      "sha256": "c650787b0bac749e4ae4bc049b489dcd81c7f4f15218372dd51e388b60458490"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-3.json",
+      "bytes": 3063,
+      "sha256": "d52fb2c7ba8f242f4249ee7808ef36374c17a1817b817b93a9fae81098863e0c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-3.stderr",
+      "bytes": 7217,
+      "sha256": "5b72fb7bbecf5056d126c8c5795079257446611e266f6d03030aebb6c57d4641"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-4.json",
+      "bytes": 3063,
+      "sha256": "a789c4b83ff999a07612fdbcf3a957a47651f2b2519fc1890f1930291b32d779"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-4.stderr",
+      "bytes": 7217,
+      "sha256": "3cc9af724b450a0d9ae2ef2d032343131483e625c558a2eabc2a4b319e13061c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-5.json",
+      "bytes": 3062,
+      "sha256": "12fefe5d00f0a08efb2d0ab4d7ea52a058bb88695201e9bdfc3ce767bf53c448"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-core-5.stderr",
+      "bytes": 7217,
+      "sha256": "886c3edd4d343e1624daac6c0c2b851288a124ad70cf0ef9a6e2febc0a50dc59"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-1.json",
+      "bytes": 398,
+      "sha256": "f6fd4d41d4d2067348d5596904f0a883dd497a2299209edce97705a6e195697f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-1.stderr",
+      "bytes": 107,
+      "sha256": "8fa88321976d6b2f7cd7e3f4588ba297b5be6327fd59463f927e4650289d8db3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-2.json",
+      "bytes": 399,
+      "sha256": "fde59858b4ecf9ef047fdc437a5fbf8040bbcc0c185ec55cede9f0bd95adeead"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-2.stderr",
+      "bytes": 107,
+      "sha256": "a3a96b7731b11f20a7424e62c7e8b0c862366e90803d250d22052ee56062edda"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-3.json",
+      "bytes": 398,
+      "sha256": "afa3eb289382bc9f04419aabe15f8b3c1c7bf541a9f19715399107228ba1b684"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-3.stderr",
+      "bytes": 107,
+      "sha256": "badcc1b4d0aa61cad3bff6854828f504ee5733fad4df6e230cb408e69da0e0a7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-4.json",
+      "bytes": 399,
+      "sha256": "9f59ee9edd66d61f688f5602a3c45e2d91710b85108551d367831b3b23bced51"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-4.stderr",
+      "bytes": 107,
+      "sha256": "9a64a727af89ef69b569f8ea34b49db0d4dca921765a7df6de6405440c08985e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-5.json",
+      "bytes": 399,
+      "sha256": "91ec75e0ebbf9749d09e5a448370a071bafcd423388144954f7f19cbcf8b3af9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-evidence-5.stderr",
+      "bytes": 107,
+      "sha256": "f732530a90462f5eac75ad6377c57a45b8a53b7fd8b75c4f15838cfefa62993f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-1.json",
+      "bytes": 385,
+      "sha256": "a975b74851233210a36f44bdfd7ce9950f4820726063816b3b9cef05de5f52e4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-1.stderr",
+      "bytes": 169,
+      "sha256": "e959710ae8942e711c4d94b9d53a1621af48ac1726d63a0da8aa6751a3be6a22"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-2.json",
+      "bytes": 385,
+      "sha256": "69eb9b5796684dca9f11657dfb15ed8664121c6db0e47e7a4360f738c2828d1e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-2.stderr",
+      "bytes": 169,
+      "sha256": "cd87fcdd677a29814bbd6229255479677a6f8c6b2a1a5a0b821be91e6892361a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-3.json",
+      "bytes": 385,
+      "sha256": "04841e2274cb5af482f97fef72c6a8cc8eadc56ad58680edff563b45c36aef77"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-3.stderr",
+      "bytes": 169,
+      "sha256": "e7fb91f55ca3d003d9952526c5aa6887b4141b4d1c25dfdcb27af365391ee570"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-4.json",
+      "bytes": 385,
+      "sha256": "e05a3cb23e08e6f45d92859c81196cbd3f0d1c1de585b8aea5d2f325a3ee482d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-4.stderr",
+      "bytes": 169,
+      "sha256": "660036f4a50cde7805a293d7542f529f0bb6ecddea7c66baf259cc11c33f204f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-5.json",
+      "bytes": 385,
+      "sha256": "135e43be8f1bebb57e08d2d46d4ebff93d82c83e97169447dcc78425ed7922b6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-ownership-preparation-5.stderr",
+      "bytes": 169,
+      "sha256": "c310802690b67d0732dcb7a48c7ce892ec12962a98077708c0e9bd20943fa459"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-pinned-whitespace.json",
+      "bytes": 386,
+      "sha256": "132917beaaaced0736fbf9fb529f6018447f9d354ebfd1d9d291e01a12b8f4f2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-pinned-whitespace.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-pinned-whitespace.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-private-var-supplement.json",
+      "bytes": 1514,
+      "sha256": "70cc168f2a29b7657195feabfa56ad2bb9ca59f2948b84deb35dd335ebe04316"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-private-var-supplement.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-private-var-supplement.stderr",
+      "bytes": 2978,
+      "sha256": "34b008546016eddffb84e4d2c86755dde26d3030771092955106cc7c900ac1e5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-project-drift.json",
+      "bytes": 1965,
+      "sha256": "4ed42ab10b65d5e3f02ea18b0eb4c7091a8e5720966d8950242f83d234f8e019"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-project-drift.log",
+      "bytes": 49,
+      "sha256": "ea9a5a92e29a701807170518e51ee67633ffb50d837c9f3d8c8cf8c5fd6649b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-project-drift.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-app-build.json",
+      "bytes": 834,
+      "sha256": "a19012d967f777ee6c64d37ff71342e6773668f2342e613d9cb4f8ff074f9b05"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-app-build.log",
+      "bytes": 711256,
+      "sha256": "ca578a2469e7f9737409cad9ecbe2dd01f7a2726f30c129b1457e2cfb80aa285"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-app-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-behavior.json",
+      "bytes": 3863,
+      "sha256": "4d743ceecfdbae11511c8bbcf2d8cab864835cdd4bf1acb1a6a344a7b1c39fce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-behavior.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-behavior.stderr",
+      "bytes": 8665,
+      "sha256": "c44a7c2824acc6723cfe480a0b9f643ab0d4976645670464f964d35f2ec97633"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-core-build.json",
+      "bytes": 1173,
+      "sha256": "2375d97487c02ab02b2624a26c83e23a76769f9ab12574cf04ee48c16f7a2392"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-core-build.log",
+      "bytes": 830489,
+      "sha256": "ad8f54ba7130f7ad0411d6bf02287709fb240b589f254bc14ab99c3d14799de7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-core-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-network.json",
+      "bytes": 468,
+      "sha256": "5a08f0fd0f2011488730dc0ef70a590c53c8f3acb202ea0a3dfac3b3cd8f69e9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-network.log",
+      "bytes": 239,
+      "sha256": "60dbc68f1e796ca84d8476701b07b764465c4a8f340a2d5e113ef55efb742458"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-signature.json",
+      "bytes": 439,
+      "sha256": "d1efd27d692ead90b6f720a46ce8369ccd205d3e700aa8cc8f3bb9b072351354"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-release-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-scripts-all.json",
+      "bytes": 345,
+      "sha256": "40b49ffbc65154a871acf02b0093bcd3673f5145193e5853cdb5441f01bd0077"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "a95d34173e5df51f804ce22d9444f6e95c3c94dce5529d7857635ca4d2014d18"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-scripts-all.stderr",
+      "bytes": 3784,
+      "sha256": "1c167ecb6e050e295b511993421acc8e8afaaf7106ead7dc892a06aec1133e01"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-signing-settings.json",
+      "bytes": 603,
+      "sha256": "3de7f9cfaf28a6784dc0b0ff9eec8fb6e703b79456fd1e486a9c58b361a152a6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-signing-settings.log",
+      "bytes": 61,
+      "sha256": "992ca313463e20c569af3dddcc2693d5a068e8e4e4ab605eee35656ca4b5bdce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/final-signing-settings.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/freeze-and-validate.py",
+      "bytes": 3628,
+      "sha256": "25eeda842b7b3acde051c11a3ead1388beb80020a9dfd67001a2bbe3512e7c7f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/freeze.json",
+      "bytes": 18323,
+      "sha256": "35620fd37b3b2ccd920b099fcaf3999fdc8fad868777d39158f42b95945e5cbd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/generator-reproduction.json",
+      "bytes": 874,
+      "sha256": "c8f6ae6900b2497987901638072f4a6020896db21507516da9213be74979d312"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/inspect-reconstructed-compile.json",
+      "bytes": 1126,
+      "sha256": "b89956f3bcf1433ce11b432cd4c4fb52b82997586314807ad80ef6883c135bab"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/inspect-reconstructed-compile.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/inspect-reconstructed-compile.stderr",
+      "bytes": 1052,
+      "sha256": "90fa5a59f17c2b489a1141c113a4cc690f67ef92c88db911821500378c163c8a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/inspect-reconstructed.json",
+      "bytes": 452,
+      "sha256": "df7c56354f999d39751aa8bf97808d461ae709067a4030d3b676e18c9d739b49"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/inspect-reconstructed.log",
+      "bytes": 2022,
+      "sha256": "31dad0a1fcd5834e6d7a60c4c2e86a867305d7fa9a315c3d50f7ed85171a2c96"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/inspect-reconstructed.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/inspect-reconstructed.swift",
+      "bytes": 1835,
+      "sha256": "97baa78572f8d5870b31ecd9e90a99fa31f0ce221660e91203979d653a70c01e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/pr-body-template.md",
+      "bytes": 2375,
+      "sha256": "08593ab3b8c6394954006b2ea73eabed4a093396856b6e65d2e28024fa968a26"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/pr118-generation.tar",
+      "bytes": 21575680,
+      "sha256": "b5f386155c94a7c97407eb7c77e2010910f2676bd9f05696e72ff893fce9ea8f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/run-job.py",
+      "bytes": 1335,
+      "sha256": "a74175fdcdc5bc365c73b9385e3ca22f5f7793c012d2c18cc181221f2d18fd01"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/start.json",
+      "bytes": 563,
+      "sha256": "c86a69803e893bcd4f15c3f658ab86fdc4a5105e5eeda844ccf4899aaa96f186"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/tested-products.json",
+      "bytes": 1202,
+      "sha256": "86935e19d76992c7daaadf2d8dc64f0325fea387ef0b182071257e3510f9bb42"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/validation-complete.json",
+      "bytes": 132,
+      "sha256": "4a79abb3ff7729f1aa746369c55c1c099adedfdf52157c93716a1cb70c59d615"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/validation-selection.json",
+      "bytes": 32272,
+      "sha256": "57c1bcd7834dc98f1e86cd10a9ef7874c44e24ee2866a8659ac6e828807dd866"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/vendor-comparisons.json",
+      "bytes": 2345,
+      "sha256": "9a0c89329e71c68ebfef534795faf93bd52aaa564b0ac14d938ebc0cd5e6c67c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/write-evidence.py",
+      "bytes": 12513,
+      "sha256": "e06ed66a29d0b5d887a8a2f0f83c55a68d0cc0e84feeb97e39e6f590e085dc95"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/generator/xcodegen-2.46.0.zip",
+      "bytes": 4278764,
+      "sha256": "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/generator/unpacked/xcodegen/bin/xcodegen",
+      "bytes": 14229032,
+      "sha256": "8774da746668bc18fe74e54cbaf10f2631a1fb05947cd374179aa912f14f99db"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/tools/inspect-reconstructed",
+      "bytes": 94328,
+      "sha256": "0bc31c800aa1bb762afee2450fa7f388ff84657f1540e0723f8a139d1ccb9eac"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/pr118-generation/Trace.xcodeproj/xcshareddata/xcschemes/CodexRefreshBenchmark.xcscheme",
+      "bytes": 4297,
+      "sha256": "0ddf3dbbddb0b9bb5301fef49d24aedbdf3d1112eb49b3c068f0e4b3c1ce416f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/pr118-generation/Trace.xcodeproj/xcshareddata/xcschemes/Trace.xcscheme",
+      "bytes": 7159,
+      "sha256": "fb13fd113ef23195aaa113c65b2a181831a1d97dc8e1cca0afab461bc89e8373"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/pr118-generation/Trace.xcodeproj/xcshareddata/xcschemes/TraceBench.xcscheme",
+      "bytes": 4187,
+      "sha256": "a26322c6d670ba1d440ebcfb95c5c1d2372efbefc699fbf64933e89fb778499d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/pr118-generation/Trace.xcodeproj/xcshareddata/xcschemes/TraceExternalClientFixture.xcscheme",
+      "bytes": 4222,
+      "sha256": "1aa2a18f4205501bb342f99b61a13e6fb4eef03710628088fb6de966319c60cf"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/pr118-generation/Trace.xcodeproj/xcshareddata/xcschemes/TracePerformance.xcscheme",
+      "bytes": 5236,
+      "sha256": "7c59fce38f74e668a1dfad416c04b56d9e8416ab9ec3109c164f50f643f7b86a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/pr118-generation/Trace.xcodeproj/xcshareddata/xcschemes/TraceSnapshots.xcscheme",
+      "bytes": 5820,
+      "sha256": "802998d4f9f5d6641f2c515b5eb1a06a0b75f571ee47bbecc904c42e85336bc4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/pr118-generation/Trace.xcodeproj/xcshareddata/xcschemes/TraceSnapshotsRecord.xcscheme",
+      "bytes": 5820,
+      "sha256": "6770a039ff9f254f8b1581beafb354e2b17d1588cdda7a8a74d579dd09d5cfa0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/base-generation/Trace.xcodeproj/xcshareddata/xcschemes/CodexRefreshBenchmark.xcscheme",
+      "bytes": 4297,
+      "sha256": "0ddf3dbbddb0b9bb5301fef49d24aedbdf3d1112eb49b3c068f0e4b3c1ce416f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/base-generation/Trace.xcodeproj/xcshareddata/xcschemes/Trace.xcscheme",
+      "bytes": 7159,
+      "sha256": "fb13fd113ef23195aaa113c65b2a181831a1d97dc8e1cca0afab461bc89e8373"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/base-generation/Trace.xcodeproj/xcshareddata/xcschemes/TraceBench.xcscheme",
+      "bytes": 4187,
+      "sha256": "a26322c6d670ba1d440ebcfb95c5c1d2372efbefc699fbf64933e89fb778499d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/base-generation/Trace.xcodeproj/xcshareddata/xcschemes/TraceExternalClientFixture.xcscheme",
+      "bytes": 4222,
+      "sha256": "1aa2a18f4205501bb342f99b61a13e6fb4eef03710628088fb6de966319c60cf"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/base-generation/Trace.xcodeproj/xcshareddata/xcschemes/TracePerformance.xcscheme",
+      "bytes": 5236,
+      "sha256": "7c59fce38f74e668a1dfad416c04b56d9e8416ab9ec3109c164f50f643f7b86a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/base-generation/Trace.xcodeproj/xcshareddata/xcschemes/TraceSnapshots.xcscheme",
+      "bytes": 5820,
+      "sha256": "802998d4f9f5d6641f2c515b5eb1a06a0b75f571ee47bbecc904c42e85336bc4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/base-generation/Trace.xcodeproj/xcshareddata/xcschemes/TraceSnapshotsRecord.xcscheme",
+      "bytes": 5820,
+      "sha256": "6770a039ff9f254f8b1581beafb354e2b17d1588cdda7a8a74d579dd09d5cfa0"
+    }
+  ]
+}

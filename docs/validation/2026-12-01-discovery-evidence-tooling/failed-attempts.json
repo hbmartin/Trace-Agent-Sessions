@@ -1,0 +1,59 @@
+{
+  "policy": "Preserve all failed raw attempts; distinguish expected negative controls from setup and development corrections. Successful fault-injection suites are not failed attempts.",
+  "attempts": [
+    {
+      "attempt": "before-base-project-drift-2",
+      "exitCode": 1,
+      "disposition": "Matching fresh-main reproduction of the same pinned-generator drift.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-base-project-drift-2.json"
+    },
+    {
+      "attempt": "before-base-project-drift",
+      "exitCode": 1,
+      "disposition": "Setup failure: exported source lacked the GRDB project. Preserved and repeated with the existing local vendor snapshot.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-base-project-drift.json"
+    },
+    {
+      "attempt": "before-native-build",
+      "exitCode": 65,
+      "disposition": "Development test compile error used the wrong navigation identity field; corrected to externalSessionID before negative-control execution.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-build.json"
+    },
+    {
+      "attempt": "before-native-regression",
+      "exitCode": 1,
+      "disposition": "Expected negative control: new sibling cleanup test fails two assertions on #118 production behavior; two companion tests pass.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-native-regression.json"
+    },
+    {
+      "attempt": "before-pr118-project-drift-2",
+      "exitCode": 1,
+      "disposition": "Expected reproduction: pinned XcodeGen 2.46.0 changes seven scheme hashes, matching hosted CI.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-pr118-project-drift-2.json"
+    },
+    {
+      "attempt": "before-pr118-project-drift",
+      "exitCode": 1,
+      "disposition": "Setup failure: exported source lacked the GRDB project. Preserved and repeated with the existing local vendor snapshot.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-pr118-project-drift.json"
+    },
+    {
+      "attempt": "before-script-regressions",
+      "exitCode": 1,
+      "disposition": "Expected before-fix failures; seven assertion records and one missing-config error across nine methods, including subtests.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/before-script-regressions.json"
+    },
+    {
+      "attempt": "development-core-groups-2",
+      "exitCode": 1,
+      "disposition": "Parent availability alone was insufficient for an unresolved leaf symlink. Native diagnostic fixture identified it; current symlink type remains conservative.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups-2.json"
+    },
+    {
+      "attempt": "development-core-groups",
+      "exitCode": 1,
+      "disposition": "Existing reconstructed-legacy-link test caught over-narrow failure protection; production scope qualification refined, assertions retained.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-evidence-tooling-followup/development-core-groups.json"
+    }
+  ]
+}
