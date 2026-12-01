@@ -8,6 +8,50 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    func testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence() async throws {
+        for warm in [false, true] {
+            let parent = try directory()
+            let root = parent.appendingPathComponent("root")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let original = parent.appendingPathComponent("original.txt")
+            let missing = parent.appendingPathComponent("missing.txt")
+            let alias = root.appendingPathComponent("alias.jsonl")
+            let gone = root.appendingPathComponent("gone.jsonl")
+            try Data(line(1).utf8).write(to: original)
+            try Data(line(3).utf8).write(to: gone)
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: original)
+            let source = AdmissionRaceSource(base: ClaudeCodeSource(roots: [root]))
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let initial = IndexCoordinator(database: database, sources: [source])
+            await initial.indexAll(scope: .proseOnly)
+            let before = try await database.sessions()
+            let reference = try XCTUnwrap(before.first { $0.sourcePath == original.path }?.navigationReference)
+            try FileManager.default.removeItem(at: alias)
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: missing)
+            try FileManager.default.removeItem(at: gone)
+            let replacement = Data(line(2).utf8)
+            source.arm {
+                // Discovery captures a missing link; revalidation sees a regular
+                // file and downgrades that evidence to .unknown.
+                try FileManager.default.removeItem(at: alias)
+                try replacement.write(to: alias)
+            }
+            let coordinator = warm ? initial : IndexCoordinator(database: database, sources: [source])
+            let update = await coordinator.indexAllResult(scope: .proseOnly)
+            let retained = try await database.sessions()
+            XCTAssertEqual(update.failedFiles, 1, "warm=\(warm)")
+            XCTAssertTrue(retained.contains { $0.sourcePath == original.path }, "warm=\(warm)")
+            XCTAssertFalse(retained.contains { $0.sourcePath == gone.path })
+            XCTAssertFalse(try XCTUnwrap(update.navigationCoverage).covers(reference))
+            let settled = await coordinator.indexAllResult(scope: .proseOnly)
+            let final = try await database.sessions()
+            XCTAssertFalse(final.contains { $0.sourcePath == original.path })
+            XCTAssertTrue(final.contains { $0.sourcePath == alias.path })
+            XCTAssertTrue(try XCTUnwrap(settled.navigationCoverage).covers(reference))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+        }
+    }
+
     func testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh() async throws {
         for warm in [false, true] {
             for refresh in [false, true] {

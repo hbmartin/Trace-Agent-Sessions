@@ -1,0 +1,44 @@
+{
+  "baseline": [
+    {
+      "beforeRows": 2,
+      "coordinator": "cold",
+      "failedFiles": 1,
+      "payloadCoverage": true,
+      "payloadExists": true,
+      "payloadRows": 0,
+      "unrelatedGoneRows": 0
+    },
+    {
+      "beforeRows": 2,
+      "coordinator": "warm",
+      "failedFiles": 1,
+      "payloadCoverage": false,
+      "payloadExists": true,
+      "payloadRows": 1,
+      "unrelatedGoneRows": 0
+    }
+  ],
+  "candidate": [
+    {
+      "beforeRows": 2,
+      "coordinator": "cold",
+      "failedFiles": 1,
+      "payloadCoverage": false,
+      "payloadExists": true,
+      "payloadRows": 1,
+      "unrelatedGoneRows": 0
+    },
+    {
+      "beforeRows": 2,
+      "coordinator": "warm",
+      "failedFiles": 1,
+      "payloadCoverage": false,
+      "payloadExists": true,
+      "payloadRows": 1,
+      "unrelatedGoneRows": 0
+    }
+  ],
+  "probeSHA256": "3eacec34ca803d9dc1fe23370df6dcc181b1f1180d9949332b337100758886e5",
+  "qualification": "Public-API correctness proof only. Baseline cold result reproduces the defect; it is not an accepted performance sample."
+}

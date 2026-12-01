@@ -93,9 +93,12 @@ class PreparationLifecycleTests(unittest.TestCase):
                 previous = receipt.read_bytes()
                 def event(fd, payload):
                     if payload.get('operation') == 'install' and '.trace-test-attempts/' in payload.get('path', ''):
-                        receipt.unlink()
                         if replace:
-                            receipt.write_bytes(previous)
+                            replacement = receipt.with_name(receipt.name + '.replacement')
+                            replacement.write_bytes(previous)
+                            os.replace(replacement, receipt)
+                        else:
+                            receipt.unlink()
                     return original_event(fd, payload)
                 with patch.object(b, '_append_event', event), self.assertRaisesRegex(ValueError, 'output changed'):
                     b.commit_preparation(root, [(source, b'prepared')], [], {}, name='test')

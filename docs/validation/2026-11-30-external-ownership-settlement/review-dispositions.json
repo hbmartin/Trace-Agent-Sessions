@@ -1,0 +1,175 @@
+{
+  "reviewedPR": 116,
+  "reviewedSHA": "c3a0035f7eca24380588732f4adb41ad2dda3ba4",
+  "findings": [
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv0ylg",
+      "minimal_comment_summary": "Clarify payload-lifetime tests versus physical-footprint measurement",
+      "validity": "partial",
+      "actionability": "fix-now",
+      "root_cause": "Documentation conflates payload reachability regression evidence with direct traceback and physical-footprint evidence."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv0yow",
+      "minimal_comment_summary": "Permit compatible format-3 verification when coordination file is absent",
+      "validity": "partial",
+      "actionability": "fix-now",
+      "root_cause": "Verifier imposes an undeclared auxiliary-file precondition not represented by the format-3 receipt."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv0yxA",
+      "minimal_comment_summary": "Expose or qualify the vendor preservation evidence",
+      "validity": "partial",
+      "actionability": "fix-now",
+      "root_cause": "Local dependency provenance is not exposed at the same granularity as the committed source manifest."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv0yyw",
+      "minimal_comment_summary": "Correct preparation benchmark timing description",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "End-to-end transaction timing is described as excluding internal transaction work."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv0y1w",
+      "minimal_comment_summary": "Make historical 28-test clarification reproducible",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Append-only correction records a total without its exact selection recipe."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv0y5A",
+      "minimal_comment_summary": "Describe the prepublication event log as initialized rather than complete",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Documentation applies the private journal completion property to the append-only event log."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv3Evw",
+      "minimal_comment_summary": "Distinguish new-output and existing-output rollback recovery",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Recovery guidance generalizes the new-output branch to existing outputs."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv3EyQ",
+      "minimal_comment_summary": "Track local operation errors instead of ambient sys.exc_info",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Ambient handled exceptions are mistaken for exceptions raised by the preparation invocation."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv3Ezw",
+      "minimal_comment_summary": "Preserve structured diagnostics across event and directory teardown",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "The second teardown layer wraps instead of extending the existing structured error envelope."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv3E2g",
+      "minimal_comment_summary": "Attempt guarded rollback even if event logging remains unavailable",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Recovery filesystem actions depend on the same failing event-log channel that caused recovery."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv3E3w",
+      "minimal_comment_summary": "Restore unconfirmed captured replacement after inspection error",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Inspection failure bypasses the restoration branch after ownership has already moved to history."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv3E5A",
+      "minimal_comment_summary": "Keep verification fail-closed on settlement inspection errors",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "The incomplete-state marker is retired before inspection, without exception-safe reinstatement."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv3E7g",
+      "minimal_comment_summary": "Preserve bare SystemExit status in workload wrapper",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Bare and wrapped termination contracts are mapped inconsistently."
+    },
+    {
+      "comment_id": "PRRC_kwDOUbA_-s8AAAABGv3E9Q",
+      "minimal_comment_summary": "Make replacement receipt inode test deterministic",
+      "validity": "partial",
+      "actionability": "fix-now",
+      "root_cause": "The test frees the only inode it relies on as proof of different ownership."
+    },
+    {
+      "comment_id": "PRR_kwDOUbA_-s8AAAABbPr8OQ:outside:IndexCoordinator.swift:379",
+      "minimal_comment_summary": "Preserve unknown external ownership after failure revalidation becomes unknown",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "The generic revalidated-failure branch loses the unknown-prior-ownership fence when the current lexical entry is regular."
+    },
+    {
+      "comment_id": "AaIvHDCdkiyciKqmJ2Df",
+      "minimal_comment_summary": "Simplify preparation run control flow while fixing teardown ownership",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Run duplicates error adjudication across nested teardown phases."
+    },
+    {
+      "comment_id": "AaIvHDCdkiyciKqmJ2Dc",
+      "minimal_comment_summary": "Retain intentional all-outcome cleanup catch at line 290",
+      "validity": "invalid",
+      "actionability": "not-applicable",
+      "root_cause": "Static exception rule does not recognize deferred owner-scoped propagation across cleanup phases."
+    },
+    {
+      "comment_id": "AaIvHDCdkiyciKqmJ2Dd",
+      "minimal_comment_summary": "Retain intentional all-outcome cleanup catch at line 355",
+      "validity": "invalid",
+      "actionability": "not-applicable",
+      "root_cause": "Static exception rule does not recognize deferred owner-scoped propagation across cleanup phases."
+    },
+    {
+      "comment_id": "AaIvHDCdkiyciKqmJ2Db",
+      "minimal_comment_summary": "Centralize preparation state filename .trace-benchmark-preparation.pending.json",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Private transaction-state filenames are repeated rather than shared."
+    },
+    {
+      "comment_id": "AaIvHDCdkiyciKqmJ2De",
+      "minimal_comment_summary": "Retain intentional all-outcome cleanup catch at line 379",
+      "validity": "invalid",
+      "actionability": "not-applicable",
+      "root_cause": "Static exception rule does not recognize deferred owner-scoped propagation across cleanup phases."
+    },
+    {
+      "comment_id": "AaIvHDCdkiyciKqmJ2DZ",
+      "minimal_comment_summary": "Centralize preparation state filename pending-journal.json",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Private transaction-state filenames are repeated rather than shared."
+    },
+    {
+      "comment_id": "AaIvHDCdkiyciKqmJ2Da",
+      "minimal_comment_summary": "Centralize preparation state filename settled-journal.json",
+      "validity": "confirmed",
+      "actionability": "fix-now",
+      "root_cause": "Private transaction-state filenames are repeated rather than shared."
+    },
+    {
+      "comment_id": "AaIvHC2YkiyciKqmJ2DY",
+      "minimal_comment_summary": "Retain multi-step descriptor-cleanup regression with discriminating assertions",
+      "validity": "partial",
+      "actionability": "not-applicable",
+      "root_cause": "The static test rule ignores the postconditions that distinguish the intended failure."
+    },
+    {
+      "comment_id": "AaIvHDCdkiyciKqmJ2Dg",
+      "minimal_comment_summary": "Retain intentional all-outcome cleanup catch at line 644",
+      "validity": "invalid",
+      "actionability": "not-applicable",
+      "root_cause": "Static exception rule does not recognize deferred owner-scoped propagation across cleanup phases."
+    }
+  ],
+  "externalState": "GitHub threads and Sonar alert state unchanged"
+}
