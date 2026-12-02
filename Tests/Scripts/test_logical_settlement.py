@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from crash_boundary_support import run_crash_child
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'Scripts'))
 import benchmark_workload_bundle as b
@@ -195,7 +197,7 @@ def rename(sfd,name,dfd,destination,flags):
 b._rename_at=rename
 b.commit_preparation(root,[(root/'source',b'new')],[],{},name='test')
 '''
-            result = subprocess.run([sys.executable, '-B', '-c', program, str(ROOT/'Scripts'), str(root), boundary], capture_output=True, timeout=10)
+            result = run_crash_child([sys.executable, '-B', '-c', program, str(ROOT/'Scripts'), str(root), boundary], boundary=boundary)
             self.assertEqual(result.returncode, -signal.SIGKILL)
             if boundary == 'seal': self.assertTrue(b.verify_preparation(root, name='test'))
             else:

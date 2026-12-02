@@ -610,3 +610,32 @@ native suites and full Release comparison pairs are omitted by user selection;
 zero accepted performance samples and no new local 10% acceptance claim. Historical
 #122 commands, results and raw payloads are preserved, with its earlier guard-claim
 publication boundary identified as version-2 behavior.
+
+
+### Missing ancestry and phase-qualified settlement follow-up
+
+A confirmed missing parent is distinct from unreadable or non-directory ancestry.
+Changed-link evidence retains the captured and prior targets without inventing a
+new canonical target. Known ownership therefore protects only the affected targets;
+unknown ownership and genuinely unavailable ancestry retain their conservative
+external-coverage fence. Healthy admission adds no extra filesystem read.
+
+An invocation starts with publication `not-started`, which does not certify the
+current export's health. Activation transitions to `blocked`; verified unwind can
+report `not-installed`. Errors before activation carry no false blocked/repair
+advice. Successful synchronization is recorded before later visibility inspection,
+independently of logical qualification and without a power-loss guarantee.
+
+After live guard identity and content have been validated, failed seal-rename
+reconciliation uses the same content and coordination proof as portable verification.
+A byte-identical published seal can qualify on another inode; it does not make a
+foreign live guard acceptable. A missing seal is unpublished, not an additional
+inspection fault. Corrupt or unsafe evidence remains blocked. The original rename
+error and nonzero operation result survive even when publication qualifies. Errors
+after publication are labelled post-publication evidence failures.
+
+The two settlement crash-boundary suites share a 30-second child deadline. Set
+`TRACE_TEST_CRASH_CHILD_TIMEOUT_SECONDS` to a finite value from 1 through 300 for a
+slower runner. Timeout remains a test failure and includes boundary, command and
+captured stdout/stderr after the child has been killed and reaped. Historical
+10-second timeout attempts remain preserved; their cause is not reclassified.

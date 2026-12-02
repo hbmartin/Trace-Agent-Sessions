@@ -1,0 +1,29 @@
+{
+  "policy": "Preserve controls and failed attempts separately from final acceptance; do not relabel a failure as unrelated without matching evidence.",
+  "attempts": [
+    {
+      "attempt": "before-native-build",
+      "exitCode": 1,
+      "disposition": "Standalone control fixture initially failed to unwrap an optional navigation reference. Corrected fixture/build retained separately; this compile failure establishes no production defect.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-build.json"
+    },
+    {
+      "attempt": "before-native-regression",
+      "exitCode": 1,
+      "disposition": "Expected #123 warm-ownership control exit 1: unrelated row retained and source incorrectly uncovered after confirmed parent removal. Framework hash matches the preserved #123 tested-products record.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-regression.json"
+    },
+    {
+      "attempt": "before-reporting-regressions",
+      "exitCode": 1,
+      "disposition": "Expected before-fix failures: seven methods, six assertion failures across five methods including both signal subcases. Existing guard and invalid-seal behavior already passed.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-reporting-regressions.json"
+    },
+    {
+      "attempt": "negative-live-guard-identity",
+      "exitCode": 1,
+      "disposition": "Expected negative-control failure: the new guard regression rejects an in-memory removal of only the claimed-guard identity comparison. Production source was never edited by this control.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/negative-live-guard-identity.json"
+    }
+  ]
+}

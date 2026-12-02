@@ -1,0 +1,1107 @@
+{
+  "availability": "local-only; not downloadable repository/CI artifacts",
+  "root": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup",
+  "selection": "Top-level receipts, logs, fixtures, drivers, source/vendor/tool/product reports and exact before-production sources. Build/cache/product trees excluded; seven preserved prior binaries listed in historical-products.json. Later evidence/publication receipts are outside this immutable inventory.",
+  "files": [
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-app-groups.json",
+      "bytes": 2066,
+      "sha256": "32550edf31eed16d4fbd22752d2267bc497b9768d18ac10504a9f1fa86560f9a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-app-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-app-groups.stderr",
+      "bytes": 4521,
+      "sha256": "b0000c78874b9ba65e4b3d78cf515bdd1067e95580e78368dbe5510780def881"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-core-groups.json",
+      "bytes": 1032,
+      "sha256": "a7c3db8d07c3876422cd2af457baf0beae0fb15bac30b79fbf9b6d772926d216"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-core-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-core-groups.stderr",
+      "bytes": 111411,
+      "sha256": "d0e82de73632e1222ae9cb5efa89b97d836075a2834c65f885dc96660cf4f2f6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-debug-build.json",
+      "bytes": 950,
+      "sha256": "a8533c7d6967b406f62dd1cb7f75038d732da1b20d8c1d95fd69475ef599d12d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-debug-build.log",
+      "bytes": 528165,
+      "sha256": "8715649914c74f23aad5158bba870b5c22759ee3f7366f144d318be8b32b419e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-debug-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-debug-network.json",
+      "bytes": 464,
+      "sha256": "d928c5c0d38cbd053763b013135d82f9932a7961fbe7689b5cc7a903e8295c4a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-debug-network.log",
+      "bytes": 235,
+      "sha256": "65002c72e8dfca726d66fa00ff4b836a503dd420053bcbdb2f3788a9e5c2d266"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-debug-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-debug-signature.json",
+      "bytes": 435,
+      "sha256": "5a09016575e43b12386fd372961f4afabc9f0c9586f8185eae34361a1546ab3c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-debug-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-debug-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-external-client.json",
+      "bytes": 889,
+      "sha256": "5dc0d477455290e831f9e719769d13f397bdc5645f921ea1ac453943fc3f89ca"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-external-client.log",
+      "bytes": 389457,
+      "sha256": "079b393e83ec382ab40da51d3f1d1e77e873824bab0b447743d16028a30fa957"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-external-client.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-1.json",
+      "bytes": 902,
+      "sha256": "f6e15d9839b08310f55dbbfed544d913b4f9c4a237bdf57fec4f701ec717e3a5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-1.stderr",
+      "bytes": 118,
+      "sha256": "e0dd7ac287363fc6b829a57faed09feea97cd1ddb137c23e009b6d647a53b684"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-2.json",
+      "bytes": 901,
+      "sha256": "eb3f90524865c659a792d8b06338f58faf353f835d5251bc40cf1cd9ef93f295"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-2.stderr",
+      "bytes": 118,
+      "sha256": "59fc9bf568043bffe0165195a7ae41dd3f2ab1a8cdb82095e86819b9db3aa75d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-3.json",
+      "bytes": 902,
+      "sha256": "34f51e4ea1760d79c9bb9f8fb0b9a04baa8c768248a7ac0e72412dbfcf42cb5c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-3.stderr",
+      "bytes": 118,
+      "sha256": "044da9921c17e45b5424983c57c254c9475dac94b65f8437f79e7aa5013c1306"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-4.json",
+      "bytes": 901,
+      "sha256": "a0a05fa83d2c522d2b9dd98aa0a7a1b9754460254913809def05122369e893d4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-4.stderr",
+      "bytes": 118,
+      "sha256": "1a179a692bc0f5efd0b70ef81ddb616f1c96ec97d1e4c6b22d5b1848fb8cf4a3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-5.json",
+      "bytes": 901,
+      "sha256": "7e07661137f83240005bdfc98f67cdf05037f3f6bf09d3d1e48540e6b5dfa952"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-contracts-5.stderr",
+      "bytes": 118,
+      "sha256": "8b9c9ab56dfffcd84634e3bf2f1f2d241bab7a3fbd1250f19591b9b7d2e97abd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-1.json",
+      "bytes": 4363,
+      "sha256": "d0b44f603502e2fecdf168a86aafeeacc7c368d593b6e2d7ef33e114b5b0da2e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-1.stderr",
+      "bytes": 10570,
+      "sha256": "5b92bc6bdbe40c4d5768973abb44d17a9d06106a82779f5a3a8ae92459cf3531"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-2.json",
+      "bytes": 4363,
+      "sha256": "4b535c27f5def471a748137ff60ddf219d6b4e75edfa03cb9940e57878b624f2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-2.stderr",
+      "bytes": 10570,
+      "sha256": "55045de9dac15db53d96db9e90b3c1ca35338d645b9e7553c9f18e17ed299a54"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-3.json",
+      "bytes": 4362,
+      "sha256": "b01c8202955870f47a2fd876dcef8cb1a6d7e6b289540b78cec8b29ab8898058"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-3.stderr",
+      "bytes": 10570,
+      "sha256": "868ca7a52bd0bb5034361bead1b4a49ef4b310bf6dc2e02ed975210f6510f440"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-4.json",
+      "bytes": 4362,
+      "sha256": "97f7cafdd01d0a9149a6e2a1969d88618b3ce16efed765b5d544736e6f1662bb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-4.stderr",
+      "bytes": 10570,
+      "sha256": "c6d46f97dc7aa97b51f4609bf6a2c035dce4d1f4c886242ac8352972ebf460da"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-5.json",
+      "bytes": 4363,
+      "sha256": "c16add5d18474532a4b39791302acd6c9aefa41bc72a9dac0ad6a3081cad0775"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-core-5.stderr",
+      "bytes": 10570,
+      "sha256": "264b90e12f203c71eb36b04a60e3f3c86ca2044407320b349ded7efa387436bb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-1.json",
+      "bytes": 893,
+      "sha256": "9d288ca4a36336e083d0d6f32b465ea5aaa8804d25892450d66da88198823709"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-1.stderr",
+      "bytes": 109,
+      "sha256": "e955814223790b15b1724d673ee62a802dbc48e56799097f6bef9bbd87ffc4f1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-2.json",
+      "bytes": 892,
+      "sha256": "9c2b35915159b2802ab04c2bc289f5191b886681c04da63e9ee4e055b6adc43c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-2.stderr",
+      "bytes": 109,
+      "sha256": "08ac916b750e62fa271eab308f84cdbdd0d4b39c03a5b1fcdfa0a99d3e454e61"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-3.json",
+      "bytes": 891,
+      "sha256": "bd6e0dd92579fa969b93114ba2b8c27ab39ce1138b4eb6763eb58035089f5b9c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-3.stderr",
+      "bytes": 109,
+      "sha256": "2d0086b68b0f3da6d80b7e8107009c37bcca6b879f9685a27fb9bd349da2a3cd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-4.json",
+      "bytes": 892,
+      "sha256": "e927545311aae527aaf639c0dff4a124094fd27e19788f2caf88c801f5204ede"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-4.stderr",
+      "bytes": 109,
+      "sha256": "7758747e81bd8ded299e5eb654c4eb1ba5304342194f0a7cbb93fb849c9e2446"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-5.json",
+      "bytes": 891,
+      "sha256": "719cab5d64bc7880811f95f936a3d128c3bb4201b30a9f470f5a09c48798f999"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-durability-5.stderr",
+      "bytes": 109,
+      "sha256": "58f41d965707152a4a09f0c783455b3d55bb874908ab52252df52fe1defcaaae"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-1.json",
+      "bytes": 897,
+      "sha256": "3a5de26291efb658d5e0f90bb05699670ffe63f4be94cff6be5ca8925c6c5834"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-1.stderr",
+      "bytes": 111,
+      "sha256": "0a0417af6a8064b4ccbc1d5ca2d9bdb7ae0cbf5b348e1ee2dd3cbae74d6237c6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-2.json",
+      "bytes": 897,
+      "sha256": "a3cf778f7e4350dc1fa534d2921207b52537394f0a57653cca6e3c11f2cb5680"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-2.stderr",
+      "bytes": 111,
+      "sha256": "67e1f77a69cdacf830f4eedf2d33d2b1e19f5e6e7d88785633426b668df201d8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-3.json",
+      "bytes": 897,
+      "sha256": "23edb0d59fc78d6a3de90cccb9e1639da564c8999c921241d03a9380e6a16157"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-3.stderr",
+      "bytes": 111,
+      "sha256": "58022a326f4cc7944395ddcc23390aaf21c90cde8d79b6089b9737a5a835385d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-4.json",
+      "bytes": 896,
+      "sha256": "e835beb071c7fe7e9e73768f5199c336207d0d837910ef533d87928bd2dab530"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-4.stderr",
+      "bytes": 111,
+      "sha256": "f18e05cb81b8f9eb01ff54a4bb25acaddace390f8f46a9fefc89b8ff833d3735"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-5.json",
+      "bytes": 897,
+      "sha256": "7ba2f5ea3ef56f7884352190d9cc7e64a1d5e373c8b3126170c81d713c46d0b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-evidence-5.stderr",
+      "bytes": 111,
+      "sha256": "a00da4e2a7854b7a3a2025a89cd3b68ef73d4aab3b5362603e9afa05a67e6894"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-1.json",
+      "bytes": 889,
+      "sha256": "926c10df4f147882a3265c020af8771816ddb01af54fe29408455a47f2b0b126"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-1.stderr",
+      "bytes": 120,
+      "sha256": "55294a7c29d826d7d4696c481daba42db5cda2c3ee118f876d6d6d42bcc6db54"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-2.json",
+      "bytes": 888,
+      "sha256": "34822e827aaeec000b47a200619500edf7b0ec10457d216ee34b36f7266e7e2b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-2.stderr",
+      "bytes": 120,
+      "sha256": "a748bbb4421edbd72da999e1485d05e196da6987117df3915900d8794344a8ee"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-3.json",
+      "bytes": 889,
+      "sha256": "5fb56d4c1fa987cbb76e29f228a75817a30307fc21945023f32767606587c497"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-3.stderr",
+      "bytes": 120,
+      "sha256": "2c4c2c00c9cb41265b165cb7a5ca0b503ae3d131286be8a8a0658504e7596945"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-4.json",
+      "bytes": 889,
+      "sha256": "20756e59dddd49abfb9a5d3afda042de53f0e8706d02dd367a193ac12d17fc8d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-4.stderr",
+      "bytes": 120,
+      "sha256": "9054e6872ce77d3fbe1e7090b5db46a2b6b54d28cdc996b23ff0c0d7313aeef9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-5.json",
+      "bytes": 889,
+      "sha256": "f1c862f4feeee7d975183d17bf00fd5b86fc2bdf564796492b321a4869180f5e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-logical-5.stderr",
+      "bytes": 120,
+      "sha256": "0569838c7eb802aa022e48b23da53039a563a3f74e87228affab433a215c1122"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-1.json",
+      "bytes": 889,
+      "sha256": "ad42ead748dd34a46bc88fbef039d6868162be7c33a638643b5203f788fb1381"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-1.stderr",
+      "bytes": 117,
+      "sha256": "77a8fd086817ce57172e6bfa4f8536cdd8c05333706499c26835dbb4378025d6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-2.json",
+      "bytes": 890,
+      "sha256": "f7f517c35e1822d29b4ae7a683eae1a03882ce17743846d3f53c3b159a1315c0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-2.stderr",
+      "bytes": 117,
+      "sha256": "137b848514a17b6b01973991f54b42473d81c79a18d05c68104ff19d36075e5e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-3.json",
+      "bytes": 890,
+      "sha256": "ff7c314330a1eb637253a78a566abdeee22ac0dd14d122e90a4ce2e7ab4f5f75"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-3.stderr",
+      "bytes": 117,
+      "sha256": "e68a0a7b61ddde11667b32944f38555410daab6c18a83d339818340fe9e0b614"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-4.json",
+      "bytes": 890,
+      "sha256": "498afe7462814fd790d24e0cf2d98d9fe80901243720a32839e0e6c2cd91ab1f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-4.stderr",
+      "bytes": 117,
+      "sha256": "59946eb3d8a9cff313cd010ec7a5613e1d08bc8c312bfdb4fa94f31665bf759a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-5.json",
+      "bytes": 890,
+      "sha256": "e7e6b0a9236f824e8445397fa946d6901a8ba921f3c9eaa88a5d8646596ee467"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-portable-5.stderr",
+      "bytes": 117,
+      "sha256": "ebf7382fda6084a7d7f6214b58e20bd698f3d64d785d450b84ac41a015e67ea3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-1.json",
+      "bytes": 884,
+      "sha256": "366c72ede8318e44f8776896d2041e312856b0aec483bdd63aafa6af0c59a961"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-1.stderr",
+      "bytes": 169,
+      "sha256": "20419f916a378217f5c954d306a7c774abb52e235c7a85b53d863a11a7e5c7ba"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-2.json",
+      "bytes": 884,
+      "sha256": "859608bd05b0fc25d03be2f82111dc0063dca8bec5f098b091e7964efdf8e9dd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-2.stderr",
+      "bytes": 169,
+      "sha256": "75ce0ecc2caab5880ead14afd19e84e4410ae807d25f2d25e5f2580e2902e2a5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-3.json",
+      "bytes": 884,
+      "sha256": "57ab6421b1a33317d090ec1138e4f17399c9753ca56520d9ceb4b017951051c2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-3.stderr",
+      "bytes": 169,
+      "sha256": "42cc492cb685226c5fae9a82ed73c31b012264c4060c79256e9d152d820cb299"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-4.json",
+      "bytes": 884,
+      "sha256": "1a753b99c6660bb82ab9752eca26d6f97ba6b018ad8b5ad79e115fdb967deb8d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-4.stderr",
+      "bytes": 169,
+      "sha256": "74d3509fd379e022cfacb98d104860230e62f62c92b313fb866936d68c883f10"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-5.json",
+      "bytes": 884,
+      "sha256": "fab19cdcfb1c5ba6cff236975ebc845991322d9a808ec1fe46feca0ff7ae124a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-preparation-5.stderr",
+      "bytes": 169,
+      "sha256": "8507c0fbf4ff243030387445ab06d876823f7d6aad60fdf6a92950329abcac79"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-1.json",
+      "bytes": 890,
+      "sha256": "ba5e4cc469efc9768d6da9dbf1d75e86a37c1795a8175b15bebfbb73da79ba3c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-1.stderr",
+      "bytes": 105,
+      "sha256": "fa406a6400c4473af7d99c727f9a8b2a5a07ba7182ddd53fcbbf333da8738658"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-2.json",
+      "bytes": 892,
+      "sha256": "0fdbb772475f517d8fcfe213a6215be8add094d4904d74ba747f5fac16a10918"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-2.stderr",
+      "bytes": 105,
+      "sha256": "fa406a6400c4473af7d99c727f9a8b2a5a07ba7182ddd53fcbbf333da8738658"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-3.json",
+      "bytes": 892,
+      "sha256": "c66a3d71596f846861148937e521987fa35f28faa24fb2894864c875aefdc714"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-3.stderr",
+      "bytes": 105,
+      "sha256": "36023bcdc5f454aa634a752aba7fe3b0c9de99f28ed96a93221a45148ec0e46c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-4.json",
+      "bytes": 892,
+      "sha256": "623d631fa60f2eb1829cad2567ef34e76c0d9f6f95a947eab124c79b9112b2f0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-4.stderr",
+      "bytes": 105,
+      "sha256": "bbd7fa0b0a25734b1bd07e8ccb3bc79e80bd95127d4f3ccd179ef24a00867c8c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-5.json",
+      "bytes": 891,
+      "sha256": "7448aed087f3907b4e277c5e6f7c4e089c1cd8de49c2fdc233f04dddc6b8aa5a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-ownership-reporting-5.stderr",
+      "bytes": 105,
+      "sha256": "399f2af6c7be196eb4671938301e97f4fa14db6c3aa894241722dc586696609a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-pinned-tools.json",
+      "bytes": 985,
+      "sha256": "9041302af5647c1652564d5c35394523b8f3314042d467cca16330e40fde4211"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-pinned-tools.log",
+      "bytes": 89,
+      "sha256": "1da92f04e05d0f9aa5d0f05829d4af2287ce44320899de3c297c62c87589f662"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-pinned-tools.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-pinned-whitespace.json",
+      "bytes": 386,
+      "sha256": "86059eacb8e40edc46ec6146bf20742eda8a79a2e8ac9ad034bdac0bb78242ea"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-pinned-whitespace.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-pinned-whitespace.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-private-var-supplement.json",
+      "bytes": 1652,
+      "sha256": "bef0296c5e09f572c45a6c1c297803f61aad0e9df79763f22d1c6a47706830ff"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-private-var-supplement.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-private-var-supplement.stderr",
+      "bytes": 3251,
+      "sha256": "719a1a83987ce369fedb830922aff6977519dd25008291ed46a6664dee33dcdd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-project-drift.json",
+      "bytes": 762,
+      "sha256": "4dcf5aa7f502a81bccd592b646cf7d0c3253d434882fdef549da76b1ac146e15"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-project-drift.log",
+      "bytes": 49,
+      "sha256": "ea9a5a92e29a701807170518e51ee67633ffb50d837c9f3d8c8cf8c5fd6649b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-project-drift.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-app-build.json",
+      "bytes": 865,
+      "sha256": "e54dc5bb6375456d4280d8f7562193e35d285e6ee4258625e1065d6931c1f109"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-app-build.log",
+      "bytes": 411084,
+      "sha256": "c0f1a129124037c4693beb5cc27ae2dc45358675340787deec15f8c2b7da6161"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-app-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-behavior.json",
+      "bytes": 5196,
+      "sha256": "88adec43268b4cc27989841992b0676527697349af2e3e0de06fc74f1becab31"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-behavior.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-behavior.stderr",
+      "bytes": 12040,
+      "sha256": "3919bb9a1b88674010a5cad280e0f54c90c600184967363117ce2f07dbf2d5a0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-core-build.json",
+      "bytes": 1223,
+      "sha256": "2bade5ce6dc1422a0f0b6b1fd12f5e0e58c31073725a38819e4b10f79cf5f330"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-core-build.log",
+      "bytes": 855248,
+      "sha256": "860ac471ec2dc127b7225a4db8c8e6191253b3f3b8be2dd099fad609cd20a601"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-core-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-network.json",
+      "bytes": 468,
+      "sha256": "c2c9ae36db2359939573ec7a23219b56ee59bfea510cce4ea76cc2786c5df02a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-network.log",
+      "bytes": 239,
+      "sha256": "60dbc68f1e796ca84d8476701b07b764465c4a8f340a2d5e113ef55efb742458"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-signature.json",
+      "bytes": 439,
+      "sha256": "c12b8a94f2d45c0f9708669b70b07982b43018edc8efa1d73b4cbc25d0f17498"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-release-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-restricted-path-native.json",
+      "bytes": 1128,
+      "sha256": "c069eb84f18874e3e6432b3eca3fea09966e423285f8c83789b6fe5286bcccd6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-restricted-path-native.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-restricted-path-native.stderr",
+      "bytes": 2170,
+      "sha256": "2358a3b2f60804dd47ac697db0d6858e46b625e97d36ff9faef80b99a252313a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-scripts-all.json",
+      "bytes": 845,
+      "sha256": "f33d4cf17a305ac43652dc3e7db92939ecefc7270d71f43bb0c204fa7f0ffae1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "e73dbc4197765f12009ef0cb0edac5726b5ded780bf0f828b31d29324381a277"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-scripts-all.stderr",
+      "bytes": 3865,
+      "sha256": "7795191d138bb8361875554d9dae65233729e8cad8c5d21e8340557317bea694"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-signing-settings.json",
+      "bytes": 637,
+      "sha256": "d3d3225cb299826a9583dd2fe87cb30a968419f294953d6d6126cfa8a800b197"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-signing-settings.log",
+      "bytes": 61,
+      "sha256": "992ca313463e20c569af3dddcc2693d5a068e8e4e4ab605eee35656ca4b5bdce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/accepted-signing-settings.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-build-2.json",
+      "bytes": 1070,
+      "sha256": "4cf284bdac465c0811307c3a33a9c176a518cc633878c58a3fb41c58a7c85269"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-build-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-build-2.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-build.json",
+      "bytes": 1065,
+      "sha256": "ef978ad4b48b4992de7357f375d3ad801c31b7f2c33ad414c20414e03ce9e2ae"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-build.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-build.stderr",
+      "bytes": 1945,
+      "sha256": "e62e1f6e9608a01aa704ee7d48889abb2830b33c73235fabe68deabca4732323"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-inputs-2.json",
+      "bytes": 699,
+      "sha256": "b752ed9a3b0f06569caa03c0818a19213089013e6f2840584976d9809e670c0b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-inputs.json",
+      "bytes": 577,
+      "sha256": "898f00c1c9abfc6315b8eb736380b1e274a0666babc51d4afd390b3fbc2da531"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-regression.json",
+      "bytes": 860,
+      "sha256": "56ccd198b04ef69755a2f0306bd0bc143beeedd5a7c79f71122c37d055f4088b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-regression.log",
+      "bytes": 74,
+      "sha256": "8dd48ff9c4bb1bc22ae5cef92e6f6d27702cff01cb771cfbb449739c6aadbbe1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-regression.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-repro-2",
+      "bytes": 92104,
+      "sha256": "e2250babd66df8e133f19e2ba7ec092f1d8508f9856b5a772f27bee51e42a9af"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-repro-2.swift",
+      "bytes": 3634,
+      "sha256": "2ae1f523ca49b129cee9cbe719e0c2b326d8392ffdf0a1e8d8d1fe45c3234668"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-native-repro.swift",
+      "bytes": 3633,
+      "sha256": "be1852c5313a1a511bec660f27464984ddd7061b8bfd39ae5b996a5bebb6733a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-reporting-regressions.json",
+      "bytes": 441,
+      "sha256": "a875273ebbdb67dbe824389da2be3c5aa7c2964ef39d39deb79ce3132277cffe"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-reporting-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-reporting-regressions.stderr",
+      "bytes": 7378,
+      "sha256": "e7f062a213f04400836fb83610b2ef037af89eebccb2f6a6e69f17a0040e6c28"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-sources/Scripts/benchmark_workload_bundle.py",
+      "bytes": 63880,
+      "sha256": "109c1d033ee0a63b6af108fa27e3cfa628923f5ee32c276ab36a2021993f12be"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/before-sources/Sources/TraceCore/SessionSource.swift",
+      "bytes": 38671,
+      "sha256": "cec1f16185295615b99d68de7b41927b134a5e35889ea9646a49929a1a808fe3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/development-reporting-and-backstop.json",
+      "bytes": 433,
+      "sha256": "d3a4a730543beeb623abee41daaf5db840a65ccbc7913a9a6928df5a807caba9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/development-reporting-and-backstop.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/development-reporting-and-backstop.stderr",
+      "bytes": 174,
+      "sha256": "815aa1b0eea91eb09e630fd324db019e3273fc61b65107cc0523c827cb4951c5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/development-scripts-all.json",
+      "bytes": 394,
+      "sha256": "b42f50fb033116cdb319d975181cc68f197b16d1aff2fa4d00171c751bdbaa25"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/development-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "f8f2665e4c05a1fe1ef83d6e201f569f6b8428cd397c450eb2aad045c3a98248"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/development-scripts-all.stderr",
+      "bytes": 3865,
+      "sha256": "86a61cdf71b1050b4e53c082e0305798ce3eb2dd4745cf632412658f2d51de06"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/freeze.json",
+      "bytes": 19164,
+      "sha256": "2d4864e2b7b623847302007102bf770fde9860033aed25af68ae36942d257863"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/historical-products.json",
+      "bytes": 3600,
+      "sha256": "02c9bf459a0675ad48af224040654f9343e71a34c06067a194012207b8207bb0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/negative-control-inputs.json",
+      "bytes": 200,
+      "sha256": "2550a3532c7d343fa9ed1c53ec98c426ad9d41aa5a2c8c5a09ce8bf5bd5a13f5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/negative-guard.py",
+      "bytes": 764,
+      "sha256": "fcdce492c04034691a9753c153cf66964a4a4b82b6a4db09d68a286d3773325d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/negative-live-guard-identity.json",
+      "bytes": 426,
+      "sha256": "be5196b50145adaab0bf44e9e5e2260cc323e8ade41c9f1422515de3b2649105"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/negative-live-guard-identity.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/negative-live-guard-identity.stderr",
+      "bytes": 1148,
+      "sha256": "21b3b24c7a85c0102895fccd40024d0faf6fd97866a1f4b32032957a0822179a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/prepare-pr-request.py",
+      "bytes": 3786,
+      "sha256": "3feb42e4a553bf478c032800e665b5f0dfff879c140d4ca8d26cdef8fd407b66"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/run-job.py",
+      "bytes": 1346,
+      "sha256": "48986a256dbbbff20e7d74a213699f67518ec4c2cc0b700e7cbfa754ab57fa48"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/start.json",
+      "bytes": 428,
+      "sha256": "c452d7b0a36fb35a63fa6ac72ce5336b99e06122b1e5c5b475646eb1e7d6ed76"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/tested-products.json",
+      "bytes": 2086,
+      "sha256": "fe30afb230a54dea261fa3f185c0c4cb09913a90e3a17a7471d095605614e2cc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/tool-inputs.json",
+      "bytes": 2037,
+      "sha256": "c21433e2b2080d6efff0330f74249aa01bd4d16f15d538e1b3dab1f2082f9d4b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/toolchain-setup.json",
+      "bytes": 1662,
+      "sha256": "ef82d9204aeb01cf755ac13ed631f352185c6219c27863007d457c6290359a32"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/validate.py",
+      "bytes": 772,
+      "sha256": "7468ffa2fa5cc31c5dccd08a4eb7d645d7252043a645fa3ea8a6d30a6d7ac9db"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/validation-complete.json",
+      "bytes": 132,
+      "sha256": "c208df4a93ed00e72ce4465be185cd0e8be3013307f35334d1521e82a2589bd9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/validation-driver.log",
+      "bytes": 4548,
+      "sha256": "2e52cd476fb646572cb90cc6cf3dcbc9ac4efface8e6b18a974e0c1dfa2994b9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/validation-driver.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/validation-selection.json",
+      "bytes": 66305,
+      "sha256": "c5d7ceb50d21fc0f0080d41df84dff12039481a213fa6e871d3ced983be4cf54"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/vendor-verification.json",
+      "bytes": 895,
+      "sha256": "bf0c9bbb79a5ca9db0fd879809991dec16631aa3490689d4f3632ca8562af9fb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/verify-publication.py",
+      "bytes": 2056,
+      "sha256": "63f7e243bcb26dc19127c5a05da3554b53072cbdd63e23f56636bc5c4e2a42e8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/missing-parent-settlement-diagnostics-followup/write-evidence.py",
+      "bytes": 15434,
+      "sha256": "c028282540070aaea1da1af75d65a3dcceabbb3114d940bec48188cc8390924f"
+    }
+  ]
+}

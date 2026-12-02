@@ -5,11 +5,12 @@ import os
 from pathlib import Path
 import shutil
 import signal
-import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from crash_boundary_support import run_crash_child
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'Scripts'))
@@ -147,7 +148,7 @@ def persisted(fd,name,data,mode):
 b._rename_at=renamed;b._Preparation.claim_guard=claimed;b._persist_completion_seal_at=persisted
 b.commit_preparation(root,[(root/'source',b'prepared')],[],{},name='first')
 '''
-                result = subprocess.run([sys.executable, '-B', '-c', program, str(ROOT/'Scripts'), str(root), boundary], capture_output=True, timeout=10)
+                result = run_crash_child([sys.executable, '-B', '-c', program, str(ROOT/'Scripts'), str(root), boundary], boundary=boundary)
                 self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
                 if boundary == 'seal-published': self.assertTrue(b.verify_preparation(root, name='first'))
                 else:

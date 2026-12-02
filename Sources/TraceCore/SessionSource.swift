@@ -82,8 +82,10 @@ private func changedLinkEvidence(
     default:
         let current = currentIdentity ?? TraceFileIO.canonicalPath(path)
         let parent = (current.path as NSString).deletingLastPathComponent
-        guard discoveryAdmissionStatus(at: parent).type == .typeDirectory else {
-            return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil, currentState: .unavailable))
+        let parentStatus = discoveryAdmissionStatus(at: parent)
+        guard parentStatus.type == .typeDirectory else {
+            return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil,
+                currentState: parentStatus == .missing ? .missing : .unavailable))
         }
         let currentState: FileLinkTargetState = status == .missing ? .missing
             : status.type == .typeRegular ? .unavailable : .nonRegular
