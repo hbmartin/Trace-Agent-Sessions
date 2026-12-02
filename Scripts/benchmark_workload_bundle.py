@@ -128,6 +128,11 @@ class PreparationError(Exception):
             message = 'Preparation ' + settlement_outcome + '; ' + label + ': ' + repr(original)
             message += '; diagnostics: ' + '; '.join(map(str, errors))
             message += '; evidence ' + str(journal)
+        elif publication_state == 'not-started':
+            message = 'Preparation did not start; original failure: ' + repr(original)
+            if errors:
+                message += '; diagnostics: ' + '; '.join(map(str, errors))
+            message += '; evidence ' + str(journal)
         else:
             message = ('Preparation failed: ' + repr(original) + '; recovery failed: ' +
                        '; '.join(map(str, errors)) + '; recovery evidence ' + str(journal))
@@ -700,7 +705,7 @@ class _Preparation:
         self.requires_manifest = requires_manifest
         self.settlement_outcome = None
         self.settlement_durability = None
-        self.publication_state = 'blocked'
+        self.publication_state = 'not-started'
         self.sync_status = 'not-started'
         self.activation_attempted = False
         self.journal_claimed = False
@@ -800,7 +805,8 @@ class _Preparation:
             self.settle('committed')
         except BaseException as error:
             self.signals.remember(error)
-            detail = 'Logical publication evidence failed during ' + self.phase
+            detail = ('post-publication evidence failed during ' if self.publication_state == 'published'
+                      else 'Logical publication evidence failed during ') + self.phase
             raise _extend_failure(error, [detail], self.recovery_evidence(), self.signals.first,
                                   **self.failure_context()) from error
 
@@ -948,6 +954,7 @@ class _Preparation:
     def publish(self):
         self.phase = 'activation'
         self.activation_attempted = True
+        self.record_publication('blocked')
         try:
             self.coordinate('active')
         except OSError as error:
@@ -1109,8 +1116,8 @@ class _Preparation:
                                               **self.failure_context()) from error
                     self.record_publication('not-installed')
                 raise
-            self.prior_coordination_visible()
             self.record_sync('completed')
+            self.prior_coordination_visible()
             self.record_publication('not-installed')
         _append_event(self.event_fd, {'settled': 'rolled-back', 'preInstall': True})
 
@@ -1181,7 +1188,7 @@ class _Preparation:
                 self.record_sync('failed')
             raise
         self.record_sync('completed')
-        staged, _, staged_identity = _read_at(self.history_fd, _COMPLETION_SEAL_CANDIDATE)
+        staged, _, _ = _read_at(self.history_fd, _COMPLETION_SEAL_CANDIDATE)
         if staged != seal:
             raise ValueError('Completion seal candidate changed before publication')
         self.phase = 'completion seal publication'
@@ -1191,10 +1198,12 @@ class _Preparation:
         except BaseException as original:
             self.signals.remember(original)
             try:
-                data, _, identity = _read_at(self.history_fd, _COMPLETION_SEAL_NAME)
-                self.require_completion_context(value)
-                _verify_coordination_proof(self.directories, value)
-                if identity == staged_identity and data == seal:
+                data, _, _ = _read_at(self.history_fd, _COMPLETION_SEAL_NAME)
+                if data is not None:
+                    # Live guard ownership was already validated. Published seals
+                    # use the same portable content/context proof as verification.
+                    self.require_completion_context(value)
+                    _verify_coordination_proof(self.directories, value)
                     self.record_publication('published')
             except BaseException as inspection:
                 raise _extend_failure(original, [inspection], self.recovery_evidence(), self.signals.first,

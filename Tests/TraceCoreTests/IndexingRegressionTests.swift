@@ -27,6 +27,83 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(discoveryAdmissionStatus(at: path, attributes: { _ in throw misleadingMissing }), .unavailable)
     }
 
+    func testMissingChangedParentPreservesNarrowKnownCoverage() async throws {
+        for knownOwnership in [true, false] {
+            let parent = try directory(), root = parent.appendingPathComponent("root")
+            let sub = root.appendingPathComponent("sub")
+            try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+            let capturedTarget = parent.appendingPathComponent("captured.txt")
+            let unrelatedTarget = parent.appendingPathComponent("unrelated.txt")
+            for (target, id) in [(capturedTarget, "captured"), (unrelatedTarget, "unrelated")] {
+                try Data(line(1).replacingOccurrences(of: "\"sessionId\":\"session\"", with: "\"sessionId\":\"\(id)\"").utf8).write(to: target)
+            }
+            try FileManager.default.createSymbolicLink(at: sub.appendingPathComponent("a.jsonl"), withDestinationURL: capturedTarget)
+            let unrelatedAlias = root.appendingPathComponent("b.jsonl")
+            try FileManager.default.createSymbolicLink(at: unrelatedAlias, withDestinationURL: unrelatedTarget)
+            let source = ProvenanceRaceSource(root: root)
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let warmed = IndexCoordinator(database: database, sources: [source])
+            await warmed.indexAll(scope: .proseOnly)
+            let rows = try await database.sessions()
+            XCTAssertEqual(rows.count, 2)
+            let capturedPath = TraceFileIO.canonicalPath(capturedTarget.path).path
+            let unrelatedPath = TraceFileIO.canonicalPath(unrelatedTarget.path).path
+            let captured = try XCTUnwrap(rows.first { $0.sourcePath == capturedPath }?.navigationReference)
+            let unrelated = try XCTUnwrap(rows.first { $0.sourcePath == unrelatedPath }?.navigationReference)
+            try FileManager.default.removeItem(at: unrelatedAlias)
+            source.fault.withLock { $0 = .mutation { try FileManager.default.removeItem(at: sub) } }
+            let coordinator = knownOwnership ? warmed : IndexCoordinator(database: database, sources: [source])
+            let failed = await coordinator.indexAllResult(scope: .proseOnly)
+            let remaining = try await database.sessions()
+            XCTAssertEqual(failed.failedFiles, 1)
+            XCTAssertTrue(remaining.contains { $0.sourcePath == capturedPath })
+            XCTAssertEqual(remaining.contains { $0.sourcePath == unrelatedPath }, !knownOwnership)
+            let coverage = try XCTUnwrap(failed.navigationCoverage)
+            XCTAssertFalse(coverage.covers(captured))
+            XCTAssertEqual(coverage.covers(unrelated), knownOwnership)
+            let recovered = await coordinator.indexAllResult(scope: .proseOnly)
+            XCTAssertEqual(recovered.failedFiles, 0)
+            let final = try await database.sessions()
+            XCTAssertTrue(final.isEmpty)
+            XCTAssertTrue(try XCTUnwrap(recovered.navigationCoverage).covers(captured))
+            XCTAssertTrue(try XCTUnwrap(recovered.navigationCoverage).covers(unrelated))
+        }
+    }
+
+    func testChangedParentMissingAndUnavailableRemainDistinct() throws {
+        for mode in ["missing", "unavailable", "non-directory"] {
+            let parent = try directory(), rootURL = parent.appendingPathComponent("root")
+            let sub = rootURL.appendingPathComponent("sub"), external = parent.appendingPathComponent("external")
+            for directory in [sub, external] {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try Data(line(1).utf8).write(to: directory.appendingPathComponent("a.jsonl"))
+            }
+            let source = ClaudeCodeSource(roots: [rootURL]), root = source.roots[0], context = root.mappingContext
+            let captured = try source.discoverResult(scopedTo: nil)
+            try FileManager.default.moveItem(at: sub, to: rootURL.appendingPathComponent("old-sub"))
+            try FileManager.default.createSymbolicLink(at: sub, withDestinationURL: external)
+            let first = verifiedDiscoveryResult(captured, agent: source.agent, root: root,
+                capturedContext: context, currentContext: root.mappingContext, scopes: [root.rootScope(in: context)])
+            let failure = try XCTUnwrap(first.failures.first).failure
+            guard case let .changedLink(original) = failure.evidence else { return XCTFail("Expected changed ancestor") }
+            try FileManager.default.removeItem(at: sub)
+            if mode == "unavailable" {
+                try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+                try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: sub.path)
+            } else if mode == "non-directory" {
+                try Data().write(to: sub)
+            }
+            defer { if mode == "unavailable" { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sub.path) } }
+            let repeated = verifiedDiscoveryResult(.init(failures: [failure]), agent: source.agent, root: root,
+                capturedContext: context, currentContext: root.mappingContext, scopes: [root.rootScope(in: context)])
+            guard case let .changedLink(current) = try XCTUnwrap(repeated.failures.first).failure.evidence else { return XCTFail("Expected revalidated ancestor") }
+            XCTAssertEqual(current.capturedTarget, original.capturedTarget)
+            XCTAssertNil(current.currentTarget)
+            XCTAssertEqual(current.currentState, mode == "missing" ? .missing : .unavailable)
+            XCTAssertTrue(repeated.files.isEmpty)
+        }
+    }
+
     func testParentRetargetWithKnownOwnershipRetainsCurrentTargetAndCoverage() async throws {
         let parent = try directory(), root = parent.appendingPathComponent("root"), external = parent.appendingPathComponent("external")
         let sub = root.appendingPathComponent("sub"), previousSub = root.appendingPathComponent("old-sub")
