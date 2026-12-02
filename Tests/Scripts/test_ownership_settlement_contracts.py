@@ -69,7 +69,7 @@ class OwnershipSettlementContracts(unittest.TestCase):
             b.verify_preparation(root, name='test')
         self.assertIn(str(root/b._LOCK_NAME), str(caught.exception))
 
-    def test_hard_kill_after_guard_claim_requires_complete_proof(self):
+    def test_hard_kill_after_seal_publication_requires_complete_proof(self):
         root = self.fixture()
         program = '''import os,signal,sys
 from pathlib import Path
@@ -78,7 +78,7 @@ import benchmark_workload_bundle as b
 real=b._rename_at
 def rename(sfd,name,dfd,dest,flags):
  result=real(sfd,name,dfd,dest,flags)
- if name==b._GUARD_NAME:os.kill(os.getpid(),signal.SIGKILL)
+ if dest==b._COMPLETION_SEAL_NAME:os.kill(os.getpid(),signal.SIGKILL)
  return result
 b._rename_at=rename
 b.commit_preparation(Path(sys.argv[2]),[(Path(sys.argv[2])/'source',b'new')],[],{},name='test')
@@ -169,9 +169,12 @@ b.commit_preparation(Path(sys.argv[2]),[(Path(sys.argv[2])/'source',b'new')],[],
                 self.assertNotIn('recovery journal', str(caught.exception))
 
     def test_committed_failure_and_rollback_original_have_distinct_labels(self):
-        committed = b.PreparationError(OSError('close fault'), ['detail'], Path('pending'), settlement_outcome='committed')
+        committed = b.PreparationError(OSError('close fault'), ['detail'], Path('pending'), settlement_outcome='committed', publication_state='published')
+        before = b.PreparationError(OSError('proof fault'), [], Path('pending'), settlement_outcome='committed', publication_state='blocked')
+        self.assertIn('publication failure', str(before))
+        self.assertNotIn('post-publication failure', str(before))
         rolled = b.PreparationError(OSError('install fault'), ['detail'], Path('pending'), settlement_outcome='rolled-back')
-        self.assertIn('post-settlement failure', str(committed))
+        self.assertIn('post-publication failure', str(committed))
         self.assertIn('original failure', str(rolled))
 
     def test_unconfirmed_capture_does_not_claim_a_verified_edit(self):

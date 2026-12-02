@@ -368,7 +368,7 @@ public actor IndexCoordinator {
                         uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
                     }
                 }
-                if unknownOwnership {
+                if unknownOwnership || (evidence.currentTarget == nil && evidence.currentState == .unavailable) {
                     uncovered.insert(.init(components: ["\0external"], caseSensitive: true))
                 }
             case .unknown:

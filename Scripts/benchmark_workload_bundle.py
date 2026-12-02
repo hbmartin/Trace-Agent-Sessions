@@ -24,6 +24,8 @@ _PRIVATE_JOURNAL_NAME = 'pending-journal.json'
 _SETTLED_JOURNAL_NAME = 'settled-journal.json'
 _LOCK_NAME = '.trace-benchmark-preparation.lock'
 _SETTLED_GUARD_NAME = 'settled-guard.json'
+_COMPLETION_SEAL_NAME = 'completion-seal.json'
+_COMPLETION_SEAL_CANDIDATE = '.completion-seal.candidate'
 
 NAMES = ('BenchmarkFixtureRoot.swift', 'benchmark-link-qualification.swift',
          'benchmark-link-discovery.swift', 'benchmark-incremental-reconciliation.swift')
@@ -121,7 +123,8 @@ class PreparationError(Exception):
         else:
             self.exit_code = 128 + getattr(self.interruption, 'signum', signal.SIGINT) if self.interruption else 2
         if settlement_outcome is not None:
-            label = 'original failure' if settlement_outcome == 'rolled-back' else 'post-settlement failure'
+            label = ('original failure' if settlement_outcome == 'rolled-back' else
+                     'post-publication failure' if publication_state == 'published' else 'publication failure')
             message = 'Preparation ' + settlement_outcome + '; ' + label + ': ' + repr(original)
             message += '; diagnostics: ' + '; '.join(map(str, errors))
             message += '; evidence ' + str(journal)
@@ -132,6 +135,8 @@ class PreparationError(Exception):
             message += '; publication ' + publication_state
         if sync_status is not None:
             message += '; synchronization ' + sync_status
+        if publication_state == 'blocked':
+            message += '; export remains blocked; preserve retained evidence before you repair or replace it'
         if settlement_durability == 'unconfirmed':
             message += '; power-loss persistence is not certified'
         super().__init__(message + ('; ' + str(self.interruption) if self.interruption else ''))
@@ -406,19 +411,25 @@ def _open_lock(directory, shared):
             return os.open(_LOCK_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
 
 
-def _coordination_state(descriptor):
+@dataclass(frozen=True)
+class _CoordinationSnapshot:
+    data: bytes
+    value: Optional[dict]
+
+
+def _coordination_snapshot(descriptor):
     data = os.pread(descriptor, 65537, 0)
     if not data:
-        return None  # Historical format-3 exports used an empty lock.
+        return _CoordinationSnapshot(data, None)
     try:
         value = json.loads(data)
     except (ValueError, UnicodeError) as error:
         raise ValueError('Incomplete preparation; invalid coordination state') from error
     if (len(data) > 65536 or not isinstance(value, dict) or type(value.get('format')) is not int
-            or value['format'] not in (1, 2) or value.get('state') not in ('active', 'settled')
+            or value['format'] not in (1, 2, 3) or value.get('state') not in ('active', 'settled')
             or not isinstance(value.get('history'), str)):
         raise ValueError('Incomplete preparation; unsupported coordination state')
-    if value['format'] == 2:
+    if value['format'] in (2, 3):
         history = Path(value['history'])
         if (len(history.parts) != 2 or history.parts[0] != '.trace-benchmark-history'
                 or re.fullmatch(r'[a-f0-9]{32}', history.parts[1]) is None):
@@ -427,39 +438,95 @@ def _coordination_state(descriptor):
             proof = value.get('proof')
             if value.get('outcome') not in ('committed', 'rolled-back') or not isinstance(proof, dict):
                 raise ValueError('Incomplete preparation; missing completion proof')
-            for name in ['journal', 'guard']:
+            labels = ['journal', 'guard'] if value['format'] == 2 else ['journal', 'guard', 'seal']
+            for name in labels:
                 item = proof.get(name)
                 if (not isinstance(item, dict) or not isinstance(item.get('sha256'), str)
-                        or re.fullmatch(r'[a-f0-9]{64}', item['sha256']) is None
-                        or not isinstance(item.get('identity'), list) or len(item['identity']) != 2
-                        or any(type(x) is not int or x < 0 for x in item['identity'])):
+                        or re.fullmatch(r'[a-f0-9]{64}', item['sha256']) is None):
                     raise ValueError('Incomplete preparation; invalid completion proof ' + name)
-    return value
+                if value['format'] == 2:
+                    identity = item.get('identity')
+                    if (not isinstance(identity, list) or len(identity) != 2
+                            or any(type(x) is not int or x < 0 for x in identity)):
+                        raise ValueError('Incomplete preparation; invalid legacy completion identity ' + name)
+                elif set(item) != {'sha256'}:
+                    raise ValueError('Incomplete preparation; unsupported portable completion proof ' + name)
+    return _CoordinationSnapshot(data, value)
+
+
+def _coordination_state(descriptor):
+    return _coordination_snapshot(descriptor).value
+
+
+def _legacy_finished_event(directory, outcome):
+    # Only legacy identity mismatch needs audit evidence. New proofs use a seal.
+    fd = os.open('events.jsonl', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError('Legacy completion event is not a regular file')
+        start = max(0, info.st_size - 65536)
+        tail = os.pread(fd, 65536, start)
+        if not tail.endswith(b'\n'):
+            return False
+        body = tail[:-1]; split = body.rfind(b'\n')
+        if start and split < 0:
+            return False
+        try:
+            event = json.loads(body[split + 1:])
+        except (ValueError, UnicodeError):
+            return False
+        after = os.fstat(fd)
+        attached = os.stat('events.jsonl', dir_fd=directory, follow_symlinks=False)
+        key = lambda x: (x.st_dev, x.st_ino, x.st_size, x.st_mtime_ns)
+        return key(info) == key(after) == key(attached) and event == {'settled': outcome}
+    finally:
+        os.close(fd)
+
+
+def _seal_value(value):
+    return {'format': 1, 'history': value['history'], 'outcome': value['outcome'],
+            'journalSHA256': value['proof']['journal']['sha256'],
+            'guardSHA256': value['proof']['guard']['sha256']}
 
 
 def _verify_coordination_proof(directories, value):
     if value is None or value['format'] == 1:
-        return  # Legacy snapshots retain their historical hash qualification.
+        return
     history = Path(value['history'])
     descriptor = directories.open(history)
     directories.attached(history)
-    contents = {}
+    contents = {}; identities_match = True
     for label, name in [('journal', _SETTLED_JOURNAL_NAME), ('guard', _SETTLED_GUARD_NAME)]:
         data, _, identity = _read_at(descriptor, name)
         expected = value['proof'][label]
-        if identity != tuple(expected['identity']) or _sha(data) != expected['sha256']:
+        if _sha(data) != expected['sha256']:
             raise ValueError('Incomplete preparation; completion proof changed: ' + str(directories.root/history/name))
+        if value['format'] == 2:
+            identities_match &= identity == tuple(expected['identity'])
         contents[label] = json.loads(data)
     guard, journal = contents['guard'], contents['journal']
     if (not isinstance(guard, dict) or guard.get('format') != 1 or guard.get('history') != value['history']
             or guard.get('journalSHA256') != value['proof']['journal']['sha256']
             or not isinstance(journal, dict) or journal.get('format') != 3 or journal.get('history') != value['history']):
         raise ValueError('Incomplete preparation; completion proof does not bind this transaction')
+    if value['format'] == 3:
+        data, _, _ = _read_at(descriptor, _COMPLETION_SEAL_NAME)
+        if _sha(data) != value['proof']['seal']['sha256'] or json.loads(data) != _seal_value(value):
+            raise ValueError('Incomplete preparation; completion seal proof is missing or changed: ' + str(directories.root/history/_COMPLETION_SEAL_NAME))
+    elif not identities_match:
+        try:
+            finished = _legacy_finished_event(descriptor, value['outcome'])
+        except (OSError, ValueError) as error:
+            raise ValueError('Incomplete legacy completion evidence; use a fresh export: ' + str(directories.root/history)) from error
+        if not finished:
+            raise ValueError('Incomplete legacy completion evidence after filesystem identity change; use a fresh export: ' + str(directories.root/history))
+    directories.attached(history)
 
 
-def _require_idle_coordination(descriptor, root):
+def _require_idle_coordination(descriptor, root, *, snapshot=None):
     try:
-        value = _coordination_state(descriptor)
+        value = (snapshot or _coordination_snapshot(descriptor)).value
     except ValueError as error:
         raise ValueError(str(error) + '; coordination ' + str(root/_LOCK_NAME)
                          + '; repair or replace the export using retained transaction history') from error
@@ -471,13 +538,14 @@ def _require_idle_coordination(descriptor, root):
 
 
 class _CoordinationWriteError(OSError):
-    def __init__(self, original, published):
-        self.original, self.published = original, published
+    def __init__(self, original, published, phase="write"):
+        self.original, self.published, self.phase = original, published, phase
         super().__init__(*original.args)
 
 
 def _write_coordination_bytes(descriptor, data):
     published = False
+    phase = 'write'
     try:
         offset = 0
         while offset < len(data):
@@ -485,8 +553,10 @@ def _write_coordination_bytes(descriptor, data):
             if not written:
                 raise OSError(errno.EIO, 'Could not write preparation coordination state')
             offset += written
+        phase = 'truncate'
         os.ftruncate(descriptor, len(data))
         published = True
+        phase = 'sync'
         os.fsync(descriptor)
     except OSError as error:
         if not published:
@@ -494,11 +564,19 @@ def _write_coordination_bytes(descriptor, data):
                 published = os.pread(descriptor, len(data) + 1, 0) == data
             except OSError:
                 pass
-        raise _CoordinationWriteError(error, published) from error
+        raise _CoordinationWriteError(error, published, phase) from error
 
 
 def _write_coordination(descriptor, value):
     _write_coordination_bytes(descriptor, (json.dumps(value, sort_keys=True) + '\n').encode())
+
+
+def _persist_completion_seal_at(directory, name, data, mode):
+    fd = os.open(name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode, dir_fd=directory)
+    try:
+        _write_coordination_bytes(fd, data)
+    finally:
+        os.close(fd)
 
 
 def _lock_attached(directories):
@@ -525,11 +603,18 @@ def _locked_directories(root, *, shared=False):
         fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
         directories.lock_fd = lock
         _require_complete(root)
-        value = _require_idle_coordination(lock, root)
+        try:
+            snapshot = _coordination_snapshot(lock)
+        except ValueError as error:
+            raise ValueError(str(error) + '; coordination ' + str(root/_LOCK_NAME)
+                             + '; preserve retained history or use a fresh export') from error
+        value = _require_idle_coordination(lock, root, snapshot=snapshot)
         _verify_coordination_proof(directories, value)
-        directories.previous_coordination_bytes = os.pread(lock, 65537, 0)
-        directories.previous_coordination_state = value
+        directories.previous_coordination_bytes = snapshot.data
+        directories.previous_coordination_state = snapshot.value
         _lock_attached(directories)
+        if os.pread(lock, 65537, 0) != snapshot.data:
+            raise ValueError('Coordination state changed during initial verification: ' + str(root/_LOCK_NAME))
         yield directories
     except BaseException as error:
         original = error
@@ -626,7 +711,9 @@ class _Preparation:
         return ('phase ' + self.phase + '; coordination ' + str(self.root/_LOCK_NAME)
                 + '; retained journal candidates (staged, public, claimed): '
                 + str(self.root/self.history/_PRIVATE_JOURNAL_NAME) + ', ' + str(self.journal)
-                + ', ' + str(self.root/self.history/_SETTLED_JOURNAL_NAME))
+                + ', ' + str(self.root/self.history/_SETTLED_JOURNAL_NAME)
+                + '; seal candidates ' + str(self.root/self.history/_COMPLETION_SEAL_CANDIDATE)
+                + ' and ' + str(self.root/self.history/_COMPLETION_SEAL_NAME))
 
     def failure_context(self):
         return dict(settlement_outcome=self.settlement_outcome,
@@ -634,7 +721,7 @@ class _Preparation:
                     publication_state=self.publication_state, sync_status=self.sync_status)
 
     def active_value(self):
-        return {'format': 2, 'state': 'active', 'history': self.history.as_posix()}
+        return {'format': 3, 'state': 'active', 'history': self.history.as_posix()}
 
     def coordinate(self, state):
         _lock_attached(self.directories)
@@ -668,8 +755,9 @@ class _Preparation:
         self.record_outcome(outcome)
         try:
             value = self.coordinate('settled')
-        except OSError:
-            self.record_sync('failed')
+        except _CoordinationWriteError as error:
+            if error.phase == 'sync':
+                self.record_sync('failed')
             raise
         self.record_sync('completed')
         return value
@@ -712,7 +800,7 @@ class _Preparation:
             self.settle('committed')
         except BaseException as error:
             self.signals.remember(error)
-            detail = 'Logical completion evidence failed' if self.settlement_outcome else 'File work did not complete'
+            detail = 'Logical publication evidence failed during ' + self.phase
             raise _extend_failure(error, [detail], self.recovery_evidence(), self.signals.first,
                                   **self.failure_context()) from error
 
@@ -863,7 +951,7 @@ class _Preparation:
         try:
             self.coordinate('active')
         except OSError as error:
-            raise _extend_failure(error, ['No output installed; repair or replace the export using retained coordination and transaction history'],
+            raise _extend_failure(error, ['No output installed; activation did not complete'],
                                   self.recovery_evidence(), self.signals.first) from error
         self.publication_attempted = True
         _rename_at(self.history_fd, _PRIVATE_JOURNAL_NAME, self.root_fd, self.journal.name, RENAME_EXCL)
@@ -963,13 +1051,8 @@ class _Preparation:
             return 'Concurrent rollback edit retained in ' + record['candidate']
         return None
 
-    def restore_preinstall_coordination(self):
-        self.phase = 'pre-install unwind'
-        _lock_attached(self.directories)
-        _require_complete(self.root)
-        if self.attempted or _coordination_state(self.directories.lock_fd) != self.active_value():
-            raise ValueError('Cannot establish owned pre-install coordination; export remains blocked')
-        for value in self.changes:
+    def preinstall_inputs_unchanged(self):
+        for value in self.checks:
             relative = value.path.relative_to(self.root)
             try:
                 parent = self.directories.open(relative.parent)
@@ -981,19 +1064,54 @@ class _Preparation:
             data, mode, identity = _read_at(parent, relative.name)
             if (data, mode, identity) != (value.expected, value.mode, value.identity):
                 raise ValueError('Captured input changed before pre-install unwind: ' + str(relative))
+
+    def prior_coordination_visible(self):
+        _lock_attached(self.directories)
+        _require_complete(self.root)
+        self.preinstall_inputs_unchanged()
+        snapshot = _coordination_snapshot(self.directories.lock_fd)
+        if snapshot.data != self.directories.previous_coordination_bytes:
+            raise ValueError('Prior coordination was not completely restored; export remains blocked')
+        _verify_coordination_proof(self.directories, snapshot.value)
+        _lock_attached(self.directories)
+        _require_complete(self.root)
+        if os.pread(self.directories.lock_fd, 65537, 0) != snapshot.data:
+            raise ValueError('Coordination changed during pre-install verification; export remains blocked')
+
+    def restore_preinstall_coordination(self):
+        self.phase = 'pre-install unwind'
+        _lock_attached(self.directories)
+        _require_complete(self.root)
+        current = _coordination_snapshot(self.directories.lock_fd)
+        prior = self.directories.previous_coordination_bytes
+        if self.attempted or (current.data != prior and current.value != self.active_value()):
+            raise ValueError('Cannot establish owned pre-install coordination; export remains blocked')
+        self.preinstall_inputs_unchanged()
         _verify_coordination_proof(self.directories, self.directories.previous_coordination_state)
         _lock_attached(self.directories)
         _require_complete(self.root)
-        if _coordination_state(self.directories.lock_fd) != self.active_value():
+        if os.pread(self.directories.lock_fd, 65537, 0) != current.data:
             raise ValueError('Coordination changed before pre-install unwind; export remains blocked')
         self.record_outcome('rolled-back')
-        try:
-            _write_coordination_bytes(self.directories.lock_fd, self.directories.previous_coordination_bytes)
-        except OSError:
-            self.record_sync('failed')
-            raise
-        self.record_sync('completed')
-        self.record_publication('not-installed')
+        if current.data == prior:
+            self.record_publication('not-installed')
+        else:
+            try:
+                _write_coordination_bytes(self.directories.lock_fd, prior)
+            except _CoordinationWriteError as error:
+                if error.phase == 'sync':
+                    self.record_sync('failed')
+                if error.published:
+                    try:
+                        self.prior_coordination_visible()
+                    except BaseException as inspection:
+                        raise _extend_failure(error, [inspection], self.recovery_evidence(), self.signals.first,
+                                              **self.failure_context()) from error
+                    self.record_publication('not-installed')
+                raise
+            self.prior_coordination_visible()
+            self.record_sync('completed')
+            self.record_publication('not-installed')
         _append_event(self.event_fd, {'settled': 'rolled-back', 'preInstall': True})
 
     def rollback(self):
@@ -1018,6 +1136,12 @@ class _Preparation:
             self.signals.remember(error); errors.append(repr(error))
         return errors + [repr(error) for error in self.rollback_evidence_errors]
 
+    def require_completion_context(self, value):
+        _require_complete(self.root)
+        _lock_attached(self.directories)
+        if _coordination_state(self.directories.lock_fd) != value:
+            raise ValueError('Coordination changed before completion seal publication')
+
     def settle(self, outcome):
         self.record_outcome(outcome)
         self.phase = 'logical completion'
@@ -1037,15 +1161,46 @@ class _Preparation:
             raise ValueError('Settlement guard ownership changed; export remains blocked')
         _append_event(self.event_fd, {'journalVerified': outcome})
         self.completion_proof = {
-            'journal': {'sha256': _sha(self.journal_bytes), 'identity': list(self.journal_identity)},
-            'guard': {'sha256': _sha(guard), 'identity': list(guard_identity)}}
-        # Failed completion writes leave this already-published guard live. A
-        # later flush cannot remove it or turn a partial transaction into proof.
+            'journal': {'sha256': _sha(self.journal_bytes)},
+            'guard': {'sha256': _sha(guard)}}
+        seal = (json.dumps(_seal_value(dict(self.active_value(), outcome=outcome, proof=self.completion_proof)), sort_keys=True) + '\n').encode()
+        self.completion_proof['seal'] = {'sha256': _sha(seal)}
+        # The expected portable proof is recorded while the guard remains live.
+        # It is not usable until a seal is published after live claim validation.
         self.phase = 'completion record'
         value = self.completed(outcome)
         self.phase = 'guard claim'
         self.claim_guard(guard_identity, guard)
         _require_complete(self.root)
+        self.phase = 'completion seal staging'
+        self.record_sync('not-started')
+        try:
+            _persist_completion_seal_at(self.history_fd, _COMPLETION_SEAL_CANDIDATE, seal, 0o600)
+        except _CoordinationWriteError as error:
+            if error.phase == 'sync':
+                self.record_sync('failed')
+            raise
+        self.record_sync('completed')
+        staged, _, staged_identity = _read_at(self.history_fd, _COMPLETION_SEAL_CANDIDATE)
+        if staged != seal:
+            raise ValueError('Completion seal candidate changed before publication')
+        self.phase = 'completion seal publication'
+        self.require_completion_context(value)
+        try:
+            _rename_at(self.history_fd, _COMPLETION_SEAL_CANDIDATE, self.history_fd, _COMPLETION_SEAL_NAME, RENAME_EXCL)
+        except BaseException as original:
+            self.signals.remember(original)
+            try:
+                data, _, identity = _read_at(self.history_fd, _COMPLETION_SEAL_NAME)
+                self.require_completion_context(value)
+                _verify_coordination_proof(self.directories, value)
+                if identity == staged_identity and data == seal:
+                    self.record_publication('published')
+            except BaseException as inspection:
+                raise _extend_failure(original, [inspection], self.recovery_evidence(), self.signals.first,
+                                      **self.failure_context()) from original
+            raise
+        self.require_completion_context(value)
         _verify_coordination_proof(self.directories, value)
         self.record_publication('published')
         self.phase = 'post-publication evidence'

@@ -129,21 +129,24 @@ except ValueError as error:print(error)
         with self.assertRaises(ValueError): b.verify_preparation(root, name='test')
         self.assertEqual((root/'source').read_bytes(), b'new')
 
-    def test_v2_completion_binds_both_claims(self):
+    def test_v3_completion_binds_claim_hashes_and_validated_seal(self):
         root = self.fixture(); self.commit(root); state = self.state(root)
-        self.assertEqual(state['format'], 2); self.assertEqual(state['outcome'], 'committed')
+        self.assertEqual(state['format'], 3); self.assertEqual(state['outcome'], 'committed')
         for label, name in [('journal', b._SETTLED_JOURNAL_NAME), ('guard', b._SETTLED_GUARD_NAME)]:
             path = root/state['history']/name; proof = state['proof'][label]
             self.assertEqual(proof['sha256'], b._sha(path.read_bytes()))
-            info = path.stat(); self.assertEqual(proof['identity'], [info.st_dev, info.st_ino])
+            self.assertNotIn('identity', proof)
+        self.assertIn('seal', state['proof'])
         self.assertTrue(b.verify_preparation(root, name='test'))
 
-    def test_claim_replacement_and_corruption_cannot_verify(self):
+    def test_settled_claim_identity_is_portable_but_corruption_cannot_verify(self):
         for label in ['guard', 'journal']:
             root = self.fixture(); self.commit(root); state = self.state(root)
             name = b._SETTLED_GUARD_NAME if label == 'guard' else b._SETTLED_JOURNAL_NAME
             path = root/state['history']/name; replacement = path.with_name('replacement')
             replacement.write_bytes(path.read_bytes()); os.replace(replacement, path)
+            self.assertTrue(b.verify_preparation(root, name='test'))
+            path.write_bytes(b'corrupted')
             with self.assertRaisesRegex(ValueError, 'proof'): b.verify_preparation(root, name='test')
 
     def test_history_paths_cannot_escape_export_or_follow_symlinks(self):
@@ -176,7 +179,7 @@ except ValueError as error:print(error)
             self.assertTrue(b.verify_preparation(root, name='test'))
 
     def test_kill_boundaries_accept_only_independently_valid_claims(self):
-        for boundary in ['journal', 'guard', 'foreign-guard']:
+        for boundary in ['journal', 'guard', 'foreign-guard', 'seal']:
             root = self.fixture()
             program = '''import os,signal,sys
 from pathlib import Path
@@ -187,14 +190,14 @@ def rename(sfd,name,dfd,destination,flags):
  if name==b._GUARD_NAME and boundary=='foreign-guard':
   replacement=root/'foreign';replacement.write_bytes((root/name).read_bytes());os.replace(replacement,root/name)
  result=real(sfd,name,dfd,destination,flags)
- if (boundary=='journal' and destination==b._SETTLED_JOURNAL_NAME) or (boundary in ['guard','foreign-guard'] and name==b._GUARD_NAME):os.kill(os.getpid(),signal.SIGKILL)
+ if (boundary=='journal' and destination==b._SETTLED_JOURNAL_NAME) or (boundary in ['guard','foreign-guard'] and name==b._GUARD_NAME) or (boundary=='seal' and destination==b._COMPLETION_SEAL_NAME):os.kill(os.getpid(),signal.SIGKILL)
  return result
 b._rename_at=rename
 b.commit_preparation(root,[(root/'source',b'new')],[],{},name='test')
 '''
             result = subprocess.run([sys.executable, '-B', '-c', program, str(ROOT/'Scripts'), str(root), boundary], capture_output=True, timeout=10)
             self.assertEqual(result.returncode, -signal.SIGKILL)
-            if boundary == 'guard': self.assertTrue(b.verify_preparation(root, name='test'))
+            if boundary == 'seal': self.assertTrue(b.verify_preparation(root, name='test'))
             else:
                 with self.assertRaises(ValueError): b.verify_preparation(root, name='test')
 
