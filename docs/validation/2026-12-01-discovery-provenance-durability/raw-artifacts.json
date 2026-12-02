@@ -1,0 +1,867 @@
+{
+  "availability": "local-only; not downloadable repository/CI artifacts",
+  "root": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup",
+  "selection": "Top-level commands, receipts, logs, drivers, frozen inputs, verified tools/vendor/product reports, and exact negative-control snapshots present at evidence generation. Build/cache trees are described by frozen inputs and commands. Later evidence/publication receipts are outside this immutable inventory.",
+  "files": [
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-native-build.json",
+      "bytes": 967,
+      "sha256": "17ecdf21b12291d980013a1989983be854daa85f6b10aa55c631f90ffbd8ba7e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-native-build.log",
+      "bytes": 529534,
+      "sha256": "bffa3e91e417aa1ea4c1a297f92475038d78d2af4e92547c73a1398a762d3c6d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-native-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-native-regressions.json",
+      "bytes": 1241,
+      "sha256": "b15829531d4f881fe9b97091e2fac8716b3228dd9d78ccfc6d32c86a245f1ae9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-native-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-native-regressions.stderr",
+      "bytes": 7137,
+      "sha256": "84b7801b3f9ebe3417195821a57b911d17d5c17df97a764c82d5f78030e26e8a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-script-regressions.json",
+      "bytes": 437,
+      "sha256": "bc2d36eca9e67df053549abebcd86cf137e986fbd74bb11670ad133698dd56bf"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-script-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-script-regressions.stderr",
+      "bytes": 10993,
+      "sha256": "331c02234e269c5d76222cebccd25d7c1c2789480791bc6df4eae67e19dfa050"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-core-regressions.json",
+      "bytes": 1241,
+      "sha256": "e5febbc80f81497d505c67a4df9f93189d2cbc818702c92120b517bc1f6983f9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-core-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-core-regressions.stderr",
+      "bytes": 2930,
+      "sha256": "d0fa35d33d0cf96aa4d4bc8386f5952b3e73175956e0b24b675e8ea3931d01fc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-debug-build-2.json",
+      "bytes": 967,
+      "sha256": "c8d447621e3b647e92c67083ac7cc0e5e5d928b426ca392b03eaa8d684e3c4bf"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-debug-build-2.log",
+      "bytes": 215625,
+      "sha256": "8d74bab2da1497241de1bb9024c3cad71fd52765b6a67390b61dd0c566876f2e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-debug-build-2.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-debug-build.json",
+      "bytes": 968,
+      "sha256": "12eeadc5cefd4a32167cecd8e01a195edf499846dd68764f6638080d578f76e9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-debug-build.log",
+      "bytes": 183777,
+      "sha256": "d545eef9f82f87faa79cd88f22cd711d61cae817c827c0aee331d13f7def1075"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-debug-build.stderr",
+      "bytes": 483,
+      "sha256": "fe5bea14892af213e299e7d757f1c1501130c5887ab82739456a4d1c1d3c2424"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-durability-cases.json",
+      "bytes": 437,
+      "sha256": "0071014fc628e2a536f3398bdc0cd1fe1cdb9984343004bfab71ea8bbf5bfdfd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-durability-cases.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-durability-cases.stderr",
+      "bytes": 109,
+      "sha256": "3b2b98a1e528983604017bbc02c61aadfe4c53956e37d267ad87a70f85f3643f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-scripts-1.json",
+      "bytes": 390,
+      "sha256": "4fa1669bfe6ccd4dd1c80d2ab3e145f46c14cb77337e26a1cb292455cda76a1d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-scripts-1.log",
+      "bytes": 3314,
+      "sha256": "1c150fcdb9c9ea12a2ca6d9746f6be2d9533da1fe4d623daeaa6e30a7c00cfb9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-scripts-1.stderr",
+      "bytes": 3814,
+      "sha256": "08b5765ac00fd88919bfaac8a3b1b43d97f1fae4952f3805708ae93f8bae0162"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-app-groups.json",
+      "bytes": 2080,
+      "sha256": "5e39b311739ac60e9394a50e9f3f148fd90f6fe106ce5d8428aba7dc0f664448"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-app-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-app-groups.stderr",
+      "bytes": 4521,
+      "sha256": "ce3c30d1ca029fe6f20ebb0c02353b8739a34a777fdf099cfafec4415ac0cdca"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-core-groups.json",
+      "bytes": 1037,
+      "sha256": "21c148da22a66920a7fb4eac04d005f7f21ddc5b94d6f9d8cf9da7f98f39ec3c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-core-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-core-groups.stderr",
+      "bytes": 109091,
+      "sha256": "d017c7f22e1209c3429d4fc8de4798b6ec75239dbaaeea23f7908863c7980e97"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-debug-build.json",
+      "bytes": 967,
+      "sha256": "63024d7e82d1673f0f0914cbe58ee0aacc69c96655f9866c9079597fc29b3147"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-debug-build.log",
+      "bytes": 178015,
+      "sha256": "241e93b23e341f47b04a2cbd0047865cd1830c859a9c517fc66eab94ba7dc813"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-debug-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-debug-network.json",
+      "bytes": 462,
+      "sha256": "104af79b18a5fbff129952e8946b99e29404ab4156ce33bd8f5cc21cb9385381"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-debug-network.log",
+      "bytes": 235,
+      "sha256": "65002c72e8dfca726d66fa00ff4b836a503dd420053bcbdb2f3788a9e5c2d266"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-debug-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-debug-signature.json",
+      "bytes": 435,
+      "sha256": "20fdd0333783ae5ec053de48c47ceaae7e1123357492400c4908601e3b8d8d41"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-debug-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-debug-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-external-client.json",
+      "bytes": 902,
+      "sha256": "903461bb89c528ad2bd1ffa3b44609cf1b43436c366e1e3ef59e15c52ae4e062"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-external-client.log",
+      "bytes": 392184,
+      "sha256": "bfc811adefe921a87114f915b926971237c50313e58738c0bef061a5fd96a1bd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-external-client.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-1.json",
+      "bytes": 923,
+      "sha256": "59486e105d5fc876019564b89640ca7a58f5d9b0373f470f07701f554cf1a958"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-1.stderr",
+      "bytes": 118,
+      "sha256": "b568403446e66f8c62e671adcb300b4339aa52558c1598c1bafd82252740aede"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-2.json",
+      "bytes": 923,
+      "sha256": "31ff8aa6c00fee9e726a8f82d2e842b07c6dfacd32d76e94c541bfbdd3e3da2d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-2.stderr",
+      "bytes": 118,
+      "sha256": "dfe4f69b90c3f2ca1ffe41abceb9340149b8a967b22e805ab7997fe14cc795e8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-3.json",
+      "bytes": 923,
+      "sha256": "145e16af74e55891a29c3124b2f3a1ed827e1a2fe8782c7514ee2276fdbd6aa1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-3.stderr",
+      "bytes": 118,
+      "sha256": "636d85d0b01661091a3d46b534cbb78bef8a454934e47ee42c1a3d0a7443005b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-4.json",
+      "bytes": 920,
+      "sha256": "153edf1a8556443fcf9ee889adf8944604177dd561b5325deb4e9fe881cbe9ab"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-4.stderr",
+      "bytes": 118,
+      "sha256": "980bcee8ffb94a188ff99ea0df63a4bea3570c13a44c9f3036ced8642823477b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-5.json",
+      "bytes": 922,
+      "sha256": "1092999873ff5d8d22926dd43649c4e0df08634a5e21efee0e0b2395626b1e8e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-contracts-5.stderr",
+      "bytes": 118,
+      "sha256": "9c253472d7a3a6150d0a6cc9450a7ccf115d8c57ec1a6f2decaba6d8a527d430"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-1.json",
+      "bytes": 3501,
+      "sha256": "92e2acda038ca34c668c7b1060df58203e656f2b11a9cc76b5a56bdc9a49586b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-1.stderr",
+      "bytes": 8249,
+      "sha256": "860a54d724d8d5cb3005bbc698405467bd923b56d9ed795789b263a265213661"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-2.json",
+      "bytes": 3501,
+      "sha256": "0a08139c0554b4410f4e77576a1cbf537eea3230d138f998578f16f6de14db8c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-2.stderr",
+      "bytes": 8249,
+      "sha256": "d1dcfe102b4a2c9f054a4488fb6a38d091124b1e36701f1393511888aebc710f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-3.json",
+      "bytes": 3501,
+      "sha256": "13e9739167c0e5a39d8c24c6f17959eba57418f081e3f602d614f53dd1b1bd48"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-3.stderr",
+      "bytes": 8249,
+      "sha256": "4721cbf9eb4133e9297e8db931bc05ad2a2dcca62dd38d2ff5e82935dc92f9ec"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-4.json",
+      "bytes": 3500,
+      "sha256": "bf0759b2e13d1ef9781547ae40ebdfb4c043bdf47e9f0c9539b026113b6bc1c3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-4.stderr",
+      "bytes": 8249,
+      "sha256": "32484c47b397d9304656e305936cced5dca49c020c7f4d1835ac440bd2b38c20"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-5.json",
+      "bytes": 3501,
+      "sha256": "166b23e34477eddff7578bebf6ba439b053725bdc37a9406f4778a1771585cc3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-core-5.stderr",
+      "bytes": 8249,
+      "sha256": "c9595ea207ab92bed870a110d0f12e6d5093c69a40d65b593b5dc9e8449513e0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-1.json",
+      "bytes": 913,
+      "sha256": "7207b0538654bf71f61a1a95a5e0748ebcb1a0cde9a2312605dd2c33868e68d4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-1.stderr",
+      "bytes": 109,
+      "sha256": "fe65a6bf78f6b4d6a2fabfcd3c25a4188c58cf645d59db8d704779c1e70573d7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-2.json",
+      "bytes": 913,
+      "sha256": "ec834b5a30b156756f2a597b7483343d4d07077901ca6f9642d7fdfe28e3aa1a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-2.stderr",
+      "bytes": 109,
+      "sha256": "a545dcb47b82e21e12b0840db4b26bf26ce8688b57f7bb0e318292c9e656f9d3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-3.json",
+      "bytes": 914,
+      "sha256": "ccf316f03e9c94e664dfb4051240e0761496a7f02bd541c8a4f581872cdd64ff"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-3.stderr",
+      "bytes": 109,
+      "sha256": "2891a5f2ff6fc04cd6f5921e292ad6eedd4923416a57a9a4d591c32972127666"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-4.json",
+      "bytes": 913,
+      "sha256": "e4ef7ed9acf6d18d06c985e546c9da99bd4af9402b59223d7e77344fa7e0b830"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-4.stderr",
+      "bytes": 109,
+      "sha256": "78131bf358e2bbb8c716de08bccf7ead3253dcbf2d32f168186fba6811449699"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-5.json",
+      "bytes": 913,
+      "sha256": "696dbda2644c08bca491c73653345f9c68aa2a27be974112666f343653123c86"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-durability-5.stderr",
+      "bytes": 109,
+      "sha256": "26d94ec697f5bd3b47e836ee7e90c3d877f686fa34257b4397bb7d7af7cfd1b3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-1.json",
+      "bytes": 917,
+      "sha256": "5fcae201b687ee20025c82d5dfc3837c066dfa559c372f8103e45569dcc8056a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-1.stderr",
+      "bytes": 111,
+      "sha256": "eccb9737405dd5245e9295613c86b750d74e4a2b18c5fbb4e56576196dcfba62"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-2.json",
+      "bytes": 918,
+      "sha256": "4d4ba01dd91331db4304d3c3771a25c331a1184a5b510f8dab87e0188c91ae09"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-2.stderr",
+      "bytes": 111,
+      "sha256": "de45e2854c6c58693e05ba16ff16763ea2dacf415745e12f21ee9f8b68cbd47d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-3.json",
+      "bytes": 917,
+      "sha256": "881d3f7aee48132d5eb35b2cbb281d60ea3cd301a6fb951deafbac7d90df8937"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-3.stderr",
+      "bytes": 111,
+      "sha256": "01ed57bdf4a3eb9e1dd2fdd4bfa413b8a77069eebbdbfd8b3e1cee0590e56792"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-4.json",
+      "bytes": 918,
+      "sha256": "7c7e9f8cd8069ba0e166d2f3755fb89b77a862a4e9b3155995c9dda6585887b9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-4.stderr",
+      "bytes": 111,
+      "sha256": "a99c46171f29d0d664ea27f22f59aae8c0863bc359be33ee47f28d77a5f1a4ad"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-5.json",
+      "bytes": 918,
+      "sha256": "09239e33a54fcac0f70d71b81d0db10b9f8ba3400c844489c400120cedcc50f7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-evidence-5.stderr",
+      "bytes": 111,
+      "sha256": "01ed57bdf4a3eb9e1dd2fdd4bfa413b8a77069eebbdbfd8b3e1cee0590e56792"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-1.json",
+      "bytes": 905,
+      "sha256": "99e6b44014758dd570a66ce1be51046471d705514369d47c64ce90bc3c643688"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-1.stderr",
+      "bytes": 169,
+      "sha256": "4b2a782cc046ae76c3c1be4d5d1ffe2f6e94b4167f231a62bfd43bccd4f6afae"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-2.json",
+      "bytes": 905,
+      "sha256": "44130bad2933395c2bb710b5197a8c1b20f204ac942714adbb41156d279752dc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-2.stderr",
+      "bytes": 169,
+      "sha256": "d17be7c190ba5438b110b04b238caa4de35cd7abe2fd9d7ac40add91d92bbc52"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-3.json",
+      "bytes": 905,
+      "sha256": "f66b31ba8531ac0323d8a9afdddca3a11550cbb4f1cbe64655840d09d22eb6f5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-3.stderr",
+      "bytes": 169,
+      "sha256": "668efbd196160b7e4e24c24f33152f489b72d2cc71d5bccdf171c18bfdf86b32"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-4.json",
+      "bytes": 905,
+      "sha256": "06cc5da025c5ef9862839bcec8926ea2cd438829850a1512e492fd6fd2fe055e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-4.stderr",
+      "bytes": 169,
+      "sha256": "ca2b3fcf64c6f6e33f7fdbc83fdceab15d3a973abb15bdd59ec712a0e1ee5b46"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-5.json",
+      "bytes": 904,
+      "sha256": "32d73c9ab001682724e3103a4fb9a1890c66c4da3c4d36ba9413c8c2113e6dfe"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-ownership-preparation-5.stderr",
+      "bytes": 169,
+      "sha256": "a1a3836f6d3e8d638260841826e8dff81d60bbe71b4a5367160a62496f240482"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-pinned-tools.json",
+      "bytes": 1007,
+      "sha256": "76393bb1427e87a14b792b518ce52ccc198666c5dc07012685009438fe826858"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-pinned-tools.log",
+      "bytes": 89,
+      "sha256": "1da92f04e05d0f9aa5d0f05829d4af2287ce44320899de3c297c62c87589f662"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-pinned-tools.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-pinned-whitespace.json",
+      "bytes": 385,
+      "sha256": "9a6b79714427e647265e437d5c3b24531a4e1ce004604244781ea2ae03584b82"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-pinned-whitespace.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-pinned-whitespace.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-private-var-supplement.json",
+      "bytes": 1667,
+      "sha256": "4f8c77dad7b883cb31fbe69d4c4dfda6505943d1cececdb8fd43eec644a85037"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-private-var-supplement.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-private-var-supplement.stderr",
+      "bytes": 3251,
+      "sha256": "ffefc99385cf754db29059ff0162720b9949dbb0db647ce827821dd4145f5670"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-project-drift.json",
+      "bytes": 783,
+      "sha256": "47059442f0ed2bbf4bb5065484fb5162310a725cca71e4d96a1d351af154e361"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-project-drift.log",
+      "bytes": 49,
+      "sha256": "ea9a5a92e29a701807170518e51ee67633ffb50d837c9f3d8c8cf8c5fd6649b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-project-drift.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-app-build.json",
+      "bytes": 881,
+      "sha256": "af2af3858df5700c7a92f17569a6bbe68429f96067bef6b47d19ad07c49425b1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-app-build.log",
+      "bytes": 413979,
+      "sha256": "6a55ffe4c8580d2db7c7ee7b1e716250d729cbf4df95a573f85520e7f01a0932"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-app-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-behavior.json",
+      "bytes": 4350,
+      "sha256": "297070cc135d0d5f105a70d49dd4f89905f29200d0ff221d22a971f9bd8b807f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-behavior.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-behavior.stderr",
+      "bytes": 9729,
+      "sha256": "085a8ad92d3b74ad2f96ee0899b586ad8958f54a4852d051af1ad16b6a3009fe"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-core-build.json",
+      "bytes": 1252,
+      "sha256": "4ddbe8c147b0fa0b557f8be193029b458e41f1ccda0ac4540234bd2ee825bbc1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-core-build.log",
+      "bytes": 868678,
+      "sha256": "1dcb8eb14434a58b14d7708a8dab4ce1d6c8dc5138ce716b3045568a1dc9eabd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-core-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-network.json",
+      "bytes": 467,
+      "sha256": "3ed66211d68e0b8c62297e4956083bca3b8fefff1caa3df47ad11750ad872013"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-network.log",
+      "bytes": 239,
+      "sha256": "60dbc68f1e796ca84d8476701b07b764465c4a8f340a2d5e113ef55efb742458"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-signature.json",
+      "bytes": 439,
+      "sha256": "4dd40bad3ab2fe6b16e6a91ada8245ec9682384dd760752cbae1f414c66a8550"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-release-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-scripts-all.json",
+      "bytes": 866,
+      "sha256": "5cf3073ccbdd6783630d339417603ecd8b974cb70276234c6c901b4679e77eaf"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "a056bec713fef450a66cdf489b0ea1ccc064dbb860dec8feaf93d44eb944f889"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-scripts-all.stderr",
+      "bytes": 3816,
+      "sha256": "f5e2182049bda66ee62a891f71e99260a2dc3be863ed9d65a74d940c26b5e962"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-signing-settings.json",
+      "bytes": 651,
+      "sha256": "fa9f0cf20ea1ebfdc678b2b59fd4ebb0741950706308402bf9321fbeac008655"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-signing-settings.log",
+      "bytes": 61,
+      "sha256": "992ca313463e20c569af3dddcc2693d5a068e8e4e4ab605eee35656ca4b5bdce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/final-signing-settings.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/freeze-and-validate.py",
+      "bytes": 4277,
+      "sha256": "35185aa132c41b0317e7e90faa445a88d6ab26e6c9da0050db4f14abb8be1ed5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/freeze.json",
+      "bytes": 18578,
+      "sha256": "576ff83b51c8a842c8db30bd87d7b1179bfa7190664d208c2064dbb054b6b4e2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/negative-controls.py",
+      "bytes": 1284,
+      "sha256": "cae766799af41e0ce64fb90ed5aeb98dbd8de56c4304c5ab2dd90386b71fb249"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/negative-inputs.json",
+      "bytes": 1728,
+      "sha256": "b3f96ebb6b532fdf1ab3d595ff1509e72282b31a605482f7487a715f81440ba6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/negative-snapshots/.mise.toml",
+      "bytes": 28,
+      "sha256": "5a6c47c44465ed062c53e87fc296c0cfa712ab7363a463cedb735689f325ea2f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/negative-snapshots/Scripts/benchmark_workload_bundle.py",
+      "bytes": 44781,
+      "sha256": "535488974545ae1d36e3e984af8215668f16d670372741d6574416eb05fe1dc0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/negative-snapshots/Scripts/check-project-drift.sh",
+      "bytes": 1921,
+      "sha256": "bdb834df655b33ca3a8efc6a0141e5c5d9e6d48460fbe26c716f4bc7aa9e9099"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/negative-snapshots/Sources/TraceCore/Indexing/IndexCoordinator.swift",
+      "bytes": 105555,
+      "sha256": "df04acbf17ddf0bfc2fb32260899f3657bb9f94eac4164c2baa33bde7fbd2db2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/negative-snapshots/Sources/TraceCore/SessionSource.swift",
+      "bytes": 35363,
+      "sha256": "ff216ad4d1a6b05f3891ef199c07ac9964d27df20147f3694784e332069c5cf3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/negative-snapshots/Tests/Scripts/test_provenance_durability.py",
+      "bytes": 8317,
+      "sha256": "7706b0b230bc1fbec187f0aeeddedc0c75767f85dda38b392161251c1802259d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/negative-snapshots/Tests/TraceCoreTests/IndexingRegressionTests.swift",
+      "bytes": 601965,
+      "sha256": "b621f132dcdbf1dd201cebef8c3b683b215c1626edc99fdf8f773e61d60bac8a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/run-job.py",
+      "bytes": 1351,
+      "sha256": "f667be16c0cb53455c1f4c43b239402086613be50b4f70fe1c6134a63ec0df95"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/start.json",
+      "bytes": 362,
+      "sha256": "b051aa04abe8f44a2fa4bfb4826e3b1f857617b1620eeccdf501e96c9efec8f6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/tested-products.json",
+      "bytes": 2096,
+      "sha256": "8e7a95e40845667ad776842ad7799c2f5b432f4f5a9780e3bcb20f8580a1599c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/tool-inputs.json",
+      "bytes": 1804,
+      "sha256": "ad75d935514b18bfda2c195c0fc3c598facf7a4a8488c963383c469673fbd5af"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/toolchain-setup-2.json",
+      "bytes": 1348,
+      "sha256": "0bc19996f60a678e097adc664d44362f1dd1509a204583f38bb89ce834fe4e59"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/toolchain-setup.json",
+      "bytes": 1830,
+      "sha256": "1b28c8ef1247267efd40015922bd68fb4fcd478d485682ec2c56af734c8e868c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/validation-complete.json",
+      "bytes": 132,
+      "sha256": "ad87edb2de083d1b50dbedf3a1d24d6b12418f39b92a1af53d10e1bd1b4697ba"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/validation-selection.json",
+      "bytes": 49032,
+      "sha256": "67abf826c3cddf74cefa61de9773d092e7c7fc1b5e351cdaf522ab7fd723d53b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/vendor-inputs.json",
+      "bytes": 890329,
+      "sha256": "2ad413f00e00d3dda465e899860ee4dbd202b1b60b51b1189aa2f1f182a89ae5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/vendor-verification.json",
+      "bytes": 1003,
+      "sha256": "bcfd2e5b13d3f6d1bb8fe9b10e2c3035d6061a127e0632be4c8d4bc63f6a0b03"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/write-evidence.py",
+      "bytes": 14843,
+      "sha256": "39a97735e352742ed67c2c843464b633dba6f471683d24de63332f6e623acd6d"
+    }
+  ]
+}
