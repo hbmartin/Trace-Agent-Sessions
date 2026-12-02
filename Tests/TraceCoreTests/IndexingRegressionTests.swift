@@ -1,12 +1,158 @@
 import Clocks
 import CustomDump
 import CoreServices
+import Darwin
 import GRDB
 import os
 import XCTest
 @testable import TraceCore
 
 final class IndexingRegressionTests: XCTestCase {
+
+    func testAdmissionStatusRequiresConfirmedLeafAbsence() {
+        let path = "/fixture/file.jsonl"
+        for code in [EACCES, ELOOP, ENOTDIR] {
+            let error = NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+            XCTAssertEqual(discoveryAdmissionStatus(at: path, attributes: { _ in throw error }), .unavailable)
+            let wrapped = NSError(domain: NSCocoaErrorDomain, code: CocoaError.Code.fileReadNoSuchFile.rawValue,
+                userInfo: [NSUnderlyingErrorKey: error])
+            XCTAssertEqual(discoveryAdmissionStatus(at: path, attributes: { _ in throw wrapped }), .unavailable)
+        }
+        XCTAssertEqual(discoveryAdmissionStatus(at: path, attributes: { _ in throw NSError(domain: NSPOSIXErrorDomain, code: Int(ENOENT)) }), .missing)
+        XCTAssertEqual(discoveryAdmissionStatus(at: path, attributes: { _ in [.type: FileAttributeType.typeRegular] }), .present(.typeRegular))
+        XCTAssertEqual(discoveryAdmissionStatus(at: path, attributes: { _ in [:] }), .unavailable)
+        let unavailable = NSError(domain: NSCocoaErrorDomain, code: CocoaError.Code.fileReadNoPermission.rawValue)
+        let misleadingMissing = NSError(domain: NSCocoaErrorDomain, code: CocoaError.Code.fileReadNoSuchFile.rawValue,
+            userInfo: [NSUnderlyingErrorKey: unavailable])
+        XCTAssertEqual(discoveryAdmissionStatus(at: path, attributes: { _ in throw misleadingMissing }), .unavailable)
+    }
+
+    func testHealthySiblingCannotRetireUnresolvedExternalOwnership() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root"), sub = root.appendingPathComponent("sub")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let first = parent.appendingPathComponent("first.txt"), second = parent.appendingPathComponent("second.txt")
+        try Data(line(1).replacingOccurrences(of: "\"sessionId\":\"session\"", with: "\"sessionId\":\"first\"").utf8).write(to: first)
+        try Data(line(2).replacingOccurrences(of: "\"sessionId\":\"session\"", with: "\"sessionId\":\"second\"").utf8).write(to: second)
+        try FileManager.default.createSymbolicLink(at: sub.appendingPathComponent("a.jsonl"), withDestinationURL: first)
+        let failedAlias = sub.appendingPathComponent("b.jsonl")
+        try FileManager.default.createSymbolicLink(at: failedAlias, withDestinationURL: second)
+        let source = ProvenanceRaceSource(root: root), database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        await IndexCoordinator(database: database, sources: [source]).indexAll(scope: .proseOnly)
+        let seed = try await database.sessions()
+        XCTAssertEqual(seed.count, 2)
+        let reference = try XCTUnwrap(seed.first { $0.sourcePath == second.path }?.navigationReference)
+        source.fault.withLock { $0 = .externalFailure(second, sub) }
+        let admitted = try source.discoverResult(scopedTo: [root.path])
+        XCTAssertEqual(admitted.files.count, 1, "The fixture must omit the failed canonical target")
+        XCTAssertEqual(admitted.files.first?.canonicalPath, TraceFileIO.canonicalPath(first.path))
+        let coordinator = IndexCoordinator(database: database, sources: [source])
+        for pass in 1...3 {
+            let update = await coordinator.indexAllResult(scope: .proseOnly)
+            let rows = try await database.sessions()
+            XCTAssertEqual(rows.count, 2, "pass=\(pass)")
+            XCTAssertFalse(try XCTUnwrap(update.navigationCoverage).covers(reference))
+            #if DEBUG
+            let history = await coordinator.linkMembershipStateForTesting(root: source.roots[0])
+            XCTAssertEqual(history.count, 1)
+            #endif
+        }
+        source.fault.withLock { $0 = .none }
+        let healthy = await coordinator.indexAllResult(scope: .proseOnly)
+        XCTAssertTrue(try XCTUnwrap(healthy.navigationCoverage).covers(reference))
+        try FileManager.default.removeItem(at: failedAlias)
+        let removed = await coordinator.indexAllResult(scope: .proseOnly)
+        let rows = try await database.sessions()
+        XCTAssertEqual(rows.map(\.sourcePath), [first.path])
+        XCTAssertTrue(try XCTUnwrap(removed.navigationCoverage).covers(reference))
+    }
+
+    func testAncestorLinkAdmissionFailurePreservesFormerExternalTarget() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root"), sub = root.appendingPathComponent("sub")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let target = parent.appendingPathComponent("former.txt"), file = sub.appendingPathComponent("file.jsonl")
+        try Data(line(1).utf8).write(to: target)
+        try FileManager.default.createSymbolicLink(at: file, withDestinationURL: target)
+        let source = ProvenanceRaceSource(root: root), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        await IndexCoordinator(database: db, sources: [source]).indexAll(scope: .proseOnly)
+        let seed = try await db.sessions(), reference = try XCTUnwrap(seed.first?.navigationReference)
+        XCTAssertEqual(seed.map(\.sourcePath), [target.path])
+        try FileManager.default.removeItem(at: file)
+        try Data(line(2).utf8).write(to: file)
+        let outside = parent.appendingPathComponent("outside")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data(line(3).utf8).write(to: outside.appendingPathComponent("file.jsonl"))
+        source.fault.withLock { $0 = .mutation {
+            try FileManager.default.moveItem(at: sub, to: root.appendingPathComponent("old-sub"))
+            try FileManager.default.createSymbolicLink(at: sub, withDestinationURL: outside)
+        } }
+        let update = await IndexCoordinator(database: db, sources: [source]).indexAllResult(scope: .proseOnly)
+        let held = try await db.sessions()
+        XCTAssertEqual(held.map(\.sourcePath), [target.path])
+        XCTAssertEqual(update.failedFiles, 1)
+        XCTAssertFalse(try XCTUnwrap(update.navigationCoverage).covers(reference))
+    }
+
+    func testUnavailableAdmissionDoesNotBecomeOrdinaryDisappearance() throws {
+        for kind in ["permission", "not-directory", "loop"] {
+            let rootURL = try directory(), sub = rootURL.appendingPathComponent("sub"), file = sub.appendingPathComponent("file.jsonl")
+            try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+            try Data(line(1).utf8).write(to: file)
+            let base = ClaudeCodeSource(roots: [rootURL]), root = base.roots[0], context = root.mappingContext
+            let captured = try base.discoverResult(scopedTo: [rootURL.path])
+            defer { if kind == "permission" { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: sub.path) } }
+            if kind == "permission" {
+                try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: sub.path)
+            } else {
+                try FileManager.default.moveItem(at: sub, to: rootURL.appendingPathComponent("old-sub"))
+                if kind == "loop" { try FileManager.default.createSymbolicLink(at: sub, withDestinationURL: sub) }
+                else { try Data("not a directory".utf8).write(to: sub) }
+            }
+            let result = verifiedDiscoveryResult(captured, agent: base.agent, root: root,
+                capturedContext: context, currentContext: root.mappingContext, scopes: [root.rootScope(in: context)])
+            XCTAssertTrue(result.files.isEmpty)
+            XCTAssertEqual(result.failures.count, 1)
+            XCTAssertNotEqual(result.failures.first?.failure.origin, .ordinaryFile, kind)
+        }
+    }
+
+    func testStableNonRegularAdmissionDoesNotFenceUnrelatedExternalDeletion() async throws {
+        for kind in ["directory", "fifo", "socket"] {
+            let parent = try directory(), root = parent.appendingPathComponent("root")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let ordinary = root.appendingPathComponent("ordinary.jsonl"), alias = root.appendingPathComponent("alias.jsonl"), target = parent.appendingPathComponent("external.txt")
+            try Data(line(1).utf8).write(to: target)
+            try Data(line(2).replacingOccurrences(of: "\"sessionId\":\"session\"", with: "\"sessionId\":\"ordinary\"").utf8).write(to: ordinary)
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+            let base = ClaudeCodeSource(roots: [root]), db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            await IndexCoordinator(database: db, sources: [base]).indexAll(scope: .proseOnly)
+            let seed = try await db.sessions(), reference = try XCTUnwrap(seed.first { $0.sourcePath == target.path }?.navigationReference)
+            try FileManager.default.removeItem(at: alias)
+            let captured = try base.discoverResult(scopedTo: [root.path]).files
+            XCTAssertEqual(captured.count, 1)
+            try FileManager.default.removeItem(at: ordinary)
+            if kind == "directory" { try FileManager.default.createDirectory(at: ordinary, withIntermediateDirectories: false) }
+            else if kind == "fifo" { XCTAssertEqual(mkfifo(ordinary.path, 0o600), 0) }
+            else {
+                // Bind a relative name in an owned child: AF_UNIX has a short
+                // path limit, and a socket cannot be copied across volumes.
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                process.arguments = ["python3.13", "-c", "import signal,socket; signal.alarm(5); s=socket.socket(socket.AF_UNIX); s.bind('ordinary.jsonl'); s.close()"]
+                process.currentDirectoryURL = root
+                let status: Int32 = try await withCheckedThrowingContinuation { continuation in
+                    process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
+                    do { try process.run() } catch { continuation.resume(throwing: error) }
+                }
+                XCTAssertEqual(status, 0)
+
+            }
+            let update = await IndexCoordinator(database: db, sources: [CapturedDiscoverySource(base: base, files: captured)]).indexAllResult(scope: .proseOnly)
+            let rows = try await db.sessions()
+            XCTAssertEqual(rows.map(\.sourcePath), [ordinary.path], kind)
+            XCTAssertEqual(update.failedFiles, 1)
+            XCTAssertTrue(try XCTUnwrap(update.navigationCoverage).covers(reference))
+        }
+    }
 
     func testRegularToLinkAdmissionFailurePreservesExternalRows() async throws {
         for warm in [false, true] {
@@ -9773,7 +9919,7 @@ private final class OrdinaryDiscoveryFailureSource: SessionSource {
 
 
 private final class ProvenanceRaceSource: SessionSource {
-    enum Fault: Sendable { case none, replaceWithLink(URL, URL), externalFailure(URL, URL) }
+    enum Fault: Sendable { case none, replaceWithLink(URL, URL), externalFailure(URL, URL), mutation(@Sendable () throws -> Void) }
     let base: ClaudeCodeSource
     let fault = OSAllocatedUnfairLock<Fault>(initialState: .none)
     init(root: URL) { base = ClaudeCodeSource(roots: [root]) }
@@ -9790,8 +9936,13 @@ private final class ProvenanceRaceSource: SessionSource {
             try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target)
             return result
         case let .externalFailure(path, scope):
-            return .init(files: [], failures: [.init(agent: agent, root: roots[0].url, path: path.path,
+            return .init(files: result.files.filter { $0.canonicalPath != TraceFileIO.canonicalPath(path.path) },
+                failures: [.init(agent: agent, root: roots[0].url, path: path.path,
                 message: "External source discovery fault", requestedScopePath: scope.path)])
+        case let .mutation(change):
+            fault.withLock { $0 = .none }
+            try change()
+            return result
         }
     }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> {

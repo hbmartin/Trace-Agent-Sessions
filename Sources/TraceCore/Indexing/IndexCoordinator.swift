@@ -375,12 +375,20 @@ public actor IndexCoordinator {
                 for target in priorTargets {
                     uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
                 }
-                let type = (try? FileManager.default.attributesOfItem(atPath: failure.failure.path)[.type]) as? FileAttributeType
+                let type = discoveryAdmissionStatus(at: failure.failure.path).type
                 let uncertainLink = failure.failure.origin == .link || priorEntries.contains(where: \.unknownOwnership)
-                // A regular external target does not prove which lexical alias
-                // owned it, particularly on the first scan after attachment.
-                let unknownExternal = priorEntries.isEmpty
-                    && root.relativeScope(forStoredPath: failure.failure.path, in: context) == nil
+                var unknownExternal = false
+                if failure.failure.origin == .unresolvedScope,
+                   root.relativeScope(forStoredPath: failure.failure.path, in: context) == nil {
+                    let failedTarget = TraceFileIO.canonicalPath(failure.failure.path)
+                    // Sibling history cannot establish ownership for this target.
+                    // Captured targets are already canonical: compare their keys
+                    // without resolving every retained link again.
+                    unknownExternal = !priorTargets.contains { target in
+                        TraceFileIO.comparisonKey(target, caseSensitive: failedTarget.isCaseSensitive)
+                            == failedTarget.comparisonKey
+                    }
+                }
                 let uncertainScope = failure.failure.origin == .unresolvedScope && (type != .typeRegular || unknownExternal)
                 if uncertainLink || uncertainScope { uncovered.insert(.init(components: ["\0external"], caseSensitive: true)) }
             }

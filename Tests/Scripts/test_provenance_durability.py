@@ -113,26 +113,26 @@ except ValueError as e:print(json.dumps({'error':str(e)}))
             return real(fd)
         return sync
 
-    def test_settled_write_failure_preserves_outcome_and_requires_later_sync(self):
+    def test_settled_write_failure_preserves_outcome_and_stays_blocked(self):
         root = self.fixture(); sync = self.settled_sync_fault(b.os.fsync)
         with patch.object(b.os, 'fsync', sync), self.assertRaises(b.PreparationError) as caught:
             self.commit(root)
         self.assertEqual(caught.exception.settlement_outcome, 'committed')
-        self.assertEqual(getattr(caught.exception, 'settlement_durability', None), 'unconfirmed')
-        self.assertIn('durability unconfirmed', str(caught.exception).lower())
+        self.assertEqual(caught.exception.publication_state, 'blocked')
+        self.assertEqual(caught.exception.sync_status, 'failed')
         self.assertEqual((root/'source').read_bytes(), b'new')
+        self.assertTrue((root/b._GUARD_NAME).exists())
         for operation in [lambda: b.verify_preparation(root, name='test'), lambda: self.commit(root)]:
-            with patch.object(b.os, 'fsync', sync), self.assertRaisesRegex(OSError, 'durability unconfirmed'):
+            with self.assertRaisesRegex(ValueError, 'Incomplete preparation'):
                 operation()
-        self.assertTrue(b.verify_preparation(root, name='test'))
-        self.assertTrue(self.commit(root))
 
     def test_active_truncation_failure_retains_context_without_installing(self):
         root = self.fixture()
         with patch.object(b.os, 'ftruncate', side_effect=OSError('active truncation fault')):
             with self.assertRaises(b.PreparationError) as caught:
                 self.commit(root)
-        self.assertIsNone(caught.exception.settlement_outcome)
+        self.assertEqual(caught.exception.settlement_outcome, 'rolled-back')
+        self.assertEqual(caught.exception.publication_state, 'blocked')
         self.assertIn('active truncation fault', str(caught.exception))
         self.assertIn(str(root/b._LOCK_NAME), str(caught.exception))
         self.assertFalse((root/'source').exists())
@@ -152,12 +152,11 @@ except ValueError as e:print(json.dumps({'error':str(e)}))
         self.assertEqual(caught.exception.settlement_durability, 'unconfirmed')
         self.assertIn('original install fault', str(caught.exception))
         self.assertEqual((root/'source').read_bytes(), b'original')
-        with patch.object(b.os, 'fsync', self.settled_sync_fault(b.os.fsync)):
-            with self.assertRaisesRegex(OSError, 'durability unconfirmed'):
-                b._verify_preparation_state(root)
-        b._verify_preparation_state(root)
+        self.assertTrue((root/b._GUARD_NAME).exists())
+        with self.assertRaisesRegex(ValueError, 'Incomplete preparation'):
+            b._verify_preparation_state(root)
 
-    def test_successful_verify_synchronizes_readonly_coordination(self):
+    def test_successful_verify_checks_logical_proof_without_flushing(self):
         root = self.fixture(); self.commit(root)
         inode = (root/b._LOCK_NAME).stat().st_ino
         real = b.os.fsync; seen = []
@@ -165,7 +164,7 @@ except ValueError as e:print(json.dumps({'error':str(e)}))
             if os.fstat(fd).st_ino == inode: seen.append(True)
             return real(fd)
         with patch.object(b.os, 'fsync', sync): b.verify_preparation(root, name='test')
-        self.assertTrue(seen)
+        self.assertFalse(seen)
 
     def test_generator_version_ignores_stderr_but_preserves_diagnostics(self):
         for exit_code in [0, 7]:

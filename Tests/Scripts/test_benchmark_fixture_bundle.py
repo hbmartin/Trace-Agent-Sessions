@@ -53,8 +53,12 @@ class BenchmarkWorkloadBundleTests(unittest.TestCase):
                     if calls > 1: raise OSError('injected replacement failure')
                 return original(sfd, path, dfd, target, flags)
             with patch.object(MODULE, '_rename_at', replace):
-                with self.assertRaisesRegex(MODULE.PreparationError, 'recovery failed'):
+                with self.assertRaises(MODULE.PreparationError) as caught:
                     MODULE.commit_preparation(root, [(source, b'changed')], [(root / 'helper', b'helper')], {}, name='test')
+            self.assertEqual(caught.exception.settlement_outcome, 'rolled-back')
+            self.assertEqual(caught.exception.publication_state, 'blocked')
+            self.assertIn('injected replacement failure', str(caught.exception))
+            self.assertEqual(source.read_bytes(), b'original')
             journal = root / '.trace-benchmark-preparation.pending.json'
             self.assertTrue(journal.exists())
             with self.assertRaisesRegex(ValueError, 'Incomplete preparation'):

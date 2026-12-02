@@ -108,11 +108,12 @@ def _failure_exit_code(code):
 class PreparationError(Exception):
     """Original outcome and settlement failures remain independent."""
     def __init__(self, original, errors, journal, interruption=None, *, settlement_outcome=None,
-                 settlement_durability=None):
+                 settlement_durability=None, publication_state=None, sync_status=None):
         self.original, self.errors, self.journal = original, list(errors), journal
         self.interruption = interruption
         self.settlement_outcome = settlement_outcome
         self.settlement_durability = settlement_durability
+        self.publication_state, self.sync_status = publication_state, sync_status
         if self.interruption is None and isinstance(original, (KeyboardInterrupt, SystemExit)):
             self.interruption = original
         if isinstance(self.interruption, SystemExit):
@@ -123,11 +124,16 @@ class PreparationError(Exception):
             label = 'original failure' if settlement_outcome == 'rolled-back' else 'post-settlement failure'
             message = 'Preparation ' + settlement_outcome + '; ' + label + ': ' + repr(original)
             message += '; diagnostics: ' + '; '.join(map(str, errors))
+            message += '; evidence ' + str(journal)
         else:
             message = ('Preparation failed: ' + repr(original) + '; recovery failed: ' +
                        '; '.join(map(str, errors)) + '; recovery evidence ' + str(journal))
+        if publication_state is not None:
+            message += '; publication ' + publication_state
+        if sync_status is not None:
+            message += '; synchronization ' + sync_status
         if settlement_durability == 'unconfirmed':
-            message += '; settled-state durability unconfirmed; verification must successfully synchronize before consumption'
+            message += '; power-loss persistence is not certified'
         super().__init__(message + ('; ' + str(self.interruption) if self.interruption else ''))
 
 
@@ -220,6 +226,8 @@ class _Signals:
         self.first = None
         self.previous = {}
         self.settlement_outcome = None
+        self.publication_state = None
+        self.sync_status = None
 
     def remember(self, error):
         if self.first is None and isinstance(error, (KeyboardInterrupt, SystemExit)):
@@ -275,6 +283,8 @@ class _Directories:
         self.handles = {'.': os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)}
         self.created = []
         self.settlement_outcome = None
+        self.publication_state = None
+        self.sync_status = None
 
     def open(self, relative, create=False):
         relative = Path(relative)
@@ -360,12 +370,14 @@ def _paths(root, name):
 
 
 def _extend_failure(original, errors, journal, interruption=None, *, settlement_outcome=None,
-                    settlement_durability=None):
+                    settlement_durability=None, publication_state=None, sync_status=None):
     """Extend diagnostics without nesting away the original operation outcome."""
     if isinstance(original, PreparationError):
         interruption = interruption or original.interruption
         settlement_outcome = settlement_outcome or original.settlement_outcome
         settlement_durability = settlement_durability or original.settlement_durability
+        publication_state = publication_state or original.publication_state
+        sync_status = sync_status or original.sync_status
         previous, original = original.errors, original.original
     else:
         previous = []
@@ -375,7 +387,8 @@ def _extend_failure(original, errors, journal, interruption=None, *, settlement_
     descriptions = [repr(error) if isinstance(error, BaseException) else str(error) for error in errors]
     primary = original if original is not None else errors[0]
     return PreparationError(primary, [*previous, *descriptions], journal, interruption,
-                            settlement_outcome=settlement_outcome, settlement_durability=settlement_durability)
+                            settlement_outcome=settlement_outcome, settlement_durability=settlement_durability,
+                            publication_state=publication_state, sync_status=sync_status)
 
 
 def _open_lock(directory, shared):
@@ -401,11 +414,47 @@ def _coordination_state(descriptor):
         value = json.loads(data)
     except (ValueError, UnicodeError) as error:
         raise ValueError('Incomplete preparation; invalid coordination state') from error
-    if (len(data) > 65536 or not isinstance(value, dict) or value.get('format') != 1
-            or value.get('state') not in ('active', 'settled')
+    if (len(data) > 65536 or not isinstance(value, dict) or type(value.get('format')) is not int
+            or value['format'] not in (1, 2) or value.get('state') not in ('active', 'settled')
             or not isinstance(value.get('history'), str)):
         raise ValueError('Incomplete preparation; unsupported coordination state')
+    if value['format'] == 2:
+        history = Path(value['history'])
+        if (len(history.parts) != 2 or history.parts[0] != '.trace-benchmark-history'
+                or re.fullmatch(r'[a-f0-9]{32}', history.parts[1]) is None):
+            raise ValueError('Incomplete preparation; invalid completion proof history')
+        if value['state'] == 'settled':
+            proof = value.get('proof')
+            if value.get('outcome') not in ('committed', 'rolled-back') or not isinstance(proof, dict):
+                raise ValueError('Incomplete preparation; missing completion proof')
+            for name in ['journal', 'guard']:
+                item = proof.get(name)
+                if (not isinstance(item, dict) or not isinstance(item.get('sha256'), str)
+                        or re.fullmatch(r'[a-f0-9]{64}', item['sha256']) is None
+                        or not isinstance(item.get('identity'), list) or len(item['identity']) != 2
+                        or any(type(x) is not int or x < 0 for x in item['identity'])):
+                    raise ValueError('Incomplete preparation; invalid completion proof ' + name)
     return value
+
+
+def _verify_coordination_proof(directories, value):
+    if value is None or value['format'] == 1:
+        return  # Legacy snapshots retain their historical hash qualification.
+    history = Path(value['history'])
+    descriptor = directories.open(history)
+    directories.attached(history)
+    contents = {}
+    for label, name in [('journal', _SETTLED_JOURNAL_NAME), ('guard', _SETTLED_GUARD_NAME)]:
+        data, _, identity = _read_at(descriptor, name)
+        expected = value['proof'][label]
+        if identity != tuple(expected['identity']) or _sha(data) != expected['sha256']:
+            raise ValueError('Incomplete preparation; completion proof changed: ' + str(directories.root/history/name))
+        contents[label] = json.loads(data)
+    guard, journal = contents['guard'], contents['journal']
+    if (not isinstance(guard, dict) or guard.get('format') != 1 or guard.get('history') != value['history']
+            or guard.get('journalSHA256') != value['proof']['journal']['sha256']
+            or not isinstance(journal, dict) or journal.get('format') != 3 or journal.get('history') != value['history']):
+        raise ValueError('Incomplete preparation; completion proof does not bind this transaction')
 
 
 def _require_idle_coordination(descriptor, root):
@@ -414,29 +463,20 @@ def _require_idle_coordination(descriptor, root):
     except ValueError as error:
         raise ValueError(str(error) + '; coordination ' + str(root/_LOCK_NAME)
                          + '; repair or replace the export using retained transaction history') from error
-    if value is not None:
-        if value['state'] != 'settled':
-            raise ValueError('Incomplete preparation; active coordination state in ' + str(root/_LOCK_NAME)
-                             + '; retained transaction ' + value['history'])
-        # Visible settled bytes may survive an unsuccessful writer fsync. A
-        # consumer certifies durability itself, even on a read-only descriptor.
-        try:
-            os.fsync(descriptor)
-        except OSError as error:
-            raise OSError(error.errno, 'Settled-state durability unconfirmed: ' + str(error)
-                          + '; retained transaction ' + value['history'], str(root/_LOCK_NAME)) from error
+    if value is not None and value['state'] != 'settled':
+        raise ValueError('Incomplete preparation; active coordination state in ' + str(root/_LOCK_NAME)
+                         + '; retained transaction ' + value['history'])
+    # Logical verification does not flush or certify physical persistence.
+    return value
 
 
 class _CoordinationWriteError(OSError):
     def __init__(self, original, published):
         self.original, self.published = original, published
-        super().__init__(original.errno, str(original))
+        super().__init__(*original.args)
 
 
-def _write_coordination(descriptor, value):
-    # Partial state remains blocked. Publication and confirmed synchronization
-    # are separate facts: a final fsync error cannot undo already installed work.
-    data = (json.dumps(value, sort_keys=True) + '\n').encode()
+def _write_coordination_bytes(descriptor, data):
     published = False
     try:
         offset = 0
@@ -457,6 +497,18 @@ def _write_coordination(descriptor, value):
         raise _CoordinationWriteError(error, published) from error
 
 
+def _write_coordination(descriptor, value):
+    _write_coordination_bytes(descriptor, (json.dumps(value, sort_keys=True) + '\n').encode())
+
+
+def _lock_attached(directories):
+    directories.attached(Path('.'))
+    actual = os.stat(_LOCK_NAME, dir_fd=directories.open('.'), follow_symlinks=False)
+    expected = os.fstat(directories.lock_fd)
+    if not stat.S_ISREG(actual.st_mode) or (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino):
+        raise ValueError('Preparation coordination ownership changed: ' + str(directories.root/_LOCK_NAME))
+
+
 @contextmanager
 def _locked_directories(root, *, shared=False):
     directories = _Directories(root)
@@ -472,7 +524,12 @@ def _locked_directories(root, *, shared=False):
             raise ValueError('Preparation lock is not a regular file')
         fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
         directories.lock_fd = lock
-        _require_idle_coordination(lock, root)
+        _require_complete(root)
+        value = _require_idle_coordination(lock, root)
+        _verify_coordination_proof(directories, value)
+        directories.previous_coordination_bytes = os.pread(lock, 65537, 0)
+        directories.previous_coordination_state = value
+        _lock_attached(directories)
         yield directories
     except BaseException as error:
         original = error
@@ -486,8 +543,10 @@ def _locked_directories(root, *, shared=False):
                 errors.append(error)
         errors.extend(directories.close())
         if errors:
-            raise _extend_failure(original, errors, root / _PENDING_NAME,
-                                  settlement_outcome=directories.settlement_outcome) from original
+            raise _extend_failure(original, errors, root / _LOCK_NAME,
+                                  settlement_outcome=directories.settlement_outcome,
+                                  publication_state=directories.publication_state,
+                                  sync_status=directories.sync_status) from original
 
 
 def _require_complete(root):
@@ -518,11 +577,13 @@ def commit_preparation(root, outputs, bundle, receipt, *, name, requires_manifes
         if isinstance(failure, PreparationError):
             raise PreparationError(failure.original, failure.errors, failure.journal, signals.first,
                                    settlement_outcome=failure.settlement_outcome,
-                                   settlement_durability=failure.settlement_durability) from failure
+                                   settlement_durability=failure.settlement_durability,
+                                   publication_state=failure.publication_state, sync_status=failure.sync_status) from failure
         if signals.settlement_outcome is not None or (failure is not None and failure is not signals.first):
             raise PreparationError(failure if failure is not None else signals.first, [],
                                    Path(root) / _LOCK_NAME, signals.first,
-                                   settlement_outcome=signals.settlement_outcome) from failure
+                                   settlement_outcome=signals.settlement_outcome,
+                                   publication_state=signals.publication_state, sync_status=signals.sync_status) from failure
         raise signals.first
     if failure is not None:
         raise failure
@@ -554,33 +615,64 @@ class _Preparation:
         self.requires_manifest = requires_manifest
         self.settlement_outcome = None
         self.settlement_durability = None
+        self.publication_state = 'blocked'
+        self.sync_status = 'not-started'
+        self.activation_attempted = False
+        self.journal_claimed = False
+        self.rollback_evidence_errors = []
+        self.phase = 'staging'
 
     def recovery_evidence(self):
-        return (str(self.root/_LOCK_NAME) + '; journal candidates ' + str(self.journal)
-                + ' and ' + str(self.root/self.history/_SETTLED_JOURNAL_NAME))
+        return ('phase ' + self.phase + '; coordination ' + str(self.root/_LOCK_NAME)
+                + '; retained journal candidates (staged, public, claimed): '
+                + str(self.root/self.history/_PRIVATE_JOURNAL_NAME) + ', ' + str(self.journal)
+                + ', ' + str(self.root/self.history/_SETTLED_JOURNAL_NAME))
+
+    def failure_context(self):
+        return dict(settlement_outcome=self.settlement_outcome,
+                    settlement_durability=self.settlement_durability,
+                    publication_state=self.publication_state, sync_status=self.sync_status)
+
+    def active_value(self):
+        return {'format': 2, 'state': 'active', 'history': self.history.as_posix()}
 
     def coordinate(self, state):
-        if state == 'settled':
-            current = _coordination_state(self.directories.lock_fd)
-            if current != {'format': 1, 'state': 'active', 'history': self.history.as_posix()}:
+        _lock_attached(self.directories)
+        if state == 'active':
+            value = self.active_value()
+        else:
+            if _coordination_state(self.directories.lock_fd) != self.active_value():
                 raise ValueError('Preparation coordination ownership changed: ' + str(self.root/_LOCK_NAME))
-        _write_coordination(self.directories.lock_fd,
-                           {'format': 1, 'state': state, 'history': self.history.as_posix()})
+            value = dict(self.active_value(), state='settled', outcome=self.settlement_outcome,
+                         proof=self.completion_proof)
+        _write_coordination(self.directories.lock_fd, value)
+        return value
 
-    def record_outcome(self, outcome, durability):
+    def record_outcome(self, outcome, durability='unconfirmed'):
         self.settlement_outcome = outcome
-        self.settlement_durability = durability
+        self.settlement_durability = durability  # Compatibility metadata, never a power-loss certificate.
         self.directories.settlement_outcome = outcome
         self.signals.settlement_outcome = outcome
 
+    def record_publication(self, value):
+        self.publication_state = value
+        self.directories.publication_state = value
+        self.signals.publication_state = value
+
+    def record_sync(self, value):
+        self.sync_status = value
+        self.directories.sync_status = value
+        self.signals.sync_status = value
+
     def completed(self, outcome):
+        self.record_outcome(outcome)
         try:
-            self.coordinate('settled')
-        except _CoordinationWriteError as error:
-            if error.published:
-                self.record_outcome(outcome, 'unconfirmed')
+            value = self.coordinate('settled')
+        except OSError:
+            self.record_sync('failed')
             raise
-        self.record_outcome(outcome, 'confirmed')
+        self.record_sync('completed')
+        return value
 
     def run(self, outputs, bundle, receipt):
         original = None
@@ -597,9 +689,8 @@ class _Preparation:
                     os.close(event_fd)
                 except BaseException as error:
                     self.signals.remember(error)
-                    raise _extend_failure(original, [error], self.journal, self.signals.first,
-                                          settlement_outcome=self.settlement_outcome,
-                                          settlement_durability=self.settlement_durability) from original
+                    raise _extend_failure(original, [error], self.recovery_evidence(), self.signals.first,
+                                          **self.failure_context()) from original
 
     def execute(self, outputs, bundle, receipt):
         try:
@@ -613,19 +704,17 @@ class _Preparation:
             self.original_failure_description = repr(original)
             self.signals.remember(original)
             errors = self.rollback()
-            if errors or (self.signals.first is not None and not isinstance(original, (KeyboardInterrupt, SystemExit))):
+            if errors or isinstance(original, PreparationError) or (self.signals.first is not None and not isinstance(original, (KeyboardInterrupt, SystemExit))):
                 raise _extend_failure(original, errors, self.recovery_evidence(), self.signals.first,
-                                      settlement_outcome=self.settlement_outcome,
-                                      settlement_durability=self.settlement_durability) from original
+                                      **self.failure_context()) from original
             raise
         try:
             self.settle('committed')
         except BaseException as error:
             self.signals.remember(error)
-            detail = 'Completion evidence failed' if self.settlement_outcome else 'Committed output settlement did not complete'
+            detail = 'Logical completion evidence failed' if self.settlement_outcome else 'File work did not complete'
             raise _extend_failure(error, [detail], self.recovery_evidence(), self.signals.first,
-                                  settlement_outcome=self.settlement_outcome,
-                                  settlement_durability=self.settlement_durability) from error
+                                  **self.failure_context()) from error
 
     def normalized(self, item):
         value = _as_write(item)
@@ -769,6 +858,8 @@ class _Preparation:
         os.fsync(self.history_fd)
 
     def publish(self):
+        self.phase = 'activation'
+        self.activation_attempted = True
         try:
             self.coordinate('active')
         except OSError as error:
@@ -777,6 +868,7 @@ class _Preparation:
         self.publication_attempted = True
         _rename_at(self.history_fd, _PRIVATE_JOURNAL_NAME, self.root_fd, self.journal.name, RENAME_EXCL)
         self.published = True
+        self.phase = 'installation'
         os.fsync(self.root_fd)
         self.signals.check()
 
@@ -826,7 +918,7 @@ class _Preparation:
             _append_event(self.event_fd, payload)
         except BaseException as error:
             self.signals.remember(error)
-            errors.append(repr(error))
+            self.rollback_evidence_errors.append(error)
 
     def rollback_record(self, record, errors):
         path = Path(record['path']);parent = self.directories.open(path.parent)
@@ -871,6 +963,39 @@ class _Preparation:
             return 'Concurrent rollback edit retained in ' + record['candidate']
         return None
 
+    def restore_preinstall_coordination(self):
+        self.phase = 'pre-install unwind'
+        _lock_attached(self.directories)
+        _require_complete(self.root)
+        if self.attempted or _coordination_state(self.directories.lock_fd) != self.active_value():
+            raise ValueError('Cannot establish owned pre-install coordination; export remains blocked')
+        for value in self.changes:
+            relative = value.path.relative_to(self.root)
+            try:
+                parent = self.directories.open(relative.parent)
+            except FileNotFoundError:
+                if value.expected is None and value.parent_identity is None:
+                    continue
+                raise
+            self.directories.attached(relative.parent)
+            data, mode, identity = _read_at(parent, relative.name)
+            if (data, mode, identity) != (value.expected, value.mode, value.identity):
+                raise ValueError('Captured input changed before pre-install unwind: ' + str(relative))
+        _verify_coordination_proof(self.directories, self.directories.previous_coordination_state)
+        _lock_attached(self.directories)
+        _require_complete(self.root)
+        if _coordination_state(self.directories.lock_fd) != self.active_value():
+            raise ValueError('Coordination changed before pre-install unwind; export remains blocked')
+        self.record_outcome('rolled-back')
+        try:
+            _write_coordination_bytes(self.directories.lock_fd, self.directories.previous_coordination_bytes)
+        except OSError:
+            self.record_sync('failed')
+            raise
+        self.record_sync('completed')
+        self.record_publication('not-installed')
+        _append_event(self.event_fd, {'settled': 'rolled-back', 'preInstall': True})
+
     def rollback(self):
         errors = list(self.conflicts)
         for record in reversed(self.attempted):
@@ -879,28 +1004,26 @@ class _Preparation:
                 if error is not None:
                     errors.append(error)
             except BaseException as error:
-                self.signals.remember(error);errors.append(repr(error))
+                self.signals.remember(error); errors.append(repr(error))
         try:
             self.retained_directories = _retain_created_directories(self.directories, self.history)
-            if not errors and self.publication_attempted:
+            if not errors:
                 if self.owns_pending():
                     self.settle('rolled-back')
                 elif self.published:
                     errors.append('Pending journal ownership changed during rollback')
-                else:
-                    # Publication failed before installing output. Foreign markers
-                    # still block consumers; retire only our coordination state.
-                    self.completed('rolled-back')
+                elif self.activation_attempted:
+                    self.restore_preinstall_coordination()
         except BaseException as error:
-            self.signals.remember(error);errors.append(repr(error))
-        return errors
+            self.signals.remember(error); errors.append(repr(error))
+        return errors + [repr(error) for error in self.rollback_evidence_errors]
 
     def settle(self, outcome):
+        self.record_outcome(outcome)
+        self.phase = 'logical completion'
         _append_event(self.event_fd, {'settlementStarted': outcome,
             'retainedDirectories': getattr(self, 'retained_directories', []),
             'original': getattr(self, 'original_failure_description', None)})
-        # This second durable marker keeps verification blocked even if claiming
-        # the journal succeeds and its later inspection/restoration fails.
         guard = (json.dumps({'format': 1, 'history': self.history.as_posix(),
                              'journalSHA256': _sha(self.journal_bytes)}, sort_keys=True) + '\n').encode()
         _persist_at(self.root_fd, _GUARD_NAME, guard, 0o600)
@@ -913,10 +1036,24 @@ class _Preparation:
         if identity != guard_identity or data != guard:
             raise ValueError('Settlement guard ownership changed; export remains blocked')
         _append_event(self.event_fd, {'journalVerified': outcome})
+        self.completion_proof = {
+            'journal': {'sha256': _sha(self.journal_bytes), 'identity': list(self.journal_identity)},
+            'guard': {'sha256': _sha(guard), 'identity': list(guard_identity)}}
+        # Failed completion writes leave this already-published guard live. A
+        # later flush cannot remove it or turn a partial transaction into proof.
+        self.phase = 'completion record'
+        value = self.completed(outcome)
+        self.phase = 'guard claim'
         self.claim_guard(guard_identity, guard)
         _require_complete(self.root)
-        os.fsync(self.root_fd); os.fsync(self.history_fd)
-        self.completed(outcome)
+        _verify_coordination_proof(self.directories, value)
+        self.record_publication('published')
+        self.phase = 'post-publication evidence'
+        try:
+            os.fsync(self.root_fd); os.fsync(self.history_fd)
+        except OSError:
+            self.record_sync('failed')
+            raise
         _append_event(self.event_fd, {'settled': outcome})
 
     def claim_guard(self, expected_identity, expected_data):
@@ -940,8 +1077,11 @@ class _Preparation:
             raise
 
     def claim_and_verify_journal(self):
+        claimed = False
         try:
             _rename_at(self.root_fd, self.journal.name, self.history_fd, _SETTLED_JOURNAL_NAME, RENAME_EXCL)
+            claimed = True
+            self.journal_claimed = True
             info = os.stat(_SETTLED_JOURNAL_NAME, dir_fd=self.history_fd, follow_symlinks=False)
             valid = (info.st_dev, info.st_ino) == self.journal_identity
             if valid:
@@ -950,6 +1090,8 @@ class _Preparation:
                 raise ValueError('Pending journal changed before settlement')
         except BaseException as original:
             self.signals.remember(original)
+            if not claimed:
+                raise
             try:
                 _rename_at(self.history_fd, _SETTLED_JOURNAL_NAME, self.root_fd, self.journal.name, RENAME_EXCL)
                 os.fsync(self.root_fd); os.fsync(self.history_fd)
@@ -973,10 +1115,19 @@ def verify_preparation(root, *, name):
     receipt, _ = _paths(root, name)
     with _locked_directories(root, shared=True) as directories:
         _require_complete(root)
-        manifest = json.loads(receipt.read_bytes())
-        if manifest.get('preparationFormat') != 3 or manifest.get('recipeVersion') != 3:
+        data, _, _ = _read_at(directories.open('.'), receipt.name)
+        if data is None:
+            raise ValueError('Preparation receipt is missing: ' + str(receipt))
+        try:
+            manifest = json.loads(data)
+        except (ValueError, UnicodeError) as error:
+            raise ValueError('Invalid preparation receipt: ' + str(receipt)) from error
+        if (not isinstance(manifest, dict) or manifest.get('preparationFormat') != 3 or manifest.get('recipeVersion') != 3
+                or not isinstance(manifest.get('preparedOutputs'), dict) or not isinstance(manifest.get('preparedModes'), dict)):
             raise ValueError('Unverifiable preparation receipt; use a fresh export')
         for relative, expected in manifest['preparedOutputs'].items():
+            if not isinstance(relative, str) or not isinstance(expected, str) or re.fullmatch(r'[a-f0-9]{64}', expected) is None:
+                raise ValueError('Invalid prepared output record: ' + str(receipt))
             path = Path(relative)
             if path.is_absolute() or '..' in path.parts:
                 raise ValueError('Invalid prepared output path')
@@ -984,4 +1135,8 @@ def verify_preparation(root, *, name):
             data, mode, _ = _read_at(parent, path.name)
             if _sha(data) != expected or mode != manifest['preparedModes'].get(relative):
                 raise ValueError('Prepared output changed before consumption: ' + relative)
+        _require_complete(root)
+        _lock_attached(directories)
+        if os.pread(directories.lock_fd, 65537, 0) != directories.previous_coordination_bytes:
+            raise ValueError('Coordination state changed during verification: ' + str(root/_LOCK_NAME))
         return manifest
