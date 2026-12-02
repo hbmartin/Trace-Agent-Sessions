@@ -639,3 +639,43 @@ The two settlement crash-boundary suites share a 30-second child deadline. Set
 slower runner. Timeout remains a test failure and includes boundary, command and
 captured stdout/stderr after the child has been killed and reaped. Historical
 10-second timeout attempts remain preserved; their cause is not reclassified.
+
+
+### Coherent absence and shared reporting context
+
+A captured resolved identity is a hint for failed admission, not proof of current
+absence. The failure qualifier refreshes the lexical path's mapping and rejects a
+changed hint as unavailable. Missing-parent qualification requires missing status
+for the lexical leaf and its parent, followed by a leaf recheck. Captured/prior
+targets remain protected; dangling, unreadable and non-directory ancestry remains
+conservative. These are bounded observations, not an atomic filesystem snapshot.
+The internal invocation-owned failure probe runs only during failed qualification;
+healthy discovery adds no filesystem lookup or probe invocation.
+
+Signal handling, descriptor ownership and preparation share a private invocation
+reporting context created before setup. The original failed operation stays separate
+from the current recovery phase and final publication outcome. Error objects receive
+independent snapshots. Optional diagnostic fields `failed_phase`, `phase`,
+`sync_phase` and `sync_steps` preserve existing helper call forms and status values;
+the persisted preparation formats and public Swift signatures are unchanged.
+
+`not-started` describes activation, even when staging has retained candidates and
+an event log. Setup, late-signal and descriptor errors carry the same phase context.
+Messages do not print an empty recovery-failure label. Handler-restoration failures
+retain an earlier body exception, or the completed outcome when the body succeeded.
+
+Synchronization is tracked separately for activation, completion record, seal
+staging, publication directories and pre-install unwind. Staging completion never
+stands in for publication-directory synchronization. A rename error may reconcile
+to a valid published seal while directory synchronization remains not started;
+the original rename operation and nonzero exit remain visible. Verification does
+not add a flush, and no physical/power-loss persistence guarantee is introduced.
+
+The portable, logical and crash-support test modules support direct scripts,
+individual unittest paths/modules and discovery without a PYTHONPATH workaround.
+The shared child deadline remains 30 seconds by default, configurable from 1 to
+300 seconds. Diagnostic formatting uses deterministic timeout injection. The real
+kill/reap fixture has an owned readiness pipe, a 30-second startup bound and a
+five-second exceptional cleanup bound, so its one-second command timeout starts
+only after fixture startup and output are ready. Historical startup/timeout causes
+remain unclassified.

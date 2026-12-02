@@ -107,15 +107,65 @@ def _failure_exit_code(code):
     return code if isinstance(code, int) and 1 <= code <= 255 else 2
 
 
+class _InvocationContext:
+    """One invocation's mutable report; errors receive independent snapshots."""
+    def __init__(self):
+        self.phase = 'setup'
+        self.failed_phase = None
+        self.settlement_outcome = None
+        self.settlement_durability = None
+        self.publication_state = 'not-started'
+        self.sync_status = 'not-started'
+        self.sync_phase = None
+        self.sync_steps = {}
+
+    def failed(self, error, phase=None):
+        if self.failed_phase is None:
+            self.failed_phase = getattr(error, 'failed_phase', None) or phase or self.phase
+
+    def snapshot(self):
+        return dict(settlement_outcome=self.settlement_outcome,
+                    settlement_durability=self.settlement_durability,
+                    publication_state=self.publication_state, sync_status=self.sync_status,
+                    failed_phase=self.failed_phase, phase=self.phase,
+                    sync_phase=self.sync_phase, sync_steps=dict(self.sync_steps))
+
+    def sync(self, status, phase=None):
+        if phase is not None:
+            self.sync_phase = phase
+        self.sync_status = status
+        if self.sync_phase is not None:
+            self.sync_steps[self.sync_phase] = status
+
+
+def _context_field(name):
+    return property(lambda owner: getattr(owner._context, name),
+                    lambda owner, value: setattr(owner._context, name, value))
+
+
+class _ReportingOwner:
+    phase = _context_field('phase')
+    settlement_outcome = _context_field('settlement_outcome')
+    settlement_durability = _context_field('settlement_durability')
+    publication_state = _context_field('publication_state')
+    sync_status = _context_field('sync_status')
+
+    def failure_context(self):
+        return self._context.snapshot()
+
+
 class PreparationError(Exception):
     """Original outcome and settlement failures remain independent."""
     def __init__(self, original, errors, journal, interruption=None, *, settlement_outcome=None,
-                 settlement_durability=None, publication_state=None, sync_status=None):
+                 settlement_durability=None, publication_state=None, sync_status=None,
+                 failed_phase=None, phase=None, sync_phase=None, sync_steps=None):
         self.original, self.errors, self.journal = original, list(errors), journal
         self.interruption = interruption
         self.settlement_outcome = settlement_outcome
         self.settlement_durability = settlement_durability
         self.publication_state, self.sync_status = publication_state, sync_status
+        self.failed_phase, self.phase = failed_phase, phase
+        self.sync_phase, self.sync_steps = sync_phase, dict(sync_steps or {})
         if self.interruption is None and isinstance(original, (KeyboardInterrupt, SystemExit)):
             self.interruption = original
         if isinstance(self.interruption, SystemExit):
@@ -123,23 +173,28 @@ class PreparationError(Exception):
         else:
             self.exit_code = 128 + getattr(self.interruption, 'signum', signal.SIGINT) if self.interruption else 2
         if settlement_outcome is not None:
-            label = ('original failure' if settlement_outcome == 'rolled-back' else
+            label = (failed_phase + ' failure' if failed_phase else
+                     'original failure' if settlement_outcome == 'rolled-back' else
                      'post-publication failure' if publication_state == 'published' else 'publication failure')
             message = 'Preparation ' + settlement_outcome + '; ' + label + ': ' + repr(original)
             message += '; diagnostics: ' + '; '.join(map(str, errors))
             message += '; evidence ' + str(journal)
         elif publication_state == 'not-started':
-            message = 'Preparation did not start; original failure: ' + repr(original)
+            message = 'Activation did not start; original failure: ' + repr(original)
             if errors:
                 message += '; diagnostics: ' + '; '.join(map(str, errors))
             message += '; evidence ' + str(journal)
         else:
-            message = ('Preparation failed: ' + repr(original) + '; recovery failed: ' +
-                       '; '.join(map(str, errors)) + '; recovery evidence ' + str(journal))
+            message = 'Preparation failed: ' + repr(original)
+            if errors:
+                message += '; diagnostics: ' + '; '.join(map(str, errors))
+            message += '; evidence ' + str(journal)
+        if failed_phase is not None:
+            message += '; failed operation ' + failed_phase
         if publication_state is not None:
             message += '; publication ' + publication_state
         if sync_status is not None:
-            message += '; synchronization ' + sync_status
+            message += '; synchronization ' + sync_status + (' (' + sync_phase + ')' if sync_phase else '')
         if publication_state == 'blocked':
             message += '; export remains blocked; preserve retained evidence before you repair or replace it'
         if settlement_durability == 'unconfirmed':
@@ -230,45 +285,58 @@ def _rename_at(source_fd, source, destination_fd, destination, flags):
         raise OSError(number, os.strerror(number), str(destination))
 
 
-class _Signals:
+class _Signals(_ReportingOwner):
     """Collect during settlement; repeated signals cannot skip recovery."""
-    def __init__(self):
+    def __init__(self, context=None):
+        self._context = context or _InvocationContext()
         self.first = None
+        self.signal_phase = None
         self.previous = {}
-        self.settlement_outcome = None
-        self.publication_state = None
-        self.sync_status = None
 
-    def remember(self, error):
+    def remember(self, error, phase=None):
         if self.first is None and isinstance(error, (KeyboardInterrupt, SystemExit)):
             self.first = error
+            self.signal_phase = phase or self.phase
+        self._context.failed(error, phase or (self.signal_phase if error is self.first else None))
 
     def collect(self, signum, _frame):
         if self.first is None:
             self.first = PreparationInterrupted(signum)
+            self.signal_phase = self.phase
 
     def check(self):
         if self.first is not None:
             raise self.first
 
     def __enter__(self):
-        if threading.current_thread() is threading.main_thread():
-            old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
-            try:
-                for signum in [signal.SIGINT, signal.SIGTERM]:
-                    self.previous[signum] = signal.signal(signum, self.collect)
-            finally:
-                signal.pthread_sigmask(signal.SIG_SETMASK, old)
-        return self
+        try:
+            if threading.current_thread() is threading.main_thread():
+                old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+                try:
+                    for signum in [signal.SIGINT, signal.SIGTERM]:
+                        self.previous[signum] = signal.signal(signum, self.collect)
+                finally:
+                    signal.pthread_sigmask(signal.SIG_SETMASK, old)
+            return self
+        except BaseException as error:
+            self.phase = 'signal handler installation'
+            self.remember(error, phase=self.phase)
+            raise
 
     def __exit__(self, *_):
-        if self.previous:
-            old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
-            try:
-                for signum, handler in self.previous.items():
-                    signal.signal(signum, handler)
-            finally:
-                signal.pthread_sigmask(signal.SIG_SETMASK, old)
+        try:
+            if self.previous:
+                old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+                try:
+                    for signum, handler in self.previous.items():
+                        signal.signal(signum, handler)
+                finally:
+                    signal.pthread_sigmask(signal.SIG_SETMASK, old)
+        except BaseException as error:
+            self.phase = 'signal handler restoration'
+            self.remember(error, phase=self.phase)
+            raise
+
 
 
 def _read_at(directory, name):
@@ -287,14 +355,12 @@ def _read_at(directory, name):
         os.close(fd)
 
 
-class _Directories:
-    def __init__(self, root):
+class _Directories(_ReportingOwner):
+    def __init__(self, root, context=None):
+        self._context = context or _InvocationContext()
         self.root = root
         self.handles = {'.': os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)}
         self.created = []
-        self.settlement_outcome = None
-        self.publication_state = None
-        self.sync_status = None
 
     def open(self, relative, create=False):
         relative = Path(relative)
@@ -380,7 +446,8 @@ def _paths(root, name):
 
 
 def _extend_failure(original, errors, journal, interruption=None, *, settlement_outcome=None,
-                    settlement_durability=None, publication_state=None, sync_status=None):
+                    settlement_durability=None, publication_state=None, sync_status=None,
+                    failed_phase=None, phase=None, sync_phase=None, sync_steps=None):
     """Extend diagnostics without nesting away the original operation outcome."""
     if isinstance(original, PreparationError):
         interruption = interruption or original.interruption
@@ -388,6 +455,10 @@ def _extend_failure(original, errors, journal, interruption=None, *, settlement_
         settlement_durability = settlement_durability or original.settlement_durability
         publication_state = publication_state or original.publication_state
         sync_status = sync_status or original.sync_status
+        failed_phase = original.failed_phase or failed_phase
+        phase = phase or original.phase
+        sync_phase = sync_phase or original.sync_phase
+        sync_steps = {**original.sync_steps, **(sync_steps or {})}
         previous, original = original.errors, original.original
     else:
         previous = []
@@ -398,7 +469,8 @@ def _extend_failure(original, errors, journal, interruption=None, *, settlement_
     primary = original if original is not None else errors[0]
     return PreparationError(primary, [*previous, *descriptions], journal, interruption,
                             settlement_outcome=settlement_outcome, settlement_durability=settlement_durability,
-                            publication_state=publication_state, sync_status=sync_status)
+                            publication_state=publication_state, sync_status=sync_status,
+                            failed_phase=failed_phase, phase=phase, sync_phase=sync_phase, sync_steps=sync_steps)
 
 
 def _open_lock(directory, shared):
@@ -593,8 +665,10 @@ def _lock_attached(directories):
 
 
 @contextmanager
-def _locked_directories(root, *, shared=False):
-    directories = _Directories(root)
+def _locked_directories(root, *, shared=False, context=None):
+    context = context or _InvocationContext()
+    context.phase = 'initial verification'
+    directories = _Directories(root, context)
     lock, original = None, None
     try:
         try:
@@ -623,6 +697,7 @@ def _locked_directories(root, *, shared=False):
         yield directories
     except BaseException as error:
         original = error
+        context.failed(error)
         raise
     finally:
         errors = []
@@ -633,10 +708,10 @@ def _locked_directories(root, *, shared=False):
                 errors.append(error)
         errors.extend(directories.close())
         if errors:
+            context.phase = 'directory descriptor cleanup'
+            context.failed(original or errors[0])
             raise _extend_failure(original, errors, root / _LOCK_NAME,
-                                  settlement_outcome=directories.settlement_outcome,
-                                  publication_state=directories.publication_state,
-                                  sync_status=directories.sync_status) from original
+                                  **context.snapshot()) from original
 
 
 def _require_complete(root):
@@ -650,30 +725,40 @@ def commit_preparation(root, outputs, bundle, receipt, *, name, requires_manifes
     """Retain displaced versions; consumers must verify at their use boundary."""
     signals = _Signals()
     failure = None
+    entered = False
     try:
         with signals:
+            entered = True
             try:
                 result = _commit_preparation(root, outputs, bundle, receipt, name=name, signals=signals,
                                              requires_manifest=requires_manifest)
                 signals.check()
             except BaseException as error:
+                failure = error
                 signals.remember(error)
                 raise
     except BaseException as error:
-        failure = error
+        if error is not failure:
+            signals.phase = 'signal handler restoration' if entered else 'signal handler installation'
+        signals._context.failed(error)
+        if failure is not None and error is not failure:
+            failure = _extend_failure(failure, [error], Path(root) / _LOCK_NAME,
+                                      signals.first, **signals.failure_context())
+        elif failure is None and signals.settlement_outcome is not None:
+            failure = _extend_failure(error, [], Path(root) / _LOCK_NAME,
+                                      signals.first, **signals.failure_context())
+        else:
+            failure = error
     # A collector may run between the body check and __exit__. Teardown must
     # finish before selecting the outcome, on failure as well as success.
     if signals.first is not None:
         if isinstance(failure, PreparationError):
-            raise PreparationError(failure.original, failure.errors, failure.journal, signals.first,
-                                   settlement_outcome=failure.settlement_outcome,
-                                   settlement_durability=failure.settlement_durability,
-                                   publication_state=failure.publication_state, sync_status=failure.sync_status) from failure
+            raise _extend_failure(failure, [], failure.journal, signals.first,
+                                  **signals.failure_context()) from failure
         if signals.settlement_outcome is not None or (failure is not None and failure is not signals.first):
             raise PreparationError(failure if failure is not None else signals.first, [],
                                    Path(root) / _LOCK_NAME, signals.first,
-                                   settlement_outcome=signals.settlement_outcome,
-                                   publication_state=signals.publication_state, sync_status=signals.sync_status) from failure
+                                   **signals.failure_context()) from failure
         raise signals.first
     if failure is not None:
         raise failure
@@ -684,13 +769,16 @@ def _commit_preparation(root, outputs, bundle, receipt, *, name, signals, requir
     declared_root = Path(os.path.abspath(root))
     root = declared_root.resolve(strict=True)
     _paths(root, name)
-    with _locked_directories(root) as directories:
+    with _locked_directories(root, context=signals._context) as directories:
         return _Preparation(root, declared_root, directories, signals, name, requires_manifest).run(outputs, bundle, receipt)
 
 
-class _Preparation:
+class _Preparation(_ReportingOwner):
     """One invocation owns its staged files, journal identity and execution records."""
     def __init__(self, root, declared_root, directories, signals, name, requires_manifest=False):
+        self._context = signals._context
+        assert self._context is directories._context
+        self.phase = 'preparation setup'
         self.root, self.declared_root = root, declared_root
         self.directories, self.signals, self.name = directories, signals, name
         self.root_fd = directories.open('.')
@@ -703,10 +791,6 @@ class _Preparation:
         self.published = False
         self.journal_identity = None
         self.requires_manifest = requires_manifest
-        self.settlement_outcome = None
-        self.settlement_durability = None
-        self.publication_state = 'not-started'
-        self.sync_status = 'not-started'
         self.activation_attempted = False
         self.journal_claimed = False
         self.rollback_evidence_errors = []
@@ -719,11 +803,6 @@ class _Preparation:
                 + ', ' + str(self.root/self.history/_SETTLED_JOURNAL_NAME)
                 + '; seal candidates ' + str(self.root/self.history/_COMPLETION_SEAL_CANDIDATE)
                 + ' and ' + str(self.root/self.history/_COMPLETION_SEAL_NAME))
-
-    def failure_context(self):
-        return dict(settlement_outcome=self.settlement_outcome,
-                    settlement_durability=self.settlement_durability,
-                    publication_state=self.publication_state, sync_status=self.sync_status)
 
     def active_value(self):
         return {'format': 3, 'state': 'active', 'history': self.history.as_posix()}
@@ -743,21 +822,16 @@ class _Preparation:
     def record_outcome(self, outcome, durability='unconfirmed'):
         self.settlement_outcome = outcome
         self.settlement_durability = durability  # Compatibility metadata, never a power-loss certificate.
-        self.directories.settlement_outcome = outcome
-        self.signals.settlement_outcome = outcome
 
     def record_publication(self, value):
         self.publication_state = value
-        self.directories.publication_state = value
-        self.signals.publication_state = value
 
-    def record_sync(self, value):
-        self.sync_status = value
-        self.directories.sync_status = value
-        self.signals.sync_status = value
+    def record_sync(self, value, phase=None):
+        self._context.sync(value, phase)
 
     def completed(self, outcome):
         self.record_outcome(outcome)
+        self.record_sync('not-started', 'completion record')
         try:
             value = self.coordinate('settled')
         except _CoordinationWriteError as error:
@@ -781,17 +855,24 @@ class _Preparation:
                 try:
                     os.close(event_fd)
                 except BaseException as error:
+                    self.phase = 'event descriptor cleanup'
                     self.signals.remember(error)
                     raise _extend_failure(original, [error], self.recovery_evidence(), self.signals.first,
                                           **self.failure_context()) from original
 
     def execute(self, outputs, bundle, receipt):
         try:
+            self.phase = 'planning'
             self.plan(outputs, bundle, receipt)
+            self.phase = 'preflight'
             self.preflight()
+            self.phase = 'staging'
             self.stage()
+            self.phase = 'activation'
             self.publish()
+            self.phase = 'installation'
             self.install()
+            self.phase = 'validation'
             self.validate()
         except BaseException as original:
             self.original_failure_description = repr(original)
@@ -805,8 +886,7 @@ class _Preparation:
             self.settle('committed')
         except BaseException as error:
             self.signals.remember(error)
-            detail = ('post-publication evidence failed during ' if self.publication_state == 'published'
-                      else 'Logical publication evidence failed during ') + self.phase
+            detail = 'Operation failed during ' + (self._context.failed_phase or self.phase)
             raise _extend_failure(error, [detail], self.recovery_evidence(), self.signals.first,
                                   **self.failure_context()) from error
 
@@ -955,11 +1035,16 @@ class _Preparation:
         self.phase = 'activation'
         self.activation_attempted = True
         self.record_publication('blocked')
+        self.record_sync('not-started', 'activation')
         try:
             self.coordinate('active')
         except OSError as error:
+            self.signals.remember(error)
+            if isinstance(error, _CoordinationWriteError) and error.phase == 'sync':
+                self.record_sync('failed')
             raise _extend_failure(error, ['No output installed; activation did not complete'],
                                   self.recovery_evidence(), self.signals.first) from error
+        self.record_sync('completed')
         self.publication_attempted = True
         _rename_at(self.history_fd, _PRIVATE_JOURNAL_NAME, self.root_fd, self.journal.name, RENAME_EXCL)
         self.published = True
@@ -1103,6 +1188,7 @@ class _Preparation:
         if current.data == prior:
             self.record_publication('not-installed')
         else:
+            self.record_sync('not-started', 'pre-install unwind')
             try:
                 _write_coordination_bytes(self.directories.lock_fd, prior)
             except _CoordinationWriteError as error:
@@ -1180,7 +1266,7 @@ class _Preparation:
         self.claim_guard(guard_identity, guard)
         _require_complete(self.root)
         self.phase = 'completion seal staging'
-        self.record_sync('not-started')
+        self.record_sync('not-started', 'completion seal staging')
         try:
             _persist_completion_seal_at(self.history_fd, _COMPLETION_SEAL_CANDIDATE, seal, 0o600)
         except _CoordinationWriteError as error:
@@ -1192,6 +1278,7 @@ class _Preparation:
         if staged != seal:
             raise ValueError('Completion seal candidate changed before publication')
         self.phase = 'completion seal publication'
+        self.record_sync('not-started', 'publication directories')
         self.require_completion_context(value)
         try:
             _rename_at(self.history_fd, _COMPLETION_SEAL_CANDIDATE, self.history_fd, _COMPLETION_SEAL_NAME, RENAME_EXCL)
@@ -1212,12 +1299,14 @@ class _Preparation:
         self.require_completion_context(value)
         _verify_coordination_proof(self.directories, value)
         self.record_publication('published')
-        self.phase = 'post-publication evidence'
+        self.phase = 'publication directory synchronization'
         try:
             os.fsync(self.root_fd); os.fsync(self.history_fd)
         except OSError:
             self.record_sync('failed')
             raise
+        self.record_sync('completed')
+        self.phase = 'post-publication audit'
         _append_event(self.event_fd, {'settled': outcome})
 
     def claim_guard(self, expected_identity, expected_data):

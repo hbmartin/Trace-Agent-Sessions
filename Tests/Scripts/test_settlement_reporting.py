@@ -165,7 +165,8 @@ class SettlementReportingTests(unittest.TestCase):
         with patch.object(b, '_append_event', fail):
             error = self.caught(lambda: self.commit(root))
         self.assertEqual(error.publication_state, 'published')
-        self.assertIn('post-publication evidence failed', str(error))
+        self.assertEqual(error.failed_phase, 'post-publication audit')
+        self.assertIn('post-publication audit failure', str(error))
         self.assertNotIn('Logical publication evidence failed', str(error))
         self.assertIn('original audit failure', str(error))
         self.assertTrue(b.verify_preparation(root, name='test'))

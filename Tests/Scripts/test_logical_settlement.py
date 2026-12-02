@@ -10,7 +10,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from crash_boundary_support import run_crash_child
+if __package__:
+    from .crash_boundary_support import run_crash_child
+else:
+    from crash_boundary_support import run_crash_child
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'Scripts'))
