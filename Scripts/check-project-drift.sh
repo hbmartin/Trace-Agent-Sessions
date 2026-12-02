@@ -24,7 +24,7 @@ except (OSError, ValueError, AttributeError) as error:
 print(version)
 PY_VERSION
 )"
-if ! actual_version="$(xcodegen --version 2>&1)"; then
+if ! actual_version="$(xcodegen --version)"; then
   echo "error: XcodeGen ${expected_version} is required but could not run: ${actual_version}. Run mise install, then mise exec -- Scripts/check-project-drift.sh" >&2
   exit 2
 fi

@@ -8,6 +8,91 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    func testRegularToLinkAdmissionFailurePreservesExternalRows() async throws {
+        for warm in [false, true] {
+            let parent = try directory(), root = parent.appendingPathComponent("root")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let target = parent.appendingPathComponent("external.txt"), alias = root.appendingPathComponent("alias.jsonl")
+            try Data(line(1).utf8).write(to: target)
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+            let source = ProvenanceRaceSource(root: root)
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let initial = IndexCoordinator(database: database, sources: [source])
+            await initial.indexAll(scope: .proseOnly)
+            let seed = try await database.sessions()
+            let reference = try XCTUnwrap(seed.first?.navigationReference)
+            XCTAssertEqual(seed.map(\.sourcePath), [target.path])
+            try FileManager.default.removeItem(at: alias)
+            try Data(line(2).utf8).write(to: alias)
+            source.fault.withLock { $0 = .replaceWithLink(alias, target) }
+            let coordinator = warm ? initial : IndexCoordinator(database: database, sources: [source])
+            let failed = await coordinator.indexAllResult(scope: .proseOnly)
+            XCTAssertEqual(failed.failedFiles, 1)
+            let held = try await database.sessions()
+            XCTAssertEqual(held.map(\.sourcePath), [target.path], "warm=\(warm)")
+            XCTAssertFalse(try XCTUnwrap(failed.navigationCoverage).covers(reference))
+            source.fault.withLock { $0 = .none }
+            try FileManager.default.removeItem(at: alias)
+            let recovered = await coordinator.indexAllResult(scope: .proseOnly)
+            let gone = try await database.sessions()
+            XCTAssertTrue(gone.isEmpty)
+            XCTAssertTrue(try XCTUnwrap(recovered.navigationCoverage).covers(reference))
+        }
+    }
+
+    func testUnresolvedExternalFileFailurePreservesColdOwnership() async throws {
+        for warm in [false, true] {
+            let parent = try directory(), root = parent.appendingPathComponent("root")
+            let subdirectory = root.appendingPathComponent("sub")
+            try FileManager.default.createDirectory(at: subdirectory, withIntermediateDirectories: true)
+            let target = parent.appendingPathComponent("external.txt"), alias = subdirectory.appendingPathComponent("alias.jsonl")
+            try Data(line(1).utf8).write(to: target)
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+            let source = ProvenanceRaceSource(root: root)
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let initial = IndexCoordinator(database: database, sources: [source])
+            await initial.indexAll(scope: .proseOnly)
+            let seed = try await database.sessions()
+            let reference = try XCTUnwrap(seed.first?.navigationReference)
+            XCTAssertEqual(seed.map(\.sourcePath), [target.path])
+            source.fault.withLock { $0 = .externalFailure(target, subdirectory) }
+            let coordinator = warm ? initial : IndexCoordinator(database: database, sources: [source])
+            let failed = await coordinator.indexAllResult(scope: .proseOnly)
+            XCTAssertEqual(failed.failedFiles, 1)
+            let held = try await database.sessions()
+            XCTAssertEqual(held.map(\.sourcePath), [target.path], "warm=\(warm)")
+            XCTAssertFalse(try XCTUnwrap(failed.navigationCoverage).covers(reference))
+            source.fault.withLock { $0 = .none }
+            try FileManager.default.removeItem(at: alias)
+            let recovered = await coordinator.indexAllResult(scope: .proseOnly)
+            let gone = try await database.sessions()
+            XCTAssertTrue(gone.isEmpty)
+            XCTAssertTrue(try XCTUnwrap(recovered.navigationCoverage).covers(reference))
+        }
+    }
+
+    func testDiscoveryFailureDeduplicationPreservesLinkProvenance() throws {
+        let directory = try directory()
+        let source = ClaudeCodeSource(roots: [directory]), root = source.roots[0]
+        let path = directory.appendingPathComponent("alias.jsonl").path
+        let scope = try XCTUnwrap(root.lexicalDiscoveryScope(path, in: root.mappingContext))
+        var ordinary = DiscoveryFailure(agent: source.agent, root: directory, path: path,
+            message: "A ordinary failure", requestedScope: scope)
+        ordinary.origin = .ordinaryFile
+        var link = DiscoveryFailure(agent: source.agent, root: directory, path: path,
+            message: "Z link failure", requestedScope: scope)
+        link.evidence = .fileLink(target: nil, state: .unavailable)
+        for downgraded in [false, true] {
+            if downgraded { link.evidence = .unknown }
+            for failures in [[ordinary, link], [link, ordinary]] {
+                let result = deduplicatedNormalizedDiscoveryFailures(failures.map { .init(failure: $0, scope: scope) })
+                XCTAssertEqual(result.count, 1)
+                XCTAssertEqual(result.first?.failure.origin, .link)
+                XCTAssertEqual(result.first?.failure.message, "Z link failure")
+            }
+        }
+    }
+
     func testOrdinaryDiscoveryFailureDoesNotFenceUnrelatedExternalDeletion() async throws {
         for warm in [false, true] {
             for publicFailure in [false, true] {
@@ -9671,6 +9756,43 @@ private final class OrdinaryDiscoveryFailureSource: SessionSource {
         }
         try FileManager.default.removeItem(at: path)
         return result
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary)
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialSessionID: String?) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary, initialSessionID: initialSessionID)
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialContext: SourceReadContext) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary, initialContext: initialContext)
+    }
+    func hydrate(fileURL: URL, format: SourceFormat, locator: RecordLocator) throws -> HydratedMessage {
+        try base.hydrate(fileURL: fileURL, format: format, locator: locator)
+    }
+}
+
+
+private final class ProvenanceRaceSource: SessionSource {
+    enum Fault: Sendable { case none, replaceWithLink(URL, URL), externalFailure(URL, URL) }
+    let base: ClaudeCodeSource
+    let fault = OSAllocatedUnfairLock<Fault>(initialState: .none)
+    init(root: URL) { base = ClaudeCodeSource(roots: [root]) }
+    var agent: AgentKind { base.agent }
+    var roots: [SourceRoot] { base.roots }
+    var supportsFileScopedDiscovery: Bool { base.supportsFileScopedDiscovery }
+    func discover() throws -> [DiscoveredSourceFile] { try base.discover() }
+    func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult {
+        let result = try base.discoverResult(scopedTo: paths)
+        switch fault.withLock({ $0 }) {
+        case .none: return result
+        case let .replaceWithLink(path, target):
+            try FileManager.default.removeItem(at: path)
+            try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target)
+            return result
+        case let .externalFailure(path, scope):
+            return .init(files: [], failures: [.init(agent: agent, root: roots[0].url, path: path.path,
+                message: "External source discovery fault", requestedScopePath: scope.path)])
+        }
     }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> {
         base.records(in: file, from: offset, through: boundary)

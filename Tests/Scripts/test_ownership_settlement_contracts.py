@@ -114,7 +114,8 @@ b.commit_preparation(Path(sys.argv[2]),[(Path(sys.argv[2])/'source',b'new')],[],
         def write(fd, value):
             real(fd, value)
             if value['state'] == 'active': raise OSError('coordination sync fault')
-        with patch.object(b, '_write_coordination', write), self.assertRaisesRegex(OSError, 'coordination sync fault'): self.commit(root)
+        with patch.object(b, '_write_coordination', write), self.assertRaisesRegex(b.PreparationError, 'coordination sync fault') as caught: self.commit(root)
+        self.assertIn(str(root/b._LOCK_NAME), str(caught.exception))
         self.assertFalse((root/'source').exists())
         with self.assertRaisesRegex(ValueError, 'Incomplete preparation'): b.verify_preparation(root, name='test')
 

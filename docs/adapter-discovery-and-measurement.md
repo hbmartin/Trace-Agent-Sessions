@@ -468,3 +468,33 @@ These changes have focused functional validation only. Targeted measurements and
 the three full Release comparison pairs are omitted by explicit user selection;
 there is no new local 10% performance-acceptance claim. Historical measurements
 remain separate evidence and are not reclassified by this follow-up.
+
+
+### Admission provenance and synchronization boundaries
+
+A formerly regular candidate replaced by a symlink retains link-origin uncertainty
+at admission. Failure deduplication preserves link evidence ahead of message-text
+ordering. An unresolved failure naming a regular external target does not establish
+which root alias owned it on a cold scan. Known ordinary failures remain narrow;
+a later authoritative scan may settle removal without retaining obsolete rows.
+
+The coordination descriptor is opened nonblocking and checked as a regular file
+before locking or reading. Partial active-state errors identify the coordination
+path and retained history; repair or replace that export rather than clearing its
+markers. A guard that was never claimed is not restored from a nonexistent capture.
+
+Installed outcome, complete state publication, and confirmed synchronization are
+separate facts. A final settled-state sync failure reports committed or rolled-back
+output with durability unconfirmed. Both verification and preparation reuse must
+successfully synchronize valid settled state under the lock before accepting it.
+A later successful verification may establish durability; malformed, active, or
+still-unsynchronized state cannot pass. Historical empty locks remain supported.
+A late SIGINT or SIGTERM preserves the completed outcome and first-signal status
+(130 or 143); existing preparers already handle KeyboardInterrupt without requiring
+a traceback. No rollback is attempted merely because committed evidence sync failed.
+
+`mise install` now provisions Python 3.13.18 and XcodeGen 2.46.0. The drift checker
+compares XcodeGen stdout only and preserves stderr diagnostics separately. Focused
+functional checks are required for this follow-up. UI, performance measurements,
+complete native suites, and the three Release comparison pairs are omitted by user
+selection; zero accepted performance samples and no new local 10% claim.

@@ -166,8 +166,8 @@ launching another build against the same database.
 
 - macOS 15 or later on Apple silicon
 - Xcode 26.3 or later
-- mise, with the pinned XcodeGen 2.46.0 installed
-- Python 3.11 or newer for the project-drift check (standard-library TOML parsing)
+- mise, with the pinned XcodeGen 2.46.0 and Python 3.13.18 installed
+- Python 3.11 or newer when invoking the project-drift check outside mise (standard-library TOML parsing)
 - Git submodules initialized recursively
 
 ### Build
@@ -176,6 +176,7 @@ launching another build against the same database.
 git submodule update --init --recursive
 Scripts/configure-grdb.sh
 mise install
+mise exec -- Scripts/check-project-drift.sh
 mise exec -- xcodegen generate
 xcodebuild -project Trace.xcodeproj -scheme Trace -configuration Debug \
   -destination 'platform=macOS,arch=arm64' build

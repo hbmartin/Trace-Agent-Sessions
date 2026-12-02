@@ -59,9 +59,10 @@ class PreparationLifecycleTests(unittest.TestCase):
                         self.assertEqual(caught.exception.exit_code, 143)
                         self.assertIn('earlier failure', str(caught.exception))
                     else:
-                        with self.assertRaises(b.PreparationInterrupted) as caught:
+                        with self.assertRaises(b.PreparationError) as caught:
                             b.commit_preparation(root, [(source, b'prepared')], [], {}, name='test')
-                        self.assertEqual(caught.exception.signum, signal.SIGTERM)
+                        self.assertEqual(caught.exception.exit_code, 143)
+                        self.assertEqual(caught.exception.settlement_outcome, 'committed')
                         self.assertEqual(source.read_bytes(), b'prepared')
                 self.assertEqual(handlers, {number: signal.getsignal(number) for number in handlers})
 
@@ -140,8 +141,10 @@ class PreparationLifecycleTests(unittest.TestCase):
             if name == 'pending-journal.json':
                 raise KeyboardInterrupt()
             return result
-        with patch.object(b, '_rename_at', renaming), self.assertRaises(KeyboardInterrupt):
+        with patch.object(b, '_rename_at', renaming), self.assertRaises(b.PreparationError) as caught:
             b.commit_preparation(root, [(source, b'prepared')], [], {}, name='test')
+        self.assertEqual(caught.exception.settlement_outcome, 'rolled-back')
+        self.assertEqual(caught.exception.exit_code, 130)
         self.assertEqual(source.read_bytes(), b'original')
         self.assertFalse((root/'.trace-benchmark-preparation.pending.json').exists())
         self.assertTrue(list((root/'.trace-benchmark-history').glob('*/settled-journal.json')))
