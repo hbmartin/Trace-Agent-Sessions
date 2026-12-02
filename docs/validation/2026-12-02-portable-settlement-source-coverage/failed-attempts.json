@@ -1,0 +1,48 @@
+{
+  "policy": "Preserve failed controls, development failures and incomplete attempts; no unobserved result is accepted and no timeout is labelled unrelated without matching evidence.",
+  "attempts": [
+    {
+      "attempt": "before-native-regressions",
+      "status": "failed",
+      "exitCode": 1,
+      "disposition": "Expected #122 failures: two failed native methods, four assertion failures, no unexpected errors.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-native-regressions.json"
+    },
+    {
+      "attempt": "before-script-regressions",
+      "status": "failed",
+      "exitCode": 1,
+      "disposition": "Expected #122 failures: six assertion records and one expected copy-verification exception across seven methods.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-script-regressions.json"
+    },
+    {
+      "attempt": "development-script-contracts",
+      "status": "failed",
+      "exitCode": 1,
+      "disposition": "84 methods: one crash-boundary subprocess exceeded its 10-second backstop; other assertions passed. The focused suite and final serial runs were retained. No unrelated/environmental classification is claimed.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-script-contracts.json"
+    },
+    {
+      "attempt": "development-scripts-all",
+      "status": "failed",
+      "exitCode": 1,
+      "disposition": "346 methods: one unchanged process-inspection method hit its 2-second ps timeout. Isolated candidate and exact #122 baseline passed, so the cause remains unproven; not classified as unrelated.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-scripts-all.json"
+    },
+    {
+      "attempt": "final-debug-build",
+      "status": "failed",
+      "exitCode": 65,
+      "disposition": "The first frozen candidate b1027ad failed to compile a new test fixture because its Sendable closure captured a mutable variable. An immutable copy fixes the fixture in the final freeze; original source commit, manifest and logs are preserved.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/final-debug-build.json"
+    },
+    {
+      "attempt": "development-debug-build-2",
+      "status": "incomplete",
+      "observedReceiptStatus": "running",
+      "exitCode": null,
+      "disposition": "Execution session unavailable after steering/tool update; no owned build process remains, logs empty, no final exit observed. Receipt preserved unchanged and excluded from acceptance.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-debug-build-2.json"
+    }
+  ]
+}

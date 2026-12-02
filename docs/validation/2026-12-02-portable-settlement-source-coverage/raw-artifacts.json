@@ -1,0 +1,1172 @@
+{
+  "availability": "local-only; not downloadable repository/CI artifacts",
+  "root": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup",
+  "selection": "Top-level commands, receipts, logs, drivers, frozen source/vendor/tool/product reports; exact negative sources and baseline investigation inputs. Build/cache trees excluded. Later evidence/publication receipts are outside this immutable inventory.",
+  "files": [
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-app-groups.json",
+      "bytes": 2060,
+      "sha256": "930aa9590a0c1ea78efda46ce364da059425962432f37cf3af09a489a8600abe"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-app-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-app-groups.stderr",
+      "bytes": 4527,
+      "sha256": "8335af76430790424fe6087983a7928b3ce1ee10b63fc6b6e8bcedc7a1a9f4c5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-core-groups.json",
+      "bytes": 1031,
+      "sha256": "a43de1cc96948d0956344dff693b946de5f80bad1eb68cbe098d0b0c4092cc33"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-core-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-core-groups.stderr",
+      "bytes": 110927,
+      "sha256": "627696ee27f9bea547c399b868b06b21284012830e5bdbe6dc7b9262ebb08fce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-debug-build.json",
+      "bytes": 946,
+      "sha256": "23976ef537af02225587ddc5f217d28c147f2ad4859583ca18682c27cf203b61"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-debug-build.log",
+      "bytes": 602003,
+      "sha256": "b442be6b13609caa55c27ade0f5f4f8e72b29be68b4e81eeaf7885867a9f6c3e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-debug-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-debug-network.json",
+      "bytes": 463,
+      "sha256": "190aa456d0ac04b73519b2421d4c52f12872ce0c2a96ffbff0f97f070b9a4310"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-debug-network.log",
+      "bytes": 235,
+      "sha256": "65002c72e8dfca726d66fa00ff4b836a503dd420053bcbdb2f3788a9e5c2d266"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-debug-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-debug-signature.json",
+      "bytes": 435,
+      "sha256": "1de258e49b4ce23d03c1141df59bd2eaa312c33f155c1e3b89ca72cd7f47080a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-debug-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-debug-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-external-client.json",
+      "bytes": 883,
+      "sha256": "5a4216cdf381123cefcb018d15baf7b7f148b67224410e9e50fb38c93870015f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-external-client.log",
+      "bytes": 431098,
+      "sha256": "6b442106562e879a26a0bef867d0e57b1d1a6b80f2fab22c11eec58e6666e666"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-external-client.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-1.json",
+      "bytes": 901,
+      "sha256": "5139c8eac3375004bb7c8551c5e8f6a998d56701a794e582466d50da26e56535"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-1.stderr",
+      "bytes": 118,
+      "sha256": "980bcee8ffb94a188ff99ea0df63a4bea3570c13a44c9f3036ced8642823477b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-2.json",
+      "bytes": 902,
+      "sha256": "a74db2bfd07dad1833c935850c8a2aa20229496c97e9f3d0016332ac471b7643"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-2.stderr",
+      "bytes": 118,
+      "sha256": "d5a69a00e850345471ae0a6d315a9a1ee409499da683679aa9383c049acfd294"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-3.json",
+      "bytes": 901,
+      "sha256": "197d4dc0b1ed321a836c4c1dd93dffac24a90be47f875f66b1d16c6bff412b1e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-3.stderr",
+      "bytes": 118,
+      "sha256": "c7be96df951befd27b871f09a70aa665703c2beddddf0852ccc8af1381589dbc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-4.json",
+      "bytes": 902,
+      "sha256": "be6982491d06d3e597c51b9b8819110e4b18057ca8a0efd2f956fc792af2b151"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-4.stderr",
+      "bytes": 118,
+      "sha256": "075d6ed2e2900b38c180ac94c523edf156063df40813bab2409eb0cde56921b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-5.json",
+      "bytes": 901,
+      "sha256": "c3ec9212601027c4c2a838b62343616edb7255f5299e2664d42668f093c49bb4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-contracts-5.stderr",
+      "bytes": 118,
+      "sha256": "e791772218963a2d7cbb6a6d2d1f3b6d13b6319b9eff4e76ae4081483792738c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-1.json",
+      "bytes": 4172,
+      "sha256": "1c28f09030ff47f828480eb397e7a50d774e853fbf630292ce979eb8aecf4413"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-1.stderr",
+      "bytes": 10076,
+      "sha256": "299af21a3c08e2163029422174f1ff280e4994e9863cf70c189792ca67e5557a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-2.json",
+      "bytes": 4172,
+      "sha256": "7dbc5e1421cf91e76d1bc75d062acae70c9232c54652d85dc0fc09ebb7fc9a99"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-2.stderr",
+      "bytes": 10076,
+      "sha256": "aa8055e184d77563f5b5078fdcb1d578655dd657c2dee01ddc84cee70aff910f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-3.json",
+      "bytes": 4172,
+      "sha256": "f0ca4dc2fecaeaa427fdd0007645d48f5551c094ff2327af26bf21775655be50"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-3.stderr",
+      "bytes": 10076,
+      "sha256": "bfd98c657c6f72ab82d82be5a0ea2c7df79d2b28ab5cc0a14e1a1aa644486cff"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-4.json",
+      "bytes": 4172,
+      "sha256": "a9857b153345762744564caf9e3965d73908ce271d4f8936a690b29a934b4b1b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-4.stderr",
+      "bytes": 10076,
+      "sha256": "d464f45714cb903e596c0369ef70d0241090261c380b83c6345609f70b0eb235"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-5.json",
+      "bytes": 4173,
+      "sha256": "0658cb9339d615af7ea290d692f1f640e07f52ff025e1c903fa965a7cdf615ff"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-core-5.stderr",
+      "bytes": 10076,
+      "sha256": "f44251537ce4d7f8bfe984beb121393a20b38bb364f240cef953cec85c47930d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-1.json",
+      "bytes": 893,
+      "sha256": "91fc93cd6ea3e6e4e03c1827f6883cdc919831213906d106c5ff47a35d9167e1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-1.stderr",
+      "bytes": 109,
+      "sha256": "3ba2395ceb8cca1a68ed8693ba26612703854f8d866e93ecb613a3f69ba84e02"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-2.json",
+      "bytes": 892,
+      "sha256": "34e180448a3cd1da1f64517ade8590ec0a47ca2651059e2771cb913c7c93e487"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-2.stderr",
+      "bytes": 109,
+      "sha256": "f73742846ffed1b3038396bf1886b63bc79dc0f1b7ec70ba23296f0af1063cb6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-3.json",
+      "bytes": 892,
+      "sha256": "20af7f2923a47ed93d9b783c0698d95dff5d32655f2f37fadc9bc1e5702273ce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-3.stderr",
+      "bytes": 109,
+      "sha256": "516e1aaa71e78d0d9bd356ad0173b40c5641ed37f8edd0920e0aa347147ebc72"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-4.json",
+      "bytes": 892,
+      "sha256": "2fa333b5a6849a8a60592e3a2bfa8c6acddb47f59cc4c1b07673ba85b8587224"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-4.stderr",
+      "bytes": 109,
+      "sha256": "92c5cf3ed319fd24b5dbe893699db4ff05ac580eb19daafec31780d7630742eb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-5.json",
+      "bytes": 892,
+      "sha256": "c0562b64f982b655355dda16d16f897dcd7a21a2f9177ce80179718b2bbf3414"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-durability-5.stderr",
+      "bytes": 109,
+      "sha256": "20dfc376f9cccd101db864b8291cae66e4ff6528fa3fe610f84b46ef7ee86cd2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-1.json",
+      "bytes": 896,
+      "sha256": "41b4efcbf82cc199b00b81a2e4397ae4e91ea57c6bbd7d627d795fc1414d28a1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-1.stderr",
+      "bytes": 111,
+      "sha256": "d50edf4aef4df20f11f6f5ca24dee722aa5a850d38bf88b447c63e0a6381b463"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-2.json",
+      "bytes": 896,
+      "sha256": "d43fefccc18835ee0a41aaa80db35c3da36c644cc7ee95d84ab15723dff6d3b3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-2.stderr",
+      "bytes": 111,
+      "sha256": "6b2c91e2d9b37ef48bfac2972f54d1e1cae4782a74ca43d191263cf41ac72a92"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-3.json",
+      "bytes": 896,
+      "sha256": "f58772d0558a7f83620978b48758276a6e00a8f3c3a36a63a8e3e509db641446"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-3.stderr",
+      "bytes": 111,
+      "sha256": "38aa426da10f38d652e5181e94da11324794b414416f7bb09cc054b64124507f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-4.json",
+      "bytes": 896,
+      "sha256": "51b27fff1a1cca0a6946307e9d52f1291d25b5fe28dd9d2a55c74d3f937eebfa"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-4.stderr",
+      "bytes": 111,
+      "sha256": "ba8d10a3f4c6b09be31ec4aaf91a9c021fee7885e46f3843dbbd1e5d42a530fa"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-5.json",
+      "bytes": 897,
+      "sha256": "bd75be2f94577f7a2824c7ef5941dd107afcc726319440879be8e2d59e17db74"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-evidence-5.stderr",
+      "bytes": 111,
+      "sha256": "3c4ad667ee726d8af7c5a36481aadb7ac27ca47baaaf22a370dd843ef3b23c1f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-1.json",
+      "bytes": 889,
+      "sha256": "97a9e79d37cc8525c913b026c891b9da444ec854b4c16754fc8bd1a8ca8456e3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-1.stderr",
+      "bytes": 120,
+      "sha256": "f06e6e7302c4b03290f6423230a0f446e1fa0cbd2cd5141659b356ed4405acfc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-2.json",
+      "bytes": 889,
+      "sha256": "decfbc94f928641d67c6c56a08b8eeae393407308dc0e4717efd8216a7fb406b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-2.stderr",
+      "bytes": 120,
+      "sha256": "db9aa05fc124cfba25a18ec87c5db4e54f061f891f166b9c72f7ffe7d970e50f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-3.json",
+      "bytes": 889,
+      "sha256": "f6f4a6182d82bad641da6bdb30c7f8526e904d921bd7e38c3151cc880fa8f9c0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-3.stderr",
+      "bytes": 120,
+      "sha256": "9a31f9e7ad68739754296c177c372a5fb7371f4314bde60c70a0f87c654ae026"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-4.json",
+      "bytes": 889,
+      "sha256": "176407d875f8de8cf0108cec184e9f124bf554559114342f8946eb131ad1eb93"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-4.stderr",
+      "bytes": 120,
+      "sha256": "b48e9ea4554566878f8c0e98b7a1992c694fca5d5ec4cdb7e9b9fd2c85a4c3a7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-5.json",
+      "bytes": 889,
+      "sha256": "a05dde7626cb33eb171a30d7aa6a027a36ba39dfdd4e59ade2a38ccd700c2903"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-logical-5.stderr",
+      "bytes": 120,
+      "sha256": "203ec8c3cc22a4d9a9668470f7cd785dbff48650d9f6371b0bf0cba08b515f2c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-1.json",
+      "bytes": 890,
+      "sha256": "ea639eede57b8e225971c864fe654576c9f5e43cb45616728f8c8aa692823497"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-1.stderr",
+      "bytes": 117,
+      "sha256": "71780d05c44a898dfb462d7d3fbed13ffce8f7b144b1ad0ee2a79693f3d545a8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-2.json",
+      "bytes": 889,
+      "sha256": "6bb18aeceede60a05541971db2988f20d686f76a81832ffc71fad0a65614bb8d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-2.stderr",
+      "bytes": 117,
+      "sha256": "286e2487372dbe1d571e8af7b12facdd120f1152efb3109b1937cf7b6d24d336"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-3.json",
+      "bytes": 890,
+      "sha256": "9f2a809ae9e3fd8d6fba9f44cde1e1287953d96e48b48144f0954c7ae59d1d8a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-3.stderr",
+      "bytes": 117,
+      "sha256": "f988e6a36097819018bb9538729462d45d44b5f15c0a11e66eaf327207fbf163"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-4.json",
+      "bytes": 890,
+      "sha256": "9a0590d6be1f87c8d6dc60b6b484163d263a55f95fac483ab8034c61a31e665d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-4.stderr",
+      "bytes": 117,
+      "sha256": "6671d6bbf1446e73aa126e77118f40e6f1074a0351b8a5b324c99364fde81420"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-5.json",
+      "bytes": 890,
+      "sha256": "b6afb42dd1bdabae32a3ef371806a417b4dbce0d5df87d6a1745140b7a908df3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-portable-5.stderr",
+      "bytes": 117,
+      "sha256": "31b75e916992b92061ad012ceaa445af59bdd94d82ac44b88c7b76571b9381cc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-1.json",
+      "bytes": 884,
+      "sha256": "31c74c33ebb5fa85a574cd63f49463af53b976d2390cbb75c7c81f672168fe24"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-1.stderr",
+      "bytes": 169,
+      "sha256": "2fbc4d10eafe148cfc77d2a9431bfa647cfaa9899f957e1902b47660df0292ef"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-2.json",
+      "bytes": 884,
+      "sha256": "6ee8ba5908edb166e540d89f30c95c9d11185b74cfb0be191bea891561341e9e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-2.stderr",
+      "bytes": 169,
+      "sha256": "3502f78f9e039cedf7af8db0451a80ec49538b6449365520b9979c78d2f2e57f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-3.json",
+      "bytes": 883,
+      "sha256": "a5696b15c7c1dd08908627e5c676bba4c19be5bdb3b923240519110a48d54367"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-3.stderr",
+      "bytes": 169,
+      "sha256": "41aeecb753f550e451db8a285974a1ced2048d0fa4ddac345d112073c52f6bd7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-4.json",
+      "bytes": 884,
+      "sha256": "28a5c251d38c8f9dc4449510d8513b0c0f5d151e72be7f07498a5fb61099e269"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-4.stderr",
+      "bytes": 169,
+      "sha256": "5f12ae1ccf7185057591d6e6599456777fa41676d75b44063a3492e3cc6e2ba5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-5.json",
+      "bytes": 884,
+      "sha256": "a57878d429084ec454be9539310d2e20861560652dc518dfef9ee423429765ff"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-ownership-preparation-5.stderr",
+      "bytes": 169,
+      "sha256": "1754eef251f25de2b6bf503ea08eb659e98247d813ec1d73f1e3686641e2107e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-pinned-tools.json",
+      "bytes": 986,
+      "sha256": "42460e4a529fe52d38121bfe5ed5c5159f00f8bf1fdec472a3b215b1b4a0d3d0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-pinned-tools.log",
+      "bytes": 89,
+      "sha256": "1da92f04e05d0f9aa5d0f05829d4af2287ce44320899de3c297c62c87589f662"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-pinned-tools.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-pinned-whitespace.json",
+      "bytes": 385,
+      "sha256": "e8ff2bf7c51f009920fb1b405a6751cf9ba90619edfc3eb5ee5575f5feca042f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-pinned-whitespace.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-pinned-whitespace.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-private-var-supplement.json",
+      "bytes": 1644,
+      "sha256": "1a289fe9fa8dc07e2240bd13c0d1e98effc4362c17ddf78341890630580b731a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-private-var-supplement.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-private-var-supplement.stderr",
+      "bytes": 3251,
+      "sha256": "3c81e96034d9e14dd0abbdb2139e3e0cd63c491806f3287db22bc7b6276b9478"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-project-drift.json",
+      "bytes": 762,
+      "sha256": "1dd0caf5612f533a46dd4bb9eafd2e71bcbb0d3caf82a59425697892f9bff19c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-project-drift.log",
+      "bytes": 49,
+      "sha256": "ea9a5a92e29a701807170518e51ee67633ffb50d837c9f3d8c8cf8c5fd6649b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-project-drift.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-app-build.json",
+      "bytes": 861,
+      "sha256": "881a0931a3091919b5d85e63ca3f759580204ac0011a7e7ba3481e726545359e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-app-build.log",
+      "bytes": 489217,
+      "sha256": "26dff226e1969c024ad0a5b2035f969a406e3bfcfa06e4609a68b872592bc816"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-app-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-behavior.json",
+      "bytes": 5000,
+      "sha256": "1c1c65d6055b43267444923363824e1987d5e1bddbb6379849be0b60c92eddd9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-behavior.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-behavior.stderr",
+      "bytes": 11542,
+      "sha256": "9a59aaa3f506f087d26e4988b0da6962bca338a8717c1b3525b172d57e6872ff"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-core-build.json",
+      "bytes": 1217,
+      "sha256": "9b726f8d3806f640012ed2a61d12a833346c4892caaeda89ee846ec3b644d7d5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-core-build.log",
+      "bytes": 850500,
+      "sha256": "9c7d1ae837db2d2973cedcf028af3230ee08735b13ececeac26e1e3b8fd5bbd1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-core-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-network.json",
+      "bytes": 468,
+      "sha256": "9cf28efed09d1cda78a549048c33377097b973c8e771c57a73d89a922d464953"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-network.log",
+      "bytes": 239,
+      "sha256": "60dbc68f1e796ca84d8476701b07b764465c4a8f340a2d5e113ef55efb742458"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-signature.json",
+      "bytes": 439,
+      "sha256": "65459d20a5217c2a66c3793ac0b41dc7f47ebb88e34fe5c29f73e6091111e4cc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-release-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-restricted-path-native.json",
+      "bytes": 1125,
+      "sha256": "171a293992bb1ac9602a93ce91a158ead0dc5656291fb777c3b051f5ea05f4db"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-restricted-path-native.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-restricted-path-native.stderr",
+      "bytes": 2170,
+      "sha256": "959ea241ee24649b89ed593664ba30f08e4a265dd820e6b8c5771fb73286ed50"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-scripts-all.json",
+      "bytes": 845,
+      "sha256": "5ec631790a9c900fb19e442db34ffd2ea82322bdfa9c8af3ed28ceee6a345702"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "be367e5fdd2acd49fbac500d593e50116c686e2fba05c3d8c256022e75b4b913"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-scripts-all.stderr",
+      "bytes": 3855,
+      "sha256": "fb4738f8a6c4dc28755cefaea7d8841ba089d9d2be3e59c226bbcf8df3cd3a51"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-signing-settings.json",
+      "bytes": 631,
+      "sha256": "a342dad1403fa5c991439a5fd9a43d9dafe75b075963ae1f78db7e73e742b44d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-signing-settings.log",
+      "bytes": 61,
+      "sha256": "992ca313463e20c569af3dddcc2693d5a068e8e4e4ab605eee35656ca4b5bdce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/accepted-signing-settings.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/baseline-process-inputs.json",
+      "bytes": 427,
+      "sha256": "8d45a15005cd222fa7573a7a19103c27925db2846133b593031c8da1e8f1a18d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/baseline-process-inspection/Scripts/run-selected-ui-verification.py",
+      "bytes": 46300,
+      "sha256": "0a1093a019fe88cd7ba25eabf12e84b2682c890e0ae8f40f3e96bb4d7053d3f7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/baseline-process-inspection/Tests/Scripts/test_background_ui_verification.py",
+      "bytes": 86332,
+      "sha256": "fb5c75d0fe47b56836c3f4b9dd1e99905ec9865900b9b92e630977617b829f95"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/baseline-process-inspection.json",
+      "bytes": 580,
+      "sha256": "416b98c93efe8d9cccea15f50bfe309cfeabcede9d07de7a4e76b1c7b93ba2be"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/baseline-process-inspection.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/baseline-process-inspection.stderr",
+      "bytes": 99,
+      "sha256": "ee1211e891d37d45529a7fe35daa307458aba6ff4529af27a2a39dd04a052ed8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-native-build.json",
+      "bytes": 945,
+      "sha256": "cde565e6183d894b8fa4cb4c3e751b860714c94259b7cae0b89a87141c707ce6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-native-build.log",
+      "bytes": 529640,
+      "sha256": "3268ae228b41377b0c5304483f237ebfc7c4b61048191645f5a13ce5df6fd1eb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-native-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-native-regressions.json",
+      "bytes": 1048,
+      "sha256": "36d1240cb1bcf5dd62b5667b362f88da7d37c56a3b83fc1cfd2933aeb1875721"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-native-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-native-regressions.stderr",
+      "bytes": 5182,
+      "sha256": "a7688566685d07cb50356d8a74521fd20944266323278ea2704612896df08743"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-native.py",
+      "bytes": 876,
+      "sha256": "9dc2f35177685c086e85cb5a6c66494925a56d09373191202915302461872cad"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-script-regressions.json",
+      "bytes": 1264,
+      "sha256": "90a4b417833d5ea1de60fc931d01d343344e971c30a298f9a9aedf3c9c28de59"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-script-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/before-script-regressions.stderr",
+      "bytes": 8424,
+      "sha256": "b496065fa9a9f9b9bf1451881208b72dfc6df07fb8bb14fd2aebd15e36ee8b41"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-debug-build-2.json",
+      "bytes": 893,
+      "sha256": "665c51c922bc56dbeaf5750e858419d252b63e7bcc4efb389c5821593b16e1d4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-debug-build-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-debug-build-2.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-debug-build.json",
+      "bytes": 945,
+      "sha256": "9ffb43a16f0a6bfd4d0c9a59f23b132672018d11bc31621c31b733c5c9339e17"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-debug-build.log",
+      "bytes": 325887,
+      "sha256": "62f034a5576b1298e907e533976ad0490b34bc0b15c8aa6ea8191ad755ea4c6c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-debug-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-native-regressions.json",
+      "bytes": 1352,
+      "sha256": "92b8f48bb0f4cb374d50174873fc3ddbb82c23726e0fef00ecc6f4017ccaa514"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-native-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-native-regressions.stderr",
+      "bytes": 3231,
+      "sha256": "afa766880101f845a4470be6455b3f0e7119b2e31fa962e75daa928c7369f436"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-portable-1.json",
+      "bytes": 389,
+      "sha256": "c835f63eb03f4709fbbee7faa5a93a885b582edfc6ed247dd602850fc7da49ff"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-portable-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-portable-1.stderr",
+      "bytes": 116,
+      "sha256": "1b600e38e2abced12b39c74dd23e3d34228a83b526d5b0f34d35e31b6549d1d5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-portable-2.json",
+      "bytes": 398,
+      "sha256": "fca34a84cdc715d96c042272f098e9150b62da6b064ddaeb84ddddd78d0abb36"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-portable-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-portable-2.stderr",
+      "bytes": 3453,
+      "sha256": "47f66788e1777167806ee30662ce9fa55c0e7c9bae3f09873c0088d6ef5c02a0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-portable-3.json",
+      "bytes": 389,
+      "sha256": "0d3476d0de29208b55d943c01a024faa043a9362f005d18ebfcb55477a8c9008"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-portable-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-portable-3.stderr",
+      "bytes": 117,
+      "sha256": "69bbef1d151a21df2f58de99bb49265f21ea6f89864e3bd7720df3865f5644f8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-process-inspection.json",
+      "bytes": 493,
+      "sha256": "35b2e2d2d2528dcf12060e2478b02c9534fa3a99e9bcc6032d30393cae4211d6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-process-inspection.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-process-inspection.stderr",
+      "bytes": 99,
+      "sha256": "dd84708a080878b1aaa6ed789ada53e91e9b9d9cf627043f309fc91e26bacdaa"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-script-contracts.json",
+      "bytes": 587,
+      "sha256": "c88996f158e116fd2692d3bc36d5bba7e6e1681d2a50926f02ef5a122b9c25f0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-script-contracts.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-script-contracts.stderr",
+      "bytes": 3453,
+      "sha256": "d70fb235ba85aba04bb79b0ac4c542bbd7fdc2758eee7b32c3159ca140377a80"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-scripts-all.json",
+      "bytes": 390,
+      "sha256": "d00af849792e5189fb538ff5f892ea86bc2e31f52921bf40cfdf2956b45ce79f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "e82bbe77e67850b73e817fc2215032a9feff913a5170caa681081b2413d72f90"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/development-scripts-all.stderr",
+      "bytes": 6022,
+      "sha256": "2196efa765d4b3e3d8f9093b4831ee796091db9361fd84d196c7ea23d889cb27"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/final-debug-build.json",
+      "bytes": 942,
+      "sha256": "6a359ea26d700b2098a83849d8d3587c98dc182ce216818898b05e60e3733086"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/final-debug-build.log",
+      "bytes": 465722,
+      "sha256": "abe59789d241554d367559816b0fa3d08270df8265a82b962d747a06c42116f3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/final-debug-build.stderr",
+      "bytes": 653,
+      "sha256": "000b795c17db9482f3de1951267fc309d3510d96a67060ca8baffa9520e9726a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/freeze-2.json",
+      "bytes": 18811,
+      "sha256": "c2e678212824cb3f33ca37f8394689e707848cee1d36c9e904e5bec8cc013eae"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/freeze-and-validate-2.py",
+      "bytes": 4868,
+      "sha256": "b1fbc623a9297aca87bc810970812987a92f575af3a218ab4d0eaa52fcc0d8b5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/freeze-and-validate.py",
+      "bytes": 4761,
+      "sha256": "5e28789bae6efad326fd3c7eff18aa6da1e069fb285ee40ca8063d8336986d26"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/freeze.json",
+      "bytes": 18811,
+      "sha256": "3a023a841d63c438842425bfd5297b7c7364f94c6c97e17124264a83b28a43e5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/incomplete-attempts.json",
+      "bytes": 294,
+      "sha256": "8179f429e3c32e52532bc017ee9dd2b64fb9124274a463146f6b8462666a8768"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/negative-inputs.json",
+      "bytes": 842,
+      "sha256": "80081652ec58d93f0137761f8098048c6f9290495af305e790f65a9a1bf6bda0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/negative-native-fixture.swift",
+      "bytes": 618849,
+      "sha256": "7da8857f5a4ee8315c074b1c06bf43e7d32aa76cd8884bc31623d5364009db39"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/negative-snapshots/Scripts/benchmark_workload_bundle.py",
+      "bytes": 56134,
+      "sha256": "3b77b4f66bfda11132dd2aff6b39ecd396d137c3218f0ab8481a1091f138d37f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/negative-snapshots/Sources/TraceCore/Indexing/IndexCoordinator.swift",
+      "bytes": 106327,
+      "sha256": "dcdadd19a9298a8bcfc05c6c54b16c08b192cea321d903da26f0840e11f3d915"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/negative-snapshots/Sources/TraceCore/SessionSource.swift",
+      "bytes": 37515,
+      "sha256": "eadb9384f3fb31f1c8f78cb637c4be281a1f8406b324d2726bf93f536eb7c37f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/prepare-pr-request.py",
+      "bytes": 4107,
+      "sha256": "f58b065f87b2b240b89c7ef1857183a014618baa0a3479908b2191b1c745bee2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/run-job.py",
+      "bytes": 1344,
+      "sha256": "46286d1389451d64aea1a29f97dcb4c2ffe027b5714c893b803e6eb4762f8e67"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/start.json",
+      "bytes": 520,
+      "sha256": "da69bcb77e6ca14c1029aeb7fb118ce097420a8e38bc472c77b9987ea667eaff"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/tested-products.json",
+      "bytes": 2082,
+      "sha256": "e73f816aaa146b20ce1c855ee8480319a051061056295ea2120005f3e7ecc7d0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/tool-inputs.json",
+      "bytes": 2142,
+      "sha256": "252575be996f79e8f79c3cfca93013d87d90c3744018badfaaaaa12afd4da077"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain-setup.json",
+      "bytes": 1662,
+      "sha256": "ef82d9204aeb01cf755ac13ed631f352185c6219c27863007d457c6290359a32"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/validation-complete-2.json",
+      "bytes": 132,
+      "sha256": "29a6e5892da5515f258fed444d4935f8046b26f64766f5774df7c6080685710f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/validation-driver-2.log",
+      "bytes": 4137,
+      "sha256": "0d4e4c045301267b83d13ed7457b6036dbd24b1d93c5b4f20af6107d313df9f9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/validation-driver-2.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/validation-driver-process-2.json",
+      "bytes": 171,
+      "sha256": "ee07a8823f6e85bfbd324370bec8180d1d92222ca753e25667763b92ebef90b9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/validation-driver-process.json",
+      "bytes": 169,
+      "sha256": "32e67842f00c2d61d5865710a564b65fc56b52f92b931ef15625159ce37a9e9f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/validation-driver.log",
+      "bytes": 9761,
+      "sha256": "7eb54c642900e6cabe263eacf5307f87fe5aca2fe043d4de889f30ab15578fac"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/validation-driver.stderr",
+      "bytes": 1483,
+      "sha256": "4eca6f1822484d77f58bba6f289bc87f07e3962419637384ab3c3a63ea30a545"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/validation-selection-2.json",
+      "bytes": 61232,
+      "sha256": "ad1d240b99d369dbb140c4b854060d679a7ee609a15c2fbab33be5cc50ce0aca"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/validation-selection.json",
+      "bytes": 61073,
+      "sha256": "f31cfa7af65d1b59a7af5a134c43f537fd6667205717e7e1a0ec5f580f85c6d3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/vendor-verification.json",
+      "bytes": 1003,
+      "sha256": "f37dc351b5ad7d352ca1dca7e0df07fc644b1f6d7721e5d181e51c04fed9d7ac"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/verify-publication.py",
+      "bytes": 1724,
+      "sha256": "be3e2170b5158b4e026caa19b60eeb7bebbcaef29a8d08679e82bcf9929e6a16"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/write-evidence.py",
+      "bytes": 17652,
+      "sha256": "93574209ddd0c246ae315996e4751f1a1dd9dc39385053b31f631269a47e4838"
+    }
+  ]
+}
