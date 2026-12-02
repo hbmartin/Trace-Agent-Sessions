@@ -66,7 +66,8 @@ final class IndexingRegressionTests: XCTestCase {
             currentTarget: TraceFileIO.canonicalPath(currentTarget.path), currentState: .unavailable))
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: external.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: external.path) }
-        source.fault.withLock { $0 = .providedFailure(unavailable) }
+        let unavailableFailure = unavailable
+        source.fault.withLock { $0 = .providedFailure(unavailableFailure) }
         let unavailableUpdate = await coordinator.indexAllResult(scope: .proseOnly)
         let unavailableRows = try await db.sessions()
         XCTAssertTrue(unavailableRows.contains { $0.sourcePath == currentPath })
