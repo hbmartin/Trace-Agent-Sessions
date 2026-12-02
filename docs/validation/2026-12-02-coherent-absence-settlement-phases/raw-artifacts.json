@@ -1,0 +1,1372 @@
+{
+  "availability": "local-only; not downloadable repository/CI artifacts",
+  "root": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup",
+  "selection": "Top-level receipts, logs, controls, drivers, source/vendor/tool/product reports; exact archived reviewed sources and additive-probe native control inputs. Build/cache/product trees excluded. Preserved prior binaries are mapped in historical-products.json; later evidence/publication receipts are outside this immutable inventory.",
+  "files": [
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-app-groups.json",
+      "bytes": 2053,
+      "sha256": "384fedbb934fe7274cfa83bce1eae94dfe86f1098754a494537bf4c3292306b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-app-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-app-groups.stderr",
+      "bytes": 4521,
+      "sha256": "8407f5e02822386fc31ba5c429f121b6edbc17a874591cab8ea01c3577eec668"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-core-groups.json",
+      "bytes": 1027,
+      "sha256": "5c25d167fc4d08cdc71acfc235564408080cc4cc0e6d2afaf36e180a953810f2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-core-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-core-groups.stderr",
+      "bytes": 111689,
+      "sha256": "1fcfbd354f3f0ed917abfcecf30b1c203e204054c7717da785f7400107035c23"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-debug-build.json",
+      "bytes": 939,
+      "sha256": "edf58897512446d33837a7cab17fd11662854849ef8b829640b79dcadb40e1d5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-debug-build.log",
+      "bytes": 175766,
+      "sha256": "624c48fce5d70977583465841de7ee815d9973a2228f8eaca05c0032282b055f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-debug-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-debug-network.json",
+      "bytes": 464,
+      "sha256": "9d621ab3a3ca4393872970af783207b91d67b95e402fa884fbd59696d8e062aa"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-debug-network.log",
+      "bytes": 235,
+      "sha256": "65002c72e8dfca726d66fa00ff4b836a503dd420053bcbdb2f3788a9e5c2d266"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-debug-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-debug-signature.json",
+      "bytes": 435,
+      "sha256": "d9219d50041d6f583c5705b0198d2bfad43449ee066a89b335bcd712f25a774a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-debug-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-debug-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-external-client.json",
+      "bytes": 876,
+      "sha256": "a8fddd346245782248b7fe8e5634f57c18009a6c00b9338ae0e5799ad4f34208"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-external-client.log",
+      "bytes": 400894,
+      "sha256": "a51ae42f231cc0012bbf2d7d41ee501be19c20562de06095d441cbea58784206"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-external-client.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-1.json",
+      "bytes": 901,
+      "sha256": "e8b512dd85f421b015169941b2b9a1e38ec3fdcab6a36d30ce29caa201cdea2d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-1.stderr",
+      "bytes": 118,
+      "sha256": "67a46e2a3b5795ee3cf411cdb6cc7b0367e210e1ae3fee5a23e673eb30764b40"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-2.json",
+      "bytes": 901,
+      "sha256": "9d6032ae8f1f10097196da2f91d7a555c80bb29df41fd57aab245e58283e852c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-2.stderr",
+      "bytes": 118,
+      "sha256": "8191ba610eb744aa140d2266a2a3eb35d7748ce43c44bfe5e9d0f6fa0ca06509"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-3.json",
+      "bytes": 900,
+      "sha256": "041e7ca7d3a7a018314784230c2d73dcfed8610b52a88c071d64d60c7cb1f4d2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-3.stderr",
+      "bytes": 118,
+      "sha256": "d7073eff87ed91038d973d759da13d515b494e22d2dad7bc2eec33e1ffe38370"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-4.json",
+      "bytes": 901,
+      "sha256": "c0e25c0e64ce411d90454740a8567fa72e1bb2af5fb9c0f1f0d84811c3e6efc6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-4.stderr",
+      "bytes": 118,
+      "sha256": "2fe9e93bffa70b55f4cd94518969c1e26322d6cd2a9009f617a907593510cfc7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-5.json",
+      "bytes": 901,
+      "sha256": "5ade8274726360990ca824a72883eac9d0a46e145787702521e1d0dade31f27b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-contracts-5.stderr",
+      "bytes": 118,
+      "sha256": "59fc9bf568043bffe0165195a7ae41dd3f2ab1a8cdb82095e86819b9db3aa75d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-1.json",
+      "bytes": 4457,
+      "sha256": "b1b9d3149defe1e346bba9c0983add5a3d9f52d431d935915486c4d7a0810fba"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-1.stderr",
+      "bytes": 10854,
+      "sha256": "94660bb7ba52366a23d6e6eb969d193d7c20319f250bc7eaf4a3821338b9ef31"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-2.json",
+      "bytes": 4457,
+      "sha256": "bb73bec39e1b7539685abe3e823e92cf9e4301023e17ad87de9a1a0c7cbac105"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-2.stderr",
+      "bytes": 10847,
+      "sha256": "d96817bcad222201e017f65f5c61c3dbe56a6fee6468084e0eabcbb6eb2069e9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-3.json",
+      "bytes": 4458,
+      "sha256": "57c4855a00284b94f8c9cd9ed0149553425ad855003b02d21821d80cd620379d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-3.stderr",
+      "bytes": 10861,
+      "sha256": "ea876f1e67204aa4df32af39012405978ab5c3cc37792501c9edffad6146464a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-4.json",
+      "bytes": 4458,
+      "sha256": "af02209e08951251b4e3f99bed6d9f9541f366fe009ff73b30696ca3561dc04b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-4.stderr",
+      "bytes": 10847,
+      "sha256": "157bc1c4fb2425a6a5dda33e7708c98e702ed617670d47eda444e0938c5477d1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-5.json",
+      "bytes": 4457,
+      "sha256": "42dc5e7f6921d0e674cb44287dc3e2251ba023557c8cb594b4cae5eb476ab321"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-core-5.stderr",
+      "bytes": 10847,
+      "sha256": "95eacd16470d9f3f668e5af484e6ddc7b5a72186c486b7ce17c2383855381b6c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-1.json",
+      "bytes": 892,
+      "sha256": "133e3419dd9afb387502c7e045aaa23a9cb5dacc8d93eeb284a7b219fcfa725c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-1.stderr",
+      "bytes": 109,
+      "sha256": "7316cf3d0011d8943aafcf3a595f78968fd4f53222b0997a9e46ac045603b297"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-2.json",
+      "bytes": 892,
+      "sha256": "c0cb1c27b4858ff355ebfc69515364e2683ac864aa4f4388390939455d52c43f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-2.stderr",
+      "bytes": 109,
+      "sha256": "4a4006ecfead25972498a96be4e11b30052c80a17a0739921ebc5418726fe2f8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-3.json",
+      "bytes": 892,
+      "sha256": "c51a936ae07904aa58c724d825e05bd37d161cab041ad720cc0631a635743a6a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-3.stderr",
+      "bytes": 109,
+      "sha256": "4a4006ecfead25972498a96be4e11b30052c80a17a0739921ebc5418726fe2f8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-4.json",
+      "bytes": 893,
+      "sha256": "83b5baec4a9424a9573ea5a433130478c3b24cb637172d5eb5c8fd9b5070c0f5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-4.stderr",
+      "bytes": 109,
+      "sha256": "429c1c3b5c2e402533676511849187108f9ff7fa8b3d7bb2ae12b1782934f79a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-5.json",
+      "bytes": 893,
+      "sha256": "45f2374ad55239d8c75038e60721f2b0ba77dfc593115ef433341927230a18ca"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-durability-5.stderr",
+      "bytes": 109,
+      "sha256": "624974242d5fabf0b0fe87342bcc0dd12ecc685555e055d3daa613a57cc3a288"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-1.json",
+      "bytes": 896,
+      "sha256": "17dd816814793a63f0ba3487ea2086cad04dcd32839a1f1e717c7029984e6480"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-1.stderr",
+      "bytes": 111,
+      "sha256": "478c8b843d0b7a9e1579d24c94f9510d675de93efccc9d858b4a8801de9dec5e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-2.json",
+      "bytes": 896,
+      "sha256": "a2d38327b9598ef07efc1c42529816f3fd16644330b9ef02047d680238edb03c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-2.stderr",
+      "bytes": 111,
+      "sha256": "4e7d7d072f0cac509bd6cb0089c0c67cb11315d622a0c8b3996b296f0221cee3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-3.json",
+      "bytes": 897,
+      "sha256": "b68fcd8c61ca4b3059a1cedcee3206b2d539e6e9200ec01402e9bb0c962e2d99"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-3.stderr",
+      "bytes": 111,
+      "sha256": "ada2a0fc0fdd77c86d14c6644ee2f91bb0efecbb2d90f184cbe6df931f2640dd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-4.json",
+      "bytes": 897,
+      "sha256": "a61f4eaa8283cdc35e67f0ba00d9c3587e273b3e0857d73e8074ce22f381d0bf"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-4.stderr",
+      "bytes": 111,
+      "sha256": "6d9d5072736dcab8959c6f692a02750d1ca382851f9c2c6a1be38709b1872cc1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-5.json",
+      "bytes": 896,
+      "sha256": "e5c5e520ffb70632b5c619694e1d9f6aafde0a0d3608772d3a139498b41ed162"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-evidence-5.stderr",
+      "bytes": 111,
+      "sha256": "bc773a2637aff2cca965f2ae1fc7f6b1d7ef8e857fc2289c3badbf3c29843081"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-1.json",
+      "bytes": 889,
+      "sha256": "dd4adb7f47c5e338302c827663ae245b73debecf3b18560fe112cbc6f8f2c1d8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-1.stderr",
+      "bytes": 120,
+      "sha256": "77a5092d6773eab716f5568a52e0e3dfa5547e5c08e3e1348d1d3e5616a7e09e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-2.json",
+      "bytes": 889,
+      "sha256": "4f029a8041f43c7bb50a8913c599c4004885b784e0966f3340913d0745c8b5c3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-2.stderr",
+      "bytes": 120,
+      "sha256": "8d4f972b1c49ad241f050d62a08276541a8e5a03afd7d5ae6f1faf7c41bac631"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-3.json",
+      "bytes": 889,
+      "sha256": "e4d86aecfad68eec3ac46e96fddad7efefb6819d1e83f49df13b394029b0a6d3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-3.stderr",
+      "bytes": 120,
+      "sha256": "17e6118165370b0d5e640fa5083d8204aa21c8eb4f3d1d68ee8116578cb1faec"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-4.json",
+      "bytes": 889,
+      "sha256": "3b6abdf94358cfe0a8889c7b6c3cf2241ca810db5848cb62e536894fd0e3e55d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-4.stderr",
+      "bytes": 120,
+      "sha256": "e64ff789ac1887b82495aa2839291f1fe0c2a478b53193236222687c4952c9b7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-5.json",
+      "bytes": 889,
+      "sha256": "0b9b344da84f32717879f49f9a2ad6de4cf608d32d275d15fd4d46a7302b36c7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-logical-5.stderr",
+      "bytes": 120,
+      "sha256": "8714594ec61c392637b1451ba9a0daf89b81fec3dafee115e2a1094a3b5a5246"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-1.json",
+      "bytes": 896,
+      "sha256": "2910b2370905ef0429a9720fcb0aec2827828bb27d15de73881915a892ac9315"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-1.stderr",
+      "bytes": 107,
+      "sha256": "e7f438e9c6db596b7bbbf82e93715b0b0d7073534424e30fa7a5c2524d6ea8b9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-2.json",
+      "bytes": 895,
+      "sha256": "ff669ddc51070a328e9b884250a3c670b5d3d9437f940a7bed17650af19b9a96"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-2.stderr",
+      "bytes": 107,
+      "sha256": "12811f2301010026a78284d583cd10b242678f38a13d59cbacd0b4d73025179a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-3.json",
+      "bytes": 895,
+      "sha256": "b93d2ca22c4c0f9a288cd73e85717c5e8eeb8c9bf007f608e4ac46272adf06db"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-3.stderr",
+      "bytes": 107,
+      "sha256": "85c2f35061857359470c4cb35846127150e5c644eb445f0a74001edeb6ee4e21"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-4.json",
+      "bytes": 895,
+      "sha256": "fd7c8dbd9003ff84cde691b2c4cdc5639d697ffa8d1ba169a5b7cfd647d1fa14"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-4.stderr",
+      "bytes": 107,
+      "sha256": "f4e06272d6fb764c8682f4da59e1ccb323bf4dadbd43241cc96a64336502ee80"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-5.json",
+      "bytes": 895,
+      "sha256": "8a7ab120ab3eac5bd2ad831553d0f5e31db8d3419a5f64c6cf63613613fb1102"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-phase-5.stderr",
+      "bytes": 107,
+      "sha256": "cf98aa5986dd0e3244e95c445ce4596194bd6cd9455ce590a3822c2ee0eb7d4a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-1.json",
+      "bytes": 890,
+      "sha256": "b38e1cb971c86defd0c4196cf3f71f5cffe52c970ce1e57bbb117e249f01aa52"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-1.stderr",
+      "bytes": 117,
+      "sha256": "1e40ebf711e05fced376ffa0a1f2c731a74e97fd6aa62d345b39a3aaa56ce3c7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-2.json",
+      "bytes": 888,
+      "sha256": "90fdc197a1b31d016ca3bc6dcc397115089021605f7bd242245dac0a166b1227"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-2.stderr",
+      "bytes": 117,
+      "sha256": "25420a16c1ddfabee47727697c2bbf9e6244d2e97e42a40c77cfe587e6130b8e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-3.json",
+      "bytes": 890,
+      "sha256": "81803a03efb95417303c76c15614971fa08aa1dfda00080bf836f28ae794c1ad"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-3.stderr",
+      "bytes": 117,
+      "sha256": "5827db762ebd6bd704119f845962225f252ad7a28f1d4f2e69b2b9f7941efddc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-4.json",
+      "bytes": 890,
+      "sha256": "93f076c0746d67d40fed5389ab829e45b799e326e020f1d875fadabdb47d6076"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-4.stderr",
+      "bytes": 117,
+      "sha256": "d7f62c83c01fc0c302d4137e9664b76c6b6befdd51aaea79847538be8c24cac6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-5.json",
+      "bytes": 890,
+      "sha256": "ce7c0dfb83302a151f01b8f526b40371ec6127f89ba228677f5bd00e7f0312e5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-portable-5.stderr",
+      "bytes": 117,
+      "sha256": "463ab00f8836aa429aef38afc0645c2ed2435556b3a796914ee6023b342afeee"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-1.json",
+      "bytes": 884,
+      "sha256": "7d54b989bf6f543aa0b76315a5e21bb24b465d4dc6fe3f1639e4d92de071a62a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-1.stderr",
+      "bytes": 169,
+      "sha256": "9a235306889668f9048b985af2a8d0f70d8fc81c56e1274efc65a1d88fdd80b2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-2.json",
+      "bytes": 883,
+      "sha256": "290124810605911e09c858416327d96285b5062319fef553f57bd5247d7e53ce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-2.stderr",
+      "bytes": 169,
+      "sha256": "4eb5f9964f0dbb00c4ff1e424caa963206af88daf91ac953a0b878f376625992"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-3.json",
+      "bytes": 884,
+      "sha256": "c78ec5c1fb60269c70f9df63ce1b82842a4fdc14344150bbe4c0c0c93f64b24e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-3.stderr",
+      "bytes": 169,
+      "sha256": "9c29157bd5ddfc0c970bd10204ad1d93aa17279a12a553d967ff42c2e458c850"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-4.json",
+      "bytes": 884,
+      "sha256": "34b56af5084c70ed8c32a41b5ab16b3575fe030ab77455fd3fb64e5991bba133"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-4.stderr",
+      "bytes": 169,
+      "sha256": "1e7ed64222dd40a67c21aac13d9b70721161f09a2090ed1a40773d6acdc89d06"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-5.json",
+      "bytes": 884,
+      "sha256": "45285c651a168b9d8d1988b72aadf5d07fe221503ba4eb98a282c2d9d5703074"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-preparation-5.stderr",
+      "bytes": 169,
+      "sha256": "e9446d8c955cef52868a06d40587c8822140a27a40e2013dcc790b442e9723d1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-1.json",
+      "bytes": 892,
+      "sha256": "2b94b5baf7a5c427b2cbf65214659c6054974e184705ff01c1196a89b45afbd6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-1.stderr",
+      "bytes": 105,
+      "sha256": "87610810e9c1ffd7f9e0d665e8dee7f5959defda6216972a230c17879e240f49"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-2.json",
+      "bytes": 891,
+      "sha256": "c3a566dfb0adafc19e81edec4a93e61a99587b4e816e2457d2f0ef44e3b211ee"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-2.stderr",
+      "bytes": 105,
+      "sha256": "43726d0f775be60e9c7f76e318f4b126b9a60dc724ffe94ead9ed10e08d8b56d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-3.json",
+      "bytes": 892,
+      "sha256": "6d60d1faae700d5ac03c4a18cacd480c5ad2061af4a8e7a10f4c27580ce396f9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-3.stderr",
+      "bytes": 105,
+      "sha256": "c78751042b70acedd77bd493187ba5d2c792e7f518f1e14f2bc46653f58ce73b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-4.json",
+      "bytes": 890,
+      "sha256": "dae01f6f25fee524b15e8fdd0c7cd727ef044d4ba35d9c85e12d6191cb759af4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-4.stderr",
+      "bytes": 105,
+      "sha256": "803d1a9a5624905a2715453fcd3c9574a5a5ba190068045e56d5ef40ecee58bb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-5.json",
+      "bytes": 892,
+      "sha256": "27519eff2ac44523c35352413fa158e47014102f5f234dd9d6925d395f9e4021"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-ownership-reporting-5.stderr",
+      "bytes": 105,
+      "sha256": "36023bcdc5f454aa634a752aba7fe3b0c9de99f28ed96a93221a45148ec0e46c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-pinned-tools.json",
+      "bytes": 986,
+      "sha256": "5581c2283589ad8a3650454e87d24659d265370e8b364c2cfe26e4bd86772c2e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-pinned-tools.log",
+      "bytes": 89,
+      "sha256": "1da92f04e05d0f9aa5d0f05829d4af2287ce44320899de3c297c62c87589f662"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-pinned-tools.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-pinned-whitespace.json",
+      "bytes": 385,
+      "sha256": "051edbcc87b9066dc89129181aee72b1416f640ba0b9973cb987df76e136e180"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-pinned-whitespace.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-pinned-whitespace.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-private-var-supplement.json",
+      "bytes": 1640,
+      "sha256": "63c6316d8847f1ca45cc8f600339766219cd224507a7d2853c8a694d6b7b1c22"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-private-var-supplement.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-private-var-supplement.stderr",
+      "bytes": 3251,
+      "sha256": "5e4b48bcf28bdb8ec9cb4032062b01f25d94000b6956c059e3a51ab14aba6098"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-project-drift.json",
+      "bytes": 762,
+      "sha256": "110022a78ccfabc3d54de2f33d726454d1644c20d0d20c32c6b29cdd512d7ce7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-project-drift.log",
+      "bytes": 49,
+      "sha256": "ea9a5a92e29a701807170518e51ee67633ffb50d837c9f3d8c8cf8c5fd6649b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-project-drift.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-app-build.json",
+      "bytes": 855,
+      "sha256": "8b8835cc2a7509c2fc24b2cc8f811b798c61ea5ffdd69f239eeff73520e3a682"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-app-build.log",
+      "bytes": 412069,
+      "sha256": "4c94e268c7340d8a676804b26472e6d4f682af86b12cbe9438bc9313509a570d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-app-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-behavior.json",
+      "bytes": 5280,
+      "sha256": "f186f68b039a8b62c51dcdd53f31615ce40e440091195d01ff8b2cf50449a83b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-behavior.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-behavior.stderr",
+      "bytes": 12309,
+      "sha256": "a950d2aaea37cc718c4b60ef74013bf49bed1a788954dea879f4be3615c13ac6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-core-build.json",
+      "bytes": 1206,
+      "sha256": "6c9b1f98e635d89ccceb894a633c5dca4aa575f0905bb0e372207ecd9c9f536b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-core-build.log",
+      "bytes": 845707,
+      "sha256": "2b9f73e8093cafc47035074d522f80f6170d826ff6152f32322d783f233a8e50"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-core-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-network.json",
+      "bytes": 468,
+      "sha256": "5b1ef11b67625d1b70ab14cfd2d0aa4cae1ad294f38f671dd85240bb2d2fee4d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-network.log",
+      "bytes": 239,
+      "sha256": "60dbc68f1e796ca84d8476701b07b764465c4a8f340a2d5e113ef55efb742458"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-signature.json",
+      "bytes": 439,
+      "sha256": "ade46be08ce48586efeef53604f508f43e67a5bbc62341c8848c3c9fe549ba36"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-release-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-restricted-path-native.json",
+      "bytes": 1121,
+      "sha256": "942ebdb94e60e5add3e52c1b819babc3e6722e3e8f17e35c37991e44ea7b4ba2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-restricted-path-native.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-restricted-path-native.stderr",
+      "bytes": 2170,
+      "sha256": "20296243be348eeccb946eeb710552c387f5af54449b48dcb6bcb3b310ae278b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-scripts-all.json",
+      "bytes": 844,
+      "sha256": "076bf5248e98666cdf47c108bc8612c59ea0c6f87a9c2b314944d479e5074fec"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "9072de06dbcc96851202b1f2e2685577a7b5d2978f9aaba3d3885ac13f7b2b80"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-scripts-all.stderr",
+      "bytes": 3876,
+      "sha256": "452faf18201394714656d94c5b78fed70cad587a5e3af7b52db122c76b686405"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-signing-settings.json",
+      "bytes": 625,
+      "sha256": "bbb00310f4dfe81f06d29e67feb1bb8b3cb1d69c102ca6eeeea76e93eeb0ca92"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-signing-settings.log",
+      "bytes": 61,
+      "sha256": "992ca313463e20c569af3dddcc2693d5a068e8e4e4ab605eee35656ca4b5bdce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/accepted-signing-settings.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/baseline-native-sources/Sources/TraceCore/Indexing/IndexCoordinator.swift",
+      "bytes": 106674,
+      "sha256": "dd858d49f8dae6f9df9608a4e316afa919e5cfbbca766e000bdec00a15a80d97"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/baseline-native-sources/Sources/TraceCore/SessionSource.swift",
+      "bytes": 39005,
+      "sha256": "5cc90e1da7db5ab49551a3b1352e56c24ccc637f74e4bc9ad2c9ac336132057f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/baseline-native-sources/Tests/TraceCoreTests/IndexingRegressionTests.swift",
+      "bytes": 630963,
+      "sha256": "33196331a9895650cbb54682c92d7900a7eee3b0fddfc137c410ab83bd45c565"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/baseline-phase-fixture.py",
+      "bytes": 9177,
+      "sha256": "8c68f058f43185045396d54eeae435d9bb93864a2e0318766611a9874cc4cfdc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/baseline-phase-inputs.json",
+      "bytes": 487,
+      "sha256": "51d6368ad8b205388f384046a971a27efc54f1bf0558d59c4268ace56537fda9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-individual-import.json",
+      "bytes": 398,
+      "sha256": "40615305a2df14d3984353738c246147ac156f77984f3cda60a6ade9cf29852c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-individual-import.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-individual-import.stderr",
+      "bytes": 883,
+      "sha256": "665a9a1c05e08b7e8d85a194fb5d922afbe414926d3a45f9db054f316139b978"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-native-build.json",
+      "bytes": 940,
+      "sha256": "7ff5b9b8f39613c293821202ced7b4a87998550451ffdfc643080dc6228371b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-native-build.log",
+      "bytes": 529132,
+      "sha256": "6dfd5c4eebec2e234ecba411bcb5c15adce5e362d4214b4fe49c9afe806c9f13"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-native-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-native-probe-inputs-2.json",
+      "bytes": 547,
+      "sha256": "f788d4487ed5390dc193f311f4d593ee2f08a7545b5c1d9924c89dbce537f08c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-native-probe-inputs.json",
+      "bytes": 574,
+      "sha256": "8650000c9e68c90bdf207d869ec8c6c26c63365ff0b2c308264b993ccec0a074"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-native-regressions.json",
+      "bytes": 1040,
+      "sha256": "c50de56d3d8851794b99d727b7fde84e545ed9c9585199fcb68309fdab5d7690"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-native-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-native-regressions.stderr",
+      "bytes": 3408,
+      "sha256": "023d02af470a479c6d4d2c5527cba5b394d9ce45b553b630b4b0c67a97bb992b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-phase-regressions.json",
+      "bytes": 446,
+      "sha256": "3c1c6256538d7ae8fdeec7ca91c4cf913c594c47db1425030f101a0f1dc7b1be"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-phase-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-phase-regressions.stderr",
+      "bytes": 10327,
+      "sha256": "29ae1076cfcd44b17f1c29d813dc1764c6c36f1edaed493f724c1c70bdb60d8c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-phase-replay.json",
+      "bytes": 428,
+      "sha256": "6707c31f864721ad413679766b3d67e4821e5905b02857f62e68e6000323f391"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-phase-replay.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-phase-replay.stderr",
+      "bytes": 12917,
+      "sha256": "caf810d04ee75579c3f6d4cd899667fb52df02a446ddb044c5d2179961432c90"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-sources/Scripts/benchmark_workload_bundle.py",
+      "bytes": 64450,
+      "sha256": "149c5e18978fa8146c09e110076a19c383fa36019a38f36b004c46c5e73db365"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-sources/Sources/TraceCore/Indexing/IndexCoordinator.swift",
+      "bytes": 106403,
+      "sha256": "d586d9828b661df9f99f9c92e756b03126f866891fec7fed38c71ddd23c9384a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-sources/Sources/TraceCore/SessionSource.swift",
+      "bytes": 38765,
+      "sha256": "c3fea23a66d441aafd7a28c9e7edc4f23621a2ea47d1395ccb4d65085d655e74"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-crash-support.json",
+      "bytes": 442,
+      "sha256": "d417074df5bfab029393453dc0d66eced2e5ca5c783cee6b9c9b086f53ba6ed3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-crash-support.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-crash-support.stderr",
+      "bytes": 102,
+      "sha256": "a8c51e39447776972e01d0ac7a39907d2bfdcfe4cff6744de9c62759b0b1c7ca"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-debug-build.json",
+      "bytes": 940,
+      "sha256": "0c7e2829fd0cdf7c82859bf897855ccab5f5c0eadc30e7ff09c20acc97092e71"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-debug-build.log",
+      "bytes": 212028,
+      "sha256": "c98e0ccb94e719c143ada032b49e99d8bd1ddd6045815e28145951d2ec7cd68d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-debug-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-driver.log",
+      "bytes": 224,
+      "sha256": "8faa439ed6f4781ace129414dff7e0c36d3b4e1f3312efbc4211021b2ad75f6b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-driver.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-invocations.json",
+      "bytes": 442,
+      "sha256": "b1bbd0cea105320344b72398f1f9aed3d28c7622b43aa0d00ef4b62e64ccc027"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-invocations.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-invocations.stderr",
+      "bytes": 98,
+      "sha256": "c6207467dfbe9652b329d69f8186f9928d32df31301bcbf62e3de8e2bde6c1ce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-native-regressions.json",
+      "bytes": 1133,
+      "sha256": "04bb7e0a6ff91b2091ab85496cc996382b79d6fa2606e21cc1dced2c2740c633"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-native-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-native-regressions.stderr",
+      "bytes": 2669,
+      "sha256": "8c7189526336fc1cb535b87f2aefdb421940d68bb65ccc4b9049e76d85228952"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-pass.json",
+      "bytes": 1962,
+      "sha256": "1bacfe40fd77bba8d3d525a899141956f73daed666de8c6a055922dd13a9d840"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-pass.py",
+      "bytes": 317,
+      "sha256": "5ab3c46f7c030f8167ffe2e1fecd49aad94c1e1874b9843300e937a7b1d79e4d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-phase-context-2.json",
+      "bytes": 445,
+      "sha256": "473fa63de86e3dba0b1dd22060886ef7b45550f9c866f1fcd561a523448e03d6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-phase-context-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-phase-context-2.stderr",
+      "bytes": 106,
+      "sha256": "90f3a22dfff29921510e2812514c1882d6ef915d4e25dde97793f2acdca94d45"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-phase-context.json",
+      "bytes": 446,
+      "sha256": "dfe819a0e8d075a3155833f54925f77fc170c71b473a5211dbe416882ba69826"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-phase-context.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-phase-context.stderr",
+      "bytes": 10327,
+      "sha256": "29ae1076cfcd44b17f1c29d813dc1764c6c36f1edaed493f724c1c70bdb60d8c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-preparation-groups.json",
+      "bytes": 433,
+      "sha256": "06e43b060d8c04d37d4c2f5381e5d8010559751f4955fdec5425e8325568a085"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-preparation-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-preparation-groups.stderr",
+      "bytes": 169,
+      "sha256": "cd87fcdd677a29814bbd6229255479677a6f8c6b2a1a5a0b821be91e6892361a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-scripts-all.json",
+      "bytes": 395,
+      "sha256": "6323718041d77e25d038a30cbbf6ba8db5ebbd53a88b3c40dcf87315a62637a7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "658601431e32934e13b38639dc6699dee4df4b7aba6fdcdc0f7573847aabc0a8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-scripts-all.stderr",
+      "bytes": 3876,
+      "sha256": "e3b9a8d19f132701b5667bb718268e7e91ec749e2cd8f07074e7c538569eda33"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-settlement-groups.json",
+      "bytes": 433,
+      "sha256": "ef536e45bf094272bd4cc569d24ff6745f6982eb6052aeeeac44cd3b8d81cc9a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-settlement-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-settlement-groups.stderr",
+      "bytes": 184,
+      "sha256": "b5356f822ab3db085d9d2491fe51dc1944ece375261b5416cb8e7dd2d24119cb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/edit-attempt-notes.json",
+      "bytes": 470,
+      "sha256": "53e8d5aba3c41f3e70629c0dcd8f819f8aa8e2f7b4fde1246f3e43d296c5df7b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/freeze.json",
+      "bytes": 19409,
+      "sha256": "073a7d71ccea77a2159df5b2765bc631f117c44774dd2d7c1260818f062117ab"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/historical-products.json",
+      "bytes": 3590,
+      "sha256": "5334725d736f65922fd52ba9ee22b3ebc00ed52686dff3e2e0985acdc2feb58b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/implementation-edits.py",
+      "bytes": 14255,
+      "sha256": "8600caf64b943035069055a9e19ce26f1f1b6922482047c8fc57329ed01e223a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/negative-parent-build.json",
+      "bytes": 939,
+      "sha256": "fcb778e056f8e23e287c7909a45d15f3582c5b30d7135729ff4e970dcbe0945b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/negative-parent-build.log",
+      "bytes": 212028,
+      "sha256": "e5ec2f7febe6f1a0f1bd24aa4769808032e215cff650fb80036a5c749469de0a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/negative-parent-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/negative-parent-inputs.json",
+      "bytes": 251,
+      "sha256": "6733beb110e8a29515fcb46d443c4ab20ad4beda8d77d2f1c51344459c5ccd0f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/negative-parent-regression.json",
+      "bytes": 935,
+      "sha256": "5660aeaa6805d95f4772b418238ac5afdd02faa38d9d17469cf7d9c54de73796"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/negative-parent-regression.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/negative-parent-regression.stderr",
+      "bytes": 2415,
+      "sha256": "87ea0cd7d6d03596b2cfb1500e93b25fceaaf3df4131c375bbccc9ffe33c1071"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/negative-parent-restored.json",
+      "bytes": 109,
+      "sha256": "6bd68a42fcf7c3ce46f257f043bdcb832c8e9d45205c9ca9a1a40897ebfb6333"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/pre-mutation-session-source.swift",
+      "bytes": 39005,
+      "sha256": "5cc90e1da7db5ab49551a3b1352e56c24ccc637f74e4bc9ad2c9ac336132057f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/prepare-pr-request.py",
+      "bytes": 4352,
+      "sha256": "cadc463685263ae50798963b624c92c9b8b21215c2ec88ec4ee88dd9ab4e3b5e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/replay-phase-baseline.py",
+      "bytes": 716,
+      "sha256": "0e603b0c8304ae768542cafe7fcd22536d8bedf400d6c294f560cbb571f78045"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/run-job.py",
+      "bytes": 1342,
+      "sha256": "4c90195ecb5544cc8a1504af34347fcacfa21475fd5a2afcfa963790aac3fe90"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/start.json",
+      "bytes": 424,
+      "sha256": "72d7dcde05612e9c8f7f9bb76d110046818c1d692ead6feb2bc610046972b6a2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/tested-products.json",
+      "bytes": 2078,
+      "sha256": "ff44a978c167ddcb2a587c10a345673a2768b25bd0c9e2c0fde754b2ef751530"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/tool-inputs.json",
+      "bytes": 2037,
+      "sha256": "c21433e2b2080d6efff0330f74249aa01bd4d16f15d538e1b3dab1f2082f9d4b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/toolchain-setup.json",
+      "bytes": 1662,
+      "sha256": "ef82d9204aeb01cf755ac13ed631f352185c6219c27863007d457c6290359a32"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/validate.py",
+      "bytes": 736,
+      "sha256": "51f9d5e95071c8c4113a3dfd14b3462ff71f590447d8c10b5c81d35bdc1b1f14"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/validation-complete.json",
+      "bytes": 132,
+      "sha256": "7b89020557d0c7701d2b5ed4f864413e7046c139d9954b79cf90e8589505e093"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/validation-driver.log",
+      "bytes": 4926,
+      "sha256": "e771168427abaf91f0d6f335bf1a7e3a2bc6c644d0eb64339340aad734857eab"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/validation-driver.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/validation-selection.json",
+      "bytes": 70634,
+      "sha256": "4fc06e60ed92077470a8a03c67c16efe3381fada4d0f5a4f42d2cf733be401e2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/vendor-verification.json",
+      "bytes": 895,
+      "sha256": "6e613116c127810f20e82b253b454cad1277e76c4bcf0c30198da6105d5ff813"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/verify-publication.py",
+      "bytes": 2046,
+      "sha256": "045613d22d6cda4a3c02bac26bf377c6fa1c9983f83913b783f109b5f59b7b8f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/write-evidence.py",
+      "bytes": 18249,
+      "sha256": "62f35b2823adb02ec36ab9e6c6461da4205a28b3498fcdaf71e64f9c7492c8dd"
+    }
+  ]
+}
