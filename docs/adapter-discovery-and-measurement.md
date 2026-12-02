@@ -1,6 +1,6 @@
 # Adapter discovery and reconciliation measurements
 
-Current preparation acceptance is **logical publication**, not a promise of
+Current preparation acceptance uses the [portable settlement protocol](#portable-settlement-and-explicit-outcomes) and is **logical publication**, not a promise of
 power-loss durability. The [logical publication contract](#logical-publication-contract)
 below supersedes earlier synchronization wording in this document. Historical
 commands, results and hashes remain evidence of the functional checks they ran.
@@ -503,6 +503,10 @@ selection; zero accepted performance samples and no new local 10% claim.
 
 ### Logical publication contract
 
+The version-2 protocol below describes historical records. New preparations use
+the portable sealed protocol in the next section; existing records are qualified
+according to their recorded version.
+
 An export is accepted at a verifiable logical boundary, with prepared-output
 hashes matching the manifest. The protocol does not certify that drive caches
 have reached permanent media. No `F_FULLFSYNC` requirement is introduced, and
@@ -544,3 +548,65 @@ did not establish power-loss durability, and the previous statement that a later
 successful verification could certify it is withdrawn. This follow-up has focused
 functional acceptance only: no UI, measurements, complete native suites or full
 Release comparison pairs, and no new local 10% acceptance claim.
+
+
+### Portable settlement and explicit outcomes
+
+New preparation uses private coordination version 3; format-3 manifests and public
+Swift/helper interfaces are unchanged. The settled proof binds relative transaction
+history, installed outcome, and journal, guard and completion-seal hashes. Persistent
+device/inode numbers are not portable proof: copies, restores and remounts can change
+them. Device/inode comparisons still fence descriptors and atomic claims during the
+live transaction.
+
+The expected proof is written and synchronized while the settlement guard remains
+live. After claiming and validating that guard, preparation writes and synchronizes
+`.completion-seal.candidate` in the owned history and exclusively publishes it as
+`completion-seal.json`. That seal is the logical publication boundary. A crash after
+guard rename but before validation or seal publication cannot pass. A valid published
+seal may be verified independently after interruption. Partial seal preparation,
+foreign claims, malformed binding and live blockers remain rejected. Later directory,
+audit or descriptor errors preserve published file work and return nonzero. No flush
+at verification repairs a failed write or certifies power-loss persistence.
+
+Historical empty locks and version-1 records retain their prior qualification.
+Version-2 proofs with matching live identities retain their prior hash/claim checks.
+If those saved identities differ, portable reuse additionally requires a final,
+complete JSONL `settled` event matching the outcome in the same bound history. The
+reader opens a regular no-follow/nonblocking event file and examines at most its
+last 64 KiB. Partial, missing, unsafe or contradictory legacy evidence remains
+blocked with a fresh-export diagnostic. Reading does not migrate old manifests.
+
+Coordination parsing, retained prior bytes and final comparison share one captured
+snapshot. Later reads only compare against that qualified snapshot; they cannot
+replace it with unparsed bytes. Unchanged valid prior state after a zero-write
+activation failure is `not-installed` without a rewrite. A complete verified unwind
+also reports `not-installed` when synchronization failed, preserving that failure
+separately. Ambiguous bytes, changed inputs or foreign ownership remain blocked.
+The existing receipt is included among the captured inputs checked during unwind.
+
+File work, publication and synchronization are independent reported facts. Ownership
+errors before writing do not claim that synchronization ran. Error labels identify
+the actual publication phase; only genuinely blocked state receives repair advice.
+Original errors, nonzero operation status and the first SIGINT/SIGTERM remain intact.
+
+Rollback audit events are ancillary evidence: a failed event write does not suppress
+restoration or a separately verified completion seal. Such a transaction can be
+logically usable with an incomplete audit log while its operation still returns a
+nonzero error and preserves every diagnostic. The seal is mandatory and is not an
+audit event. The extra final-event requirement applies only to portable legacy
+version-2 records whose filesystem identities no longer match.
+
+Admission failure caused by a changed ancestor retains both its captured target and
+qualified current canonical target, including during subsequent failure revalidation.
+A regular leaf is not assumed to be a leaf symlink. Neither old nor new affected
+source can be reported absent until authoritative recovery qualifies it; unavailable
+ancestry remains provisional. The socket regression uses `/usr/bin/python3` like
+other native fixtures, independently of XCTest PATH. Repository scripts remain
+pinned to Python 3.13.18; this is not general Python 3.9 support.
+
+This follow-up has focused correctness acceptance only. UI, measurements, complete
+native suites and full Release comparison pairs are omitted by user selection;
+zero accepted performance samples and no new local 10% acceptance claim. Historical
+#122 commands, results and raw payloads are preserved, with its earlier guard-claim
+publication boundary identified as version-2 behavior.

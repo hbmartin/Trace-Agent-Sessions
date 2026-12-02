@@ -67,9 +67,28 @@ private func fileLinkEvidence(at path: String) -> DiscoveryFailureEvidence {
     }
 }
 
-private func changedLinkEvidence(capturedTarget: TraceFileIO.CanonicalPath, at path: String) -> DiscoveryFailureEvidence {
+private func changedLinkEvidence(
+    capturedTarget: TraceFileIO.CanonicalPath, at path: String,
+    currentIdentity: TraceFileIO.CanonicalPath? = nil
+) -> DiscoveryFailureEvidence {
     guard case let .fileLink(target, state) = fileLinkEvidence(at: path) else { preconditionFailure() }
-    return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: target, currentState: state))
+    if let target { return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: target, currentState: state)) }
+    // A regular leaf may be reached through a changed ancestor rather than a
+    // leaf link. Keep its qualified current identity without admitting the file.
+    let status = discoveryAdmissionStatus(at: path)
+    switch status {
+    case .unavailable, .present(.typeSymbolicLink):
+        return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil, currentState: .unavailable))
+    default:
+        let current = currentIdentity ?? TraceFileIO.canonicalPath(path)
+        let parent = (current.path as NSString).deletingLastPathComponent
+        guard discoveryAdmissionStatus(at: parent).type == .typeDirectory else {
+            return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil, currentState: .unavailable))
+        }
+        let currentState: FileLinkTargetState = status == .missing ? .missing
+            : status.type == .typeRegular ? .unavailable : .nonRegular
+        return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: current, currentState: currentState))
+    }
 }
 
 private func revalidatedLinkFailure(_ failure: DiscoveryFailure) -> DiscoveryFailure {
@@ -356,7 +375,7 @@ func verifiedDiscoveryResult(
                 if capturedLinkIdentity || !identityMatches || currentType == .typeSymbolicLink {
                     // A regular leaf can still be reached through a retargeted
                     // ancestor. Keep both captured and current target identities.
-                    failure.evidence = changedLinkEvidence(capturedTarget: file.canonicalPath, at: file.discoveryPath)
+                    failure.evidence = changedLinkEvidence(capturedTarget: file.canonicalPath, at: file.discoveryPath, currentIdentity: currentIdentity)
                 }
                 qualifiedFailures.append(.init(failure: failure, scope: fileScope))
                 continue

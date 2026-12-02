@@ -177,13 +177,13 @@ class PreparationProvenanceTests(unittest.TestCase):
         claimed = []
         def rename(sfd, name, dfd, destination, flags):
             result = real_rename(sfd, name, dfd, destination, flags)
-            if name == b._GUARD_NAME:
+            if destination == b._COMPLETION_SEAL_NAME:
                 claimed.append(True)
             return result
         def sync(fd):
             if claimed:
                 claimed.clear()
-                raise OSError('guard retirement sync failed')
+                raise OSError('published seal directory sync failed')
             return real_sync(fd)
         with patch.object(b, '_rename_at', rename), patch.object(b.os, 'fsync', sync), self.assertRaises(b.PreparationError) as caught:
             b.commit_preparation(root, [(root/'source', b'new')], [], {}, name='test')
