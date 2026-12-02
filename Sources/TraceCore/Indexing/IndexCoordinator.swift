@@ -377,7 +377,11 @@ public actor IndexCoordinator {
                 }
                 let type = (try? FileManager.default.attributesOfItem(atPath: failure.failure.path)[.type]) as? FileAttributeType
                 let uncertainLink = failure.failure.origin == .link || priorEntries.contains(where: \.unknownOwnership)
-                let uncertainScope = failure.failure.origin == .unresolvedScope && type != .typeRegular
+                // A regular external target does not prove which lexical alias
+                // owned it, particularly on the first scan after attachment.
+                let unknownExternal = priorEntries.isEmpty
+                    && root.relativeScope(forStoredPath: failure.failure.path, in: context) == nil
+                let uncertainScope = failure.failure.origin == .unresolvedScope && (type != .typeRegular || unknownExternal)
                 if uncertainLink || uncertainScope { uncovered.insert(.init(components: ["\0external"], caseSensitive: true)) }
             }
         }

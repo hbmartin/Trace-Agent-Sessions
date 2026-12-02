@@ -28,8 +28,10 @@ class PreparationTransactionTests(unittest.TestCase):
                     fired = True
                     raise KeyboardInterrupt()
                 return result
-            with patch.object(bundle, '_rename_at', replace), self.assertRaises(KeyboardInterrupt):
+            with patch.object(bundle, '_rename_at', replace), self.assertRaises(bundle.PreparationError) as caught:
                 bundle.commit_preparation(root, [write], [], {}, name='test')
+            self.assertEqual(caught.exception.settlement_outcome, 'rolled-back')
+            self.assertEqual(caught.exception.exit_code, 130)
             self.assertTrue(fired)
             self.assertEqual(source.read_bytes(), b'original')
             self.assertEqual(source.stat().st_mode & 0o777, 0o640)

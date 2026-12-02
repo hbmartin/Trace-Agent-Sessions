@@ -189,9 +189,10 @@ class AtomicPreparationTests(unittest.TestCase):
                 fired = True
                 raise SystemExit(17)
             return result
-        with patch.object(bundle, '_rename_at', exchange), self.assertRaises(SystemExit) as caught:
+        with patch.object(bundle, '_rename_at', exchange), self.assertRaises(bundle.PreparationError) as caught:
             bundle.commit_preparation(root, [(source, b'prepared')], [], {}, name='test')
-        self.assertEqual(caught.exception.code, 17)
+        self.assertEqual(caught.exception.exit_code, 17)
+        self.assertEqual(caught.exception.settlement_outcome, 'rolled-back')
         self.assertEqual(source.read_bytes(), b'original')
         self.assertFalse((root / '.trace-benchmark-preparation.pending.json').exists())
 
@@ -242,9 +243,10 @@ class AtomicPreparationTests(unittest.TestCase):
             real(fd, event)
             if event.get('settled') == 'committed':
                 os.kill(os.getpid(), signal.SIGTERM)
-        with patch.object(bundle, '_append_event', record), self.assertRaises(bundle.PreparationInterrupted) as caught:
+        with patch.object(bundle, '_append_event', record), self.assertRaises(bundle.PreparationError) as caught:
             bundle.commit_preparation(root, [(source, b'prepared')], [], {}, name='test')
-        self.assertEqual(caught.exception.signum, signal.SIGTERM)
+        self.assertEqual(caught.exception.exit_code, 143)
+        self.assertEqual(caught.exception.settlement_outcome, 'committed')
         self.assertEqual(source.read_bytes(), b'prepared')
         self.assertFalse((root / '.trace-benchmark-preparation.pending.json').exists())
 

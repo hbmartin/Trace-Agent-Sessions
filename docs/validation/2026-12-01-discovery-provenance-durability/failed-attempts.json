@@ -1,0 +1,29 @@
+{
+  "policy": "Preserve every failed raw attempt; separate expected controls from development corrections. Passing fault-injection suites are not failed attempts.",
+  "attempts": [
+    {
+      "attempt": "before-native-regressions",
+      "exitCode": 1,
+      "disposition": "Expected merged-#120 reproduction: three failed tests with twelve assertion failures; the ordinary-file cleanup safety companion passes.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-native-regressions.json"
+    },
+    {
+      "attempt": "before-script-regressions",
+      "exitCode": 1,
+      "disposition": "Expected merged-#120 negative-control failures; eight methods, ten assertion records and one error, including subtests.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/before-script-regressions.json"
+    },
+    {
+      "attempt": "development-debug-build",
+      "exitCode": 65,
+      "disposition": "The initial provenance comparator used a nested tuple that Swift could not compare; corrected to an integer rank before freezing. The corrected build and all final checks pass.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/development-debug-build.json"
+    },
+    {
+      "attempt": "toolchain-setup",
+      "exitCode": null,
+      "disposition": "The Homebrew Framework prefix lacked bin/python3 and fell through to Python 3.15.2. Exact-version validation rejected it; task-local registration was corrected to the libexec aliases and verified as 3.13.18. No global tool installation was changed.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/discovery-provenance-settlement-durability-followup/toolchain-setup.json"
+    }
+  ]
+}

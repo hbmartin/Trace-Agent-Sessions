@@ -312,8 +312,10 @@ func verifiedDiscoveryResult(
             if let fileScope = failureScope, matcher.contains(fileScope.scanPath) {
                 var failure = DiscoveryFailure(agent: agent, root: root.url, path: file.discoveryPath,
                     message: "The source file changed during discovery", requestedScope: fileScope)
-                failure.origin = .ordinaryFile
-                if capturedLinkIdentity {
+                // A captured ordinary leaf may now be a symlink. Only a
+                // currently ordinary or vanished input has ordinary provenance.
+                if currentType == nil || currentType == .typeRegular { failure.origin = .ordinaryFile }
+                if capturedLinkIdentity || currentType == .typeSymbolicLink {
                     // A formerly healthy link may disappear or retarget between
                     // enumeration and admission. Preserve target qualification
                     // without turning its lexical failure into a root failure.
@@ -380,10 +382,22 @@ func normalizedDiscoveryFailures(
 func deduplicatedNormalizedDiscoveryFailures(
     _ failures: [NormalizedDiscoveryFailure]
 ) -> [NormalizedDiscoveryFailure] {
+    func provenancePriority(_ failure: DiscoveryFailure) -> Int {
+        switch failure.evidence {
+        case .changedLink: return 0
+        case .fileLink: return 1
+        case .unknown:
+            switch failure.origin {
+            case .link: return 2
+            case .unresolvedScope: return 3
+            case .ordinaryFile: return 4
+            }
+        }
+    }
     let ordered = failures.sorted { lhs, rhs in
         let left = (
             lhs.relativeScope.comparisonKey,
-            lhs.failure.kind == .unreadable ? 0 : 1,
+            provenancePriority(lhs.failure) * 2 + (lhs.failure.kind == .unreadable ? 0 : 1),
             lhs.failure.message,
             lhs.failure.path,
             lhs.failure.agent.rawValue,
@@ -391,7 +405,7 @@ func deduplicatedNormalizedDiscoveryFailures(
         )
         let right = (
             rhs.relativeScope.comparisonKey,
-            rhs.failure.kind == .unreadable ? 0 : 1,
+            provenancePriority(rhs.failure) * 2 + (rhs.failure.kind == .unreadable ? 0 : 1),
             rhs.failure.message,
             rhs.failure.path,
             rhs.failure.agent.rawValue,
