@@ -69,7 +69,7 @@ class OwnershipSettlementContracts(unittest.TestCase):
             b.verify_preparation(root, name='test')
         self.assertIn(str(root/b._LOCK_NAME), str(caught.exception))
 
-    def test_hard_kill_after_guard_claim_stays_blocked(self):
+    def test_hard_kill_after_guard_claim_requires_complete_proof(self):
         root = self.fixture()
         program = '''import os,signal,sys
 from pathlib import Path
@@ -85,10 +85,8 @@ b.commit_preparation(Path(sys.argv[2]),[(Path(sys.argv[2])/'source',b'new')],[],
 '''
         result = subprocess.run([sys.executable, '-c', program, str(ROOT/'Scripts'), str(root)], capture_output=True, timeout=10)
         self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
-        with self.assertRaisesRegex(ValueError, 'Incomplete preparation'):
-            b.verify_preparation(root, name='test')
-        with self.assertRaisesRegex(ValueError, 'Incomplete preparation'):
-            self.commit(root)
+        self.assertTrue(b.verify_preparation(root, name='test'))
+        self.assertTrue(self.commit(root))
 
     def test_corrupt_or_active_coordination_state_is_not_legacy_empty(self):
         for value in [b'{', b'{"format":999}', b'{"format":1,"state":"active","history":"history"}']:
@@ -117,7 +115,10 @@ b.commit_preparation(Path(sys.argv[2]),[(Path(sys.argv[2])/'source',b'new')],[],
         with patch.object(b, '_write_coordination', write), self.assertRaisesRegex(b.PreparationError, 'coordination sync fault') as caught: self.commit(root)
         self.assertIn(str(root/b._LOCK_NAME), str(caught.exception))
         self.assertFalse((root/'source').exists())
-        with self.assertRaisesRegex(ValueError, 'Incomplete preparation'): b.verify_preparation(root, name='test')
+        self.assertEqual(caught.exception.settlement_outcome, 'rolled-back')
+        self.assertEqual((root/b._LOCK_NAME).read_bytes(), b'')
+        b._verify_preparation_state(root)
+        with self.assertRaisesRegex(ValueError, 'receipt is missing'): b.verify_preparation(root, name='test')
 
     def test_reuse_still_rejects_receipt_replacement_after_cached_validation(self):
         root = self.fixture(); self.commit(root)

@@ -108,10 +108,10 @@ class LinkQualificationInstrumentationTests(unittest.TestCase):
         value=MODULE.transform(source,kind='session-source',layout='live-admission')
         self.assertEqual(MODULE.transform(value,kind='session-source',layout='live-admission'),value)
         section=value[value.index('func verifiedDiscoveryResult('):value.index('func sourceFormat(')]
-        self.assertEqual(section.count('linkQualificationRegularAttributes(atPath: file.url.path)'),2)
+        self.assertEqual(section.count('linkQualificationAdmissionStatus(at: file.url.path)'),2)
         self.assertNotIn('file.capturedRegularNonLink ||',section)
         self.assertIn('let currentIdentity',section)
-        for bad in [source.replace('FileManager.default.attributesOfItem(atPath: file.url.path)','missing',1), value.replace(MODULE.SOURCE_PROBE,'// LINK QUALIFICATION TYPE CHECKS conflicting')]:
+        for bad in [source.replace('discoveryAdmissionStatus(at: file.url.path)','missing',1), value.replace(MODULE.TYPED_SOURCE_PROBE,'// LINK QUALIFICATION TYPE CHECKS conflicting')]:
             with self.assertRaises(ValueError):MODULE.transform(bad,kind='session-source',layout='live-admission')
 
     def test_older_verifier_layout_has_one_explicit_type_check(self):

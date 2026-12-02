@@ -171,7 +171,7 @@ class PreparationProvenanceTests(unittest.TestCase):
         self.assertEqual((root/'source').read_bytes(), b'new')
         self.assertTrue(b.verify_preparation(root, name='test'))
 
-    def test_guard_retirement_sync_failure_restores_blocking_evidence(self):
+    def test_postpublication_directory_sync_error_preserves_logical_proof(self):
         root = self.fixture()
         real_rename, real_sync = b._rename_at, b.os.fsync
         claimed = []
@@ -185,11 +185,14 @@ class PreparationProvenanceTests(unittest.TestCase):
                 claimed.clear()
                 raise OSError('guard retirement sync failed')
             return real_sync(fd)
-        with patch.object(b, '_rename_at', rename), patch.object(b.os, 'fsync', sync), self.assertRaises(b.PreparationError):
+        with patch.object(b, '_rename_at', rename), patch.object(b.os, 'fsync', sync), self.assertRaises(b.PreparationError) as caught:
             b.commit_preparation(root, [(root/'source', b'new')], [], {}, name='test')
-        self.assertEqual(json.loads((root/b._LOCK_NAME).read_bytes())['state'], 'active')
-        with self.assertRaisesRegex(ValueError, 'Incomplete preparation'):
-            b.verify_preparation(root, name='test')
+        self.assertEqual(caught.exception.settlement_outcome, 'committed')
+        self.assertEqual(caught.exception.publication_state, 'published')
+        self.assertNotEqual(caught.exception.exit_code, 0)
+        self.assertEqual(json.loads((root/b._LOCK_NAME).read_bytes())['state'], 'settled')
+        self.assertEqual((root/'source').read_bytes(), b'new')
+        self.assertTrue(b.verify_preparation(root, name='test'))
         events = [json.loads(line) for p in root.glob('.trace-benchmark-history/*/events.jsonl') for line in p.read_text().splitlines()]
         self.assertFalse(any('settled' in event for event in events))
 

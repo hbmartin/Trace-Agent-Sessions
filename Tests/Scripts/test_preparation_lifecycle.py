@@ -259,8 +259,11 @@ class PreparationLifecycleTests(unittest.TestCase):
             if name == 'pending-journal.json':
                 pending.write_bytes(b'foreign marker')
             return original(sfd, name, dfd, destination, flags)
-        with patch.object(b, '_rename_at', renaming), self.assertRaises(FileExistsError):
+        with patch.object(b, '_rename_at', renaming), self.assertRaises(b.PreparationError) as caught:
             b.commit_preparation(root, [(source, b'prepared')], [], {}, name='test')
+        self.assertIsInstance(caught.exception.original, FileExistsError)
+        self.assertIsNone(caught.exception.settlement_outcome)
+        self.assertEqual(caught.exception.publication_state, 'blocked')
         self.assertEqual(pending.read_bytes(), b'foreign marker')
         self.assertEqual(source.read_bytes(), b'original')
 

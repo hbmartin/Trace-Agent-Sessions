@@ -8,7 +8,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from benchmark_workload_bundle import planned_bundle, bundle_manifest, commit_preparation, PreparedWrite, PreparationError
 
-MARKER = '// LINK QUALIFICATION MEASUREMENT v2'
+MARKER = '// LINK QUALIFICATION MEASUREMENT v3'
 MEMBER_ANCHOR = '    private var discoveredLinks: [String: DiscoveredLinks] = [:]'
 ABSORB_ANCHOR = '                allFiles += result.files'
 CANONICAL_ANCHOR = '    public static func canonicalPath(_ rawPath: String) -> CanonicalPath {\n'
@@ -22,7 +22,7 @@ def coordinator_probe(layout):
     count = 'value.targets.count' if layout == 'pr110' else 'value.count'
     return '''
     #if TRACE_CHECKPOINT_BENCHMARK
-    // LINK QUALIFICATION MEASUREMENT v2
+    // LINK QUALIFICATION MEASUREMENT v3
     private var linkMeasurementThreadCPU: Double = 0
     private func linkMeasurementCPU() -> Double {
         var value = timespec()
@@ -41,7 +41,7 @@ ABSORB_PROBE = '''                #if TRACE_CHECKPOINT_BENCHMARK
                 #endif
 '''
 CANONICAL_PROBE = '''    #if TRACE_CHECKPOINT_BENCHMARK
-    // LINK QUALIFICATION MEASUREMENT v2
+    // LINK QUALIFICATION MEASUREMENT v3
     private static let linkMeasurementCanonicalCalls = OSAllocatedUnfairLock(initialState: 0)
     public static var linkQualificationBenchmarkCanonicalCalls: Int { linkMeasurementCanonicalCalls.withLock { $0 } }
     private static let linkMeasurementTypeChecks = OSAllocatedUnfairLock(initialState: 0)
@@ -82,6 +82,17 @@ private func linkQualificationRegularAttributes(atPath path: String) throws -> [
 """
 
 
+TYPED_SOURCE_PROBE = """// LINK QUALIFICATION TYPE CHECKS v3
+private func linkQualificationAdmissionStatus(at path: String) -> DiscoveryAdmissionStatus {
+    #if TRACE_CHECKPOINT_BENCHMARK
+    TraceFileIO.linkQualificationBenchmarkRecordTypeCheck()
+    #endif
+    return discoveryAdmissionStatus(at: path)
+}
+
+"""
+
+
 def transform(source, *, kind, layout):
     if layout not in ('pr110', 'component-index', 'live-admission'):
         raise ValueError('Unsupported explicit layout: ' + layout)
@@ -91,16 +102,18 @@ def transform(source, *, kind, layout):
         start = source.index('func verifiedDiscoveryResult(')
         end = source.index('func sourceFormat(', start)
         section = source[start:end]
-        call = 'FileManager.default.attributesOfItem(atPath: file.url.path)'
-        replacement = 'linkQualificationRegularAttributes(atPath: file.url.path)'
-        if SOURCE_PROBE in source:
-            exactly(source, SOURCE_PROBE)
+        typed = 'enum DiscoveryAdmissionStatus:' in source
+        probe = TYPED_SOURCE_PROBE if typed else SOURCE_PROBE
+        call = 'discoveryAdmissionStatus(at: file.url.path)' if typed else 'FileManager.default.attributesOfItem(atPath: file.url.path)'
+        replacement = 'linkQualificationAdmissionStatus(at: file.url.path)' if typed else 'linkQualificationRegularAttributes(atPath: file.url.path)'
+        if probe in source:
+            exactly(source, probe)
             if section.count(replacement) != expected_calls or call in section:
                 raise ValueError('Conflicting verification type-check instrumentation')
             return source
         if 'LINK QUALIFICATION TYPE CHECKS' in source or section.count(call) != expected_calls:
             raise ValueError('Missing or duplicate verification type-check anchors')
-        return source[:start] + SOURCE_PROBE + section.replace(call, replacement) + source[end:]
+        return source[:start] + probe + section.replace(call, replacement) + source[end:]
     if kind == 'coordinator':
         expected = coordinator_probe(layout)
         if MARKER in source:
@@ -173,7 +186,7 @@ def prepare(root, *, layout):
             'definitions': {'locations': 'retained lexical link locations, including unavailable leaves',
                 'absorptionThreadCPU': 'same-thread CPU inside synchronous discovery absorption only',
                 'canonicalCalls': 'canonicalPath invocations, not syscalls; synchronized counter overhead is included',
-                'verificationTypeChecks': 'verification attribute-query calls, not syscalls; synchronous counter overhead included'}}
+                'verificationTypeChecks': 'leaf admission type reads, not syscalls; excludes parent checks in every layout; synchronous counter overhead included'}}
     return commit_preparation(root, outputs, bundle, receipt, name='link-qualification',
                               requires_manifest=requires_manifest)
 

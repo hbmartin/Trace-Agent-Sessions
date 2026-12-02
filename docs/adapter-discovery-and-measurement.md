@@ -1,5 +1,10 @@
 # Adapter discovery and reconciliation measurements
 
+Current preparation acceptance is **logical publication**, not a promise of
+power-loss durability. The [logical publication contract](#logical-publication-contract)
+below supersedes earlier synchronization wording in this document. Historical
+commands, results and hashes remain evidence of the functional checks they ran.
+
 `SessionSource.supportsFileScopedDiscovery` defaults to `false`. Existing external
 adapters receive containing-directory discovery requests for changed files. Trace
 accepts only files and coverage within the original request. Returning an empty
@@ -244,7 +249,7 @@ Versions, snapshots and mutation events remain under
 `.trace-benchmark-history/<transaction>/` until the complete export is explicitly
 retired. No-op reuse does not copy source versions. Conflicts preserve encountered
 versions and the pending journal; no automatic overwrite retry is attempted.
-Hard interruption leaves a durable recovery plan. Repair or replace the export
+Hard interruption retains recovery evidence; this is not a power-loss guarantee. Repair or replace the export
 rather than deleting its recovery evidence. Ordinary errors retain exit code 2;
 SIGINT/SIGTERM settle first and retain exit codes 130/143, with original and
 recovery errors reported separately. The initial manifest remains immutable and
@@ -312,7 +317,7 @@ and reports a conflict. Inspection or event-log errors do not suppress guarded
 restoration attempts, and all cleanup diagnostics remain separate from the
 original operation outcome.
 
-Settlement durably creates `.trace-benchmark-preparation.settling.json` before
+Settlement creates and synchronizes `.trace-benchmark-preparation.settling.json` before
 claiming the pending journal. An inspection failure attempts to restore the
 claimed journal; the guard keeps verification and preparation blocked even when
 that restoration fails. Incomplete settlement requires repair or replacement of
@@ -483,18 +488,59 @@ before locking or reading. Partial active-state errors identify the coordination
 path and retained history; repair or replace that export rather than clearing its
 markers. A guard that was never claimed is not restored from a nonexistent capture.
 
-Installed outcome, complete state publication, and confirmed synchronization are
-separate facts. A final settled-state sync failure reports committed or rolled-back
-output with durability unconfirmed. Both verification and preparation reuse must
-successfully synchronize valid settled state under the lock before accepting it.
-A later successful verification may establish durability; malformed, active, or
-still-unsynchronized state cannot pass. Historical empty locks remain supported.
-A late SIGINT or SIGTERM preserves the completed outcome and first-signal status
-(130 or 143); existing preparers already handle KeyboardInterrupt without requiring
-a traceback. No rollback is attempted merely because committed evidence sync failed.
+Installed file-work outcome, logical publication, and synchronization results are
+separate facts. A later flush is not evidence that a failed write was harmless.
+The version-2 logical publication protocol below keeps incomplete work blocked
+and preserves the installed outcome without certifying physical persistence.
+A late SIGINT or SIGTERM preserves that outcome and first-signal status (130/143).
 
 `mise install` now provisions Python 3.13.18 and XcodeGen 2.46.0. The drift checker
 compares XcodeGen stdout only and preserves stderr diagnostics separately. Focused
 functional checks are required for this follow-up. UI, performance measurements,
 complete native suites, and the three Release comparison pairs are omitted by user
 selection; zero accepted performance samples and no new local 10% claim.
+
+
+### Logical publication contract
+
+An export is accepted at a verifiable logical boundary, with prepared-output
+hashes matching the manifest. The protocol does not certify that drive caches
+have reached permanent media. No `F_FULLFSYNC` requirement is introduced, and
+verification performs no flush to clear an earlier failed write.
+
+Version-2 private coordination records bind the installed outcome and transaction
+history to the expected SHA-256 and device/inode identity of both claimed journal
+and guard. The complete record is written and synchronized while the guard is still
+live. Short writes, truncation and synchronization failures therefore leave an
+explicit blocker even if some settled bytes are visible. Outcome remains committed
+or rolled back; publication status and synchronization result are reported separately.
+
+After the guard is claimed, verification independently checks the complete proof,
+absence of live blockers, current coordination ownership and prepared-output hashes.
+Termination before the worker inspects a valid claim may still leave a logically
+published export if the verifier can validate the proof. Missing, replaced, foreign
+or incomplete claims cannot pass. Errors after that boundary retain the published
+outcome and a nonzero exit. Historical empty locks and version-1 records remain
+supported with their original hash qualification; format-3 manifests are unchanged.
+
+A complete, owned active record may be unwound once before any output installation
+when captured inputs, previous coordination state and marker ownership remain valid.
+That writes back the captured prior state rather than accepting a later bare flush.
+Ambiguous partial state, foreign ownership, editor changes or failed recovery stays
+blocked with the original error and phase-qualified recovery locations. In particular,
+the staged journal under the transaction history is identified before public journal
+publication. Source receipt reads are nonblocking, reject symbolic/nonregular files,
+and release the shared lock on every failure.
+
+Discovery tracks ownership for each failing target, not whether sibling links exist.
+Canonical identities and target-volume comparison rules are reused without resolving
+all retained targets again. Changed ancestor links and unavailable type observations
+retain uncertainty. Confirmed ordinary membership, including non-session replacements
+with stable parents, remains narrowly scoped. Python 3.13.18 remains pinned; Python
+3.9 support is outside this follow-up.
+
+The #121 validation records remain unchanged. Their passing functional fault tests
+did not establish power-loss durability, and the previous statement that a later
+successful verification could certify it is withdrawn. This follow-up has focused
+functional acceptance only: no UI, measurements, complete native suites or full
+Release comparison pairs, and no new local 10% acceptance claim.

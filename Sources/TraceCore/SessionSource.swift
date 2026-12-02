@@ -174,6 +174,41 @@ struct DiscoveryScopeMatcher {
     }
 }
 
+// Admission keeps unreadable ancestry distinct from a confirmed absent leaf.
+// The injected reader is internal and allows the same error policy in Release tests.
+enum DiscoveryAdmissionStatus: Equatable {
+    case present(FileAttributeType)
+    case missing
+    case unavailable
+
+    var type: FileAttributeType? {
+        if case let .present(type) = self { return type }
+        return nil
+    }
+}
+
+func discoveryAdmissionStatus(
+    at path: String,
+    attributes: (String) throws -> [FileAttributeKey: Any] = { try FileManager.default.attributesOfItem(atPath: $0) }
+) -> DiscoveryAdmissionStatus {
+    do {
+        guard let type = try attributes(path)[.type] as? FileAttributeType else { return .unavailable }
+        return .present(type)
+    } catch {
+        var current = error as NSError
+        for _ in 0..<4 {
+            if let underlying = current.userInfo[NSUnderlyingErrorKey] as? NSError {
+                current = underlying
+                continue
+            }
+            let missing = (current.domain == NSPOSIXErrorDomain && current.code == Int(ENOENT))
+                || (current.domain == NSCocoaErrorDomain && current.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
+            return missing ? .missing : .unavailable
+        }
+        return .unavailable
+    }
+}
+
 func verifiedDiscoveryResult(
     _ result: DiscoveryResult, agent: AgentKind, root: SourceRoot,
     capturedContext: SourceRootPathContext, currentContext: SourceRootPathContext,
@@ -269,7 +304,7 @@ func verifiedDiscoveryResult(
             continue
         }
         let identityAccepted = file.agent == agent && acceptsRoot(file.root, path: file.discoveryPath)
-        let targetType = canonicalMember ? nil : (try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType
+        let targetStatus = canonicalMember ? nil : discoveryAdmissionStatus(at: file.url.path)
         let currentIdentity = TraceFileIO.canonicalPath(file.discoveryPath)
         let identityMatches = TraceFileIO.comparisonKey(currentIdentity.path,
             caseSensitive: file.canonicalPath.isCaseSensitive) == file.canonicalPath.comparisonKey
@@ -285,9 +320,8 @@ func verifiedDiscoveryResult(
         }
         // Captured enumeration metadata may outlive the discovery invocation.
         // It localizes a missing-file failure, but never admits a replacement link.
-        let currentType = canonicalMember
-            ? (try? FileManager.default.attributesOfItem(atPath: file.url.path)[.type]) as? FileAttributeType
-            : targetType
+        let currentStatus = canonicalMember ? discoveryAdmissionStatus(at: file.url.path) : (targetStatus ?? .unavailable)
+        let currentType = currentStatus.type
         let regular = currentType == .typeRegular
         guard regular && identityMatches else {
             let mappedDiscovery = lexical ?? root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext)
@@ -295,30 +329,33 @@ func verifiedDiscoveryResult(
                 TraceFileIO.comparisonKey($0.scanPath.path, caseSensitive: file.canonicalPath.isCaseSensitive)
                     != file.canonicalPath.comparisonKey
             } ?? false
+            var stableOrdinaryMembership = false
+            if !capturedLinkIdentity, identityMatches, currentStatus != .unavailable, currentType != .typeSymbolicLink {
+                let parentPath = (file.discoveryPath as NSString).deletingLastPathComponent
+                let parent = TraceFileIO.canonicalPath(parentPath)
+                let capturedParent = (file.canonicalPath.path as NSString).deletingLastPathComponent
+                stableOrdinaryMembership = TraceFileIO.comparisonKey(parent.path,
+                    caseSensitive: file.canonicalPath.isCaseSensitive) == TraceFileIO.comparisonKey(capturedParent,
+                    caseSensitive: file.canonicalPath.isCaseSensitive)
+                    && discoveryAdmissionStatus(at: parent.path).type == .typeDirectory
+            }
             let failureScope: SourceRootScope?
             if file.capturedRegularNonLink {
                 failureScope = root.scope(forScanPath: file.canonicalPath, in: capturedContext)
-            } else if capturedLinkIdentity {
+            } else if capturedLinkIdentity || stableOrdinaryMembership {
                 failureScope = mappedDiscovery
             } else {
-                // A public reconstruction can lose a vanished intermediate link.
-                // An available canonical parent proves an ordinary leaf's origin;
-                // otherwise retain the conservative whole-root fallback.
-                let parentType: FileAttributeType? = currentType == .typeSymbolicLink ? nil
-                    : (try? FileManager.default.attributesOfItem(atPath:
-                        file.url.deletingLastPathComponent().path)[.type]) as? FileAttributeType
-                failureScope = parentType == .typeDirectory ? mappedDiscovery : nil
+                failureScope = nil
             }
             if let fileScope = failureScope, matcher.contains(fileScope.scanPath) {
                 var failure = DiscoveryFailure(agent: agent, root: root.url, path: file.discoveryPath,
                     message: "The source file changed during discovery", requestedScope: fileScope)
-                // A captured ordinary leaf may now be a symlink. Only a
-                // currently ordinary or vanished input has ordinary provenance.
-                if currentType == nil || currentType == .typeRegular { failure.origin = .ordinaryFile }
-                if capturedLinkIdentity || currentType == .typeSymbolicLink {
-                    // A formerly healthy link may disappear or retarget between
-                    // enumeration and admission. Preserve target qualification
-                    // without turning its lexical failure into a root failure.
+                // Ordinary provenance describes proven membership, including a
+                // non-session replacement at the same stable, non-link location.
+                if stableOrdinaryMembership { failure.origin = .ordinaryFile }
+                if capturedLinkIdentity || !identityMatches || currentType == .typeSymbolicLink {
+                    // A regular leaf can still be reached through a retargeted
+                    // ancestor. Keep both captured and current target identities.
                     failure.evidence = changedLinkEvidence(capturedTarget: file.canonicalPath, at: file.discoveryPath)
                 }
                 qualifiedFailures.append(.init(failure: failure, scope: fileScope))
