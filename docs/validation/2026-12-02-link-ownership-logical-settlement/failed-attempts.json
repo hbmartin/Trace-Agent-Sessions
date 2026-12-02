@@ -1,0 +1,53 @@
+{
+  "policy": "Preserve every failed raw attempt; separate authoritative negative controls, fixture corrections and development corrections. Passing fault-injection suites are not failed attempts.",
+  "attempts": [
+    {
+      "attempt": "before-native-build",
+      "exitCode": 65,
+      "disposition": "Initial negative-control fixture failed to compile because XCTest bind shadowed Darwin.bind; no production regression conclusion from this build.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/link-ownership-logical-settlement-followup/before-native-build.json"
+    },
+    {
+      "attempt": "before-native-regressions-2",
+      "exitCode": 1,
+      "disposition": "Authoritative before-fix reproduction: four failed native methods, 15 assertion failures, zero unexpected failures; ordinary-file safety companion passes.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/link-ownership-logical-settlement-followup/before-native-regressions-2.json"
+    },
+    {
+      "attempt": "before-native-regressions",
+      "exitCode": 1,
+      "disposition": "Initial native run included a socket fixture crossing volumes; retains 14 reported failures including one unexpected fixture error. Superseded by corrected authoritative before-native-regressions-2.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/link-ownership-logical-settlement-followup/before-native-regressions.json"
+    },
+    {
+      "attempt": "before-script-regressions",
+      "exitCode": 1,
+      "disposition": "Expected before-fix failures: six methods with seven assertion records including subtests; policy changes distinguished from reproduced data-loss/outcome bugs.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/link-ownership-logical-settlement-followup/before-script-regressions.json"
+    },
+    {
+      "attempt": "development-affected-contracts",
+      "exitCode": 1,
+      "disposition": "73 methods: two failures and four errors exposed mismatched v3 measurement markers during idempotent reuse; marker insertion corrected before freezing.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/link-ownership-logical-settlement-followup/development-affected-contracts.json"
+    },
+    {
+      "attempt": "development-logical-1",
+      "exitCode": 1,
+      "disposition": "One of 18 methods exposed stale error metadata after successful owned pre-install unwind; context propagation corrected before freezing.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/link-ownership-logical-settlement-followup/development-logical-1.json"
+    },
+    {
+      "attempt": "development-scripts-1",
+      "exitCode": 1,
+      "disposition": "326 methods: nine failures and 17 errors exposed stale instrumentation and prior contract expectations plus ordinary-error compatibility; corrected with structured assertions.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/link-ownership-logical-settlement-followup/development-scripts-1.json"
+    },
+    {
+      "attempt": "development-scripts-2",
+      "exitCode": 1,
+      "disposition": "328 methods: one error expected bare FileExistsError; now checks the structured original FileExistsError, blocked publication, no claimed outcome and preserved foreign marker/source.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/link-ownership-logical-settlement-followup/development-scripts-2.json"
+    }
+  ]
+}

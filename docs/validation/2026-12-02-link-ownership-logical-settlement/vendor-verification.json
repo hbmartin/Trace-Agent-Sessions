@@ -1,0 +1,14 @@
+{
+  "candidate": "0f38957c53f2b8abe3438ce97760305c62203b21",
+  "entryCount": 3015,
+  "matchesPreservedCanonicalMap": true,
+  "qualification": "The recovery checkout vendor snapshot is preserved across the merged #121 negative controls and candidate; includes pre-existing local vendor edits, not a claim those edits are committed.",
+  "canonicalMap": {
+    "commit": "ab275b06df4d7f7cc90d20e1fae5b369a3e27692",
+    "path": "docs/validation/2026-11-30-external-ownership-settlement/vendor-inputs.json",
+    "sha256": "2ad413f00e00d3dda465e899860ee4dbd202b1b60b51b1189aa2f1f182a89ae5"
+  },
+  "observedMapSHA256": "a2679f9327dbd01e1da6eebee31f0f9f230c6364579c50f2241ee2ee09b3c1fb",
+  "mapDigestDefinition": "SHA-256 of json.dumps(map, sort_keys=True, ensure_ascii=True, separators=(comma, colon)).encode(UTF-8), without trailing LF; full repository-relative POSIX keys. Each value is SHA-256 of regular-file bytes or UTF-8 symlink target. .git metadata excluded.",
+  "statusAfterFinalBuilds": "verified"
+}
