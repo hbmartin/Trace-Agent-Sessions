@@ -85,6 +85,10 @@ private func revalidatedLinkFailure(_ failure: DiscoveryFailure) -> DiscoveryFai
     return result
 }
 
+// Provenance survives evidence revalidation; an ordinary-file failure does not
+// imply an unknown external alias merely because no link history exists.
+enum DiscoveryFailureOrigin: Hashable, Sendable { case unresolvedScope, ordinaryFile, link }
+
 public struct DiscoveryFailure: Hashable, Sendable {
     public enum Kind: String, Sendable {
         case missingRoot
@@ -98,7 +102,10 @@ public struct DiscoveryFailure: Hashable, Sendable {
     public let kind: Kind
     public let requestedScopePath: String?
     let requestedScope: SourceRootScope?
-    var evidence: DiscoveryFailureEvidence = .unknown
+    var origin: DiscoveryFailureOrigin = .unresolvedScope
+    var evidence: DiscoveryFailureEvidence = .unknown {
+        didSet { if evidence.isLink { origin = .link } }
+    }
 
     public init(
         agent: AgentKind, root: URL, path: String, message: String,
@@ -219,6 +226,7 @@ func verifiedDiscoveryResult(
                 kind: failure.kind, requestedScopePath: failure.requestedScopePath)
         }
         rebased.evidence = failure.evidence
+        rebased.origin = failure.origin
         return revalidatedLinkFailure(rebased)
     }
     var qualifiedFailures = normalizedDiscoveryFailures(failures, for: root, in: capturedContext).filter { failure in
@@ -304,6 +312,7 @@ func verifiedDiscoveryResult(
             if let fileScope = failureScope, matcher.contains(fileScope.scanPath) {
                 var failure = DiscoveryFailure(agent: agent, root: root.url, path: file.discoveryPath,
                     message: "The source file changed during discovery", requestedScope: fileScope)
+                failure.origin = .ordinaryFile
                 if capturedLinkIdentity {
                     // A formerly healthy link may disappear or retarget between
                     // enumeration and admission. Preserve target qualification

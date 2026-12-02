@@ -246,8 +246,8 @@ b.commit_preparation(root,[(root/'source',b'prepared')],[],{},name='test')
         self.assertFalse((root/GUARD).exists())
         self.assertFalse((root/PENDING).exists())
 
-    def test_clean_exit_and_failed_recovery_have_distinct_status(self):
-        for code, expected in [(17, 17), (0, 0), (None, 0), ('message', 1)]:
+    def test_failure_exit_requests_cannot_report_success(self):
+        for code, expected in [(17, 17), (0, 2), (None, 2), ('message', 2), (256, 2), (-256, 2)]:
             with self.subTest(code=code):
                 self.assertEqual(m.preparation_exit_code(SystemExit(code)), expected)
                 error = b.PreparationError(SystemExit(code), ['cleanup'], Path('pending'))

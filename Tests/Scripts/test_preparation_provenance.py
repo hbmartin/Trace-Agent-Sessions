@@ -173,21 +173,21 @@ class PreparationProvenanceTests(unittest.TestCase):
 
     def test_guard_retirement_sync_failure_restores_blocking_evidence(self):
         root = self.fixture()
-        real_unlink, real_sync = b.os.unlink, b.os.fsync
-        removed = []
-        def unlink(name, *args, **kwargs):
-            result = real_unlink(name, *args, **kwargs)
+        real_rename, real_sync = b._rename_at, b.os.fsync
+        claimed = []
+        def rename(sfd, name, dfd, destination, flags):
+            result = real_rename(sfd, name, dfd, destination, flags)
             if name == b._GUARD_NAME:
-                removed.append(True)
+                claimed.append(True)
             return result
         def sync(fd):
-            if removed:
-                removed.clear()
+            if claimed:
+                claimed.clear()
                 raise OSError('guard retirement sync failed')
             return real_sync(fd)
-        with patch.object(b.os, 'unlink', unlink), patch.object(b.os, 'fsync', sync), self.assertRaises(b.PreparationError):
+        with patch.object(b, '_rename_at', rename), patch.object(b.os, 'fsync', sync), self.assertRaises(b.PreparationError):
             b.commit_preparation(root, [(root/'source', b'new')], [], {}, name='test')
-        self.assertTrue((root/b._GUARD_NAME).exists())
+        self.assertEqual(json.loads((root/b._LOCK_NAME).read_bytes())['state'], 'active')
         with self.assertRaisesRegex(ValueError, 'Incomplete preparation'):
             b.verify_preparation(root, name='test')
         events = [json.loads(line) for p in root.glob('.trace-benchmark-history/*/events.jsonl') for line in p.read_text().splitlines()]
@@ -223,7 +223,7 @@ class PreparationProvenanceTests(unittest.TestCase):
                 error = b.PreparationError(SystemExit(code), ['recovery failed'], Path('pending'))
                 self.assertEqual(error.exit_code, 2)
                 self.assertEqual(workload.preparation_exit_code(error), 2)
-                self.assertEqual(workload.preparation_exit_code(SystemExit(code)), 0)
+                self.assertEqual(workload.preparation_exit_code(SystemExit(code)), 2)
         self.assertEqual(b.PreparationError(b.PreparationInterrupted(signal.SIGTERM), ['recovery'], Path('pending')).exit_code, 143)
 
     def test_historical_failure_without_exit_code_has_nonzero_compatible_status(self):

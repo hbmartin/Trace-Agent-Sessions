@@ -1,0 +1,23 @@
+{
+  "policy": "Preserve every failed raw attempt; separate expected controls from development corrections. Passing fault-injection suites are not failed attempts.",
+  "attempts": [
+    {
+      "attempt": "before-native-regression",
+      "exitCode": 1,
+      "disposition": "Expected #119 reproduction: stale external rows and withheld absence; one failed test with 14 assertions, two companion tests passing.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-native-regression.json"
+    },
+    {
+      "attempt": "before-script-contracts",
+      "exitCode": 1,
+      "disposition": "Expected negative-control failures on #119 behavior; all raw assertion and error records preserved.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/before-script-contracts.json"
+    },
+    {
+      "attempt": "development-scripts-1",
+      "exitCode": 1,
+      "disposition": "Three legacy clean-SystemExit expectations contradicted the approved failure-only contract. Updated the tests before freeze; final full suite and repeated preparation selection pass.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/external-ownership-preparation-settlement-followup/development-scripts-1.json"
+    }
+  ]
+}

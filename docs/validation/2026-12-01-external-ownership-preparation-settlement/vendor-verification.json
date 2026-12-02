@@ -1,0 +1,14 @@
+{
+  "candidate": "66f6f46cdce682298935ad9f9a01597ddabbeed7",
+  "entryCount": 3015,
+  "matchesPreservedCanonicalMap": true,
+  "qualification": "The same recovery worktree vendor snapshot was used by the #119 negative control and candidate; includes preserved local vendor edits, not a claim those edits are committed.",
+  "canonicalMap": {
+    "commit": "3099b6cbedba08d40e7eb8d72890bd29b76eb3ff",
+    "path": "docs/validation/2026-11-30-external-ownership-settlement/vendor-inputs.json",
+    "sha256": "2ad413f00e00d3dda465e899860ee4dbd202b1b60b51b1189aa2f1f182a89ae5"
+  },
+  "observedMapSHA256": "a2679f9327dbd01e1da6eebee31f0f9f230c6364579c50f2241ee2ee09b3c1fb",
+  "mapDigestDefinition": "SHA-256 of json.dumps(map, sort_keys=True, ensure_ascii=True, separators=(comma, colon)).encode(UTF-8), without trailing LF; full repository-relative POSIX keys. Each value is SHA-256 of regular-file bytes or UTF-8 symlink target. .git metadata excluded.",
+  "statusAfterFinalBuilds": "verified"
+}
