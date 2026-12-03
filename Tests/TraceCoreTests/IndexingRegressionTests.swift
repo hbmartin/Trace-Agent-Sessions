@@ -27,6 +27,73 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(discoveryAdmissionStatus(at: path, attributes: { _ in throw misleadingMissing }), .unavailable)
     }
 
+    func testRetargetAfterIdentityCaptureKeepsReachableExternalRowsUncovered() async throws {
+        for incremental in [false, true] {
+            let parent = try directory(), root = parent.appendingPathComponent("root")
+            let original = parent.appendingPathComponent("original"), intermediate = parent.appendingPathComponent("intermediate")
+            let current = parent.appendingPathComponent("current")
+            for path in [root, original, intermediate, current] {
+                try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+            }
+            for (target, id) in [(original, "original"), (intermediate, "intermediate"), (current, "current")] {
+                try Data(line(1).replacingOccurrences(of: "\"sessionId\":\"session\"", with: "\"sessionId\":\"\(id)\"").utf8)
+                    .write(to: target.appendingPathComponent("a.jsonl"))
+            }
+            let sub = root.appendingPathComponent("sub"), alias = sub.appendingPathComponent("a.jsonl")
+            let other = root.appendingPathComponent("b.jsonl")
+            try FileManager.default.createSymbolicLink(at: sub, withDestinationURL: original)
+            try FileManager.default.createSymbolicLink(at: other, withDestinationURL: current.appendingPathComponent("a.jsonl"))
+            let source = ProvenanceRaceSource(root: root)
+            let captured = DiscoveredSourceFile(agent: source.agent, root: root, url: alias, format: .claudeJSONL)
+            let second = DiscoveredSourceFile(agent: source.agent, root: root, url: other, format: .claudeJSONL)
+            source.fault.withLock { $0 = .declared([captured, second]) }
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let coordinator = IndexCoordinator(database: database, sources: [source])
+            await coordinator.indexAll(scope: .proseOnly)
+            let seed = try await database.sessions()
+            XCTAssertEqual(seed.count, 2)
+            let currentPath = TraceFileIO.canonicalPath(current.appendingPathComponent("a.jsonl").path).path
+            let reference = try XCTUnwrap(seed.first { $0.sourcePath == currentPath }?.navigationReference)
+            try FileManager.default.removeItem(at: other)
+            try FileManager.default.removeItem(at: sub)
+            try FileManager.default.createSymbolicLink(at: sub, withDestinationURL: intermediate)
+            source.fault.withLock { $0 = .declared([captured]) }
+            let outcome = OSAllocatedUnfairLock(initialState: (calls: 0, error: Optional<String>.none))
+            let expectedIdentity = TraceFileIO.canonicalPath(intermediate.appendingPathComponent("a.jsonl").path)
+            await coordinator.probeFailedAdmissionForTesting { path, identity in
+                guard path.hasSuffix("/sub/a.jsonl") else { return }
+                outcome.withLock { $0.calls += 1 }
+                do {
+                    guard identity == expectedIdentity else { throw NSError(domain: "Wrong capture boundary", code: 1) }
+                    try FileManager.default.removeItem(at: sub)
+                    try FileManager.default.createSymbolicLink(at: sub, withDestinationURL: current)
+                    try FileManager.default.removeItem(at: intermediate)
+                } catch { outcome.withLock { $0.error = String(describing: error) } }
+            }
+            let update: IndexProgress
+            if incremental {
+                update = await coordinator.refreshResult(paths: [alias.path], scope: .proseOnly)
+            } else {
+                update = await coordinator.indexAllResult(scope: .proseOnly)
+            }
+            XCTAssertEqual(outcome.withLock { $0.calls }, 1)
+            XCTAssertNil(outcome.withLock { $0.error })
+            XCTAssertTrue(FileManager.default.fileExists(atPath: alias.path))
+            XCTAssertEqual(update.failedFiles, 1)
+            let retained = try await database.sessions()
+            XCTAssertTrue(retained.contains { $0.sourcePath == currentPath })
+            XCTAssertFalse(try XCTUnwrap(update.navigationCoverage).covers(reference))
+            await coordinator.probeFailedAdmissionForTesting(nil)
+            let fresh = DiscoveredSourceFile(agent: source.agent, root: root, url: alias, format: .claudeJSONL)
+            source.fault.withLock { $0 = .declared([fresh]) }
+            let recovered = await coordinator.indexAllResult(scope: .proseOnly)
+            XCTAssertEqual(recovered.failedFiles, 0)
+            let final = try await database.sessions()
+            XCTAssertEqual(final.map(\.sourcePath), [currentPath])
+            XCTAssertTrue(try XCTUnwrap(recovered.navigationCoverage).covers(reference))
+        }
+    }
+
     func testMissingChangedParentPreservesNarrowKnownCoverage() async throws {
         for knownOwnership in [true, false] {
             let parent = try directory(), root = parent.appendingPathComponent("root")
@@ -71,7 +138,7 @@ final class IndexingRegressionTests: XCTestCase {
     }
 
     func testChangedParentMissingAndUnavailableRemainDistinct() throws {
-        for mode in ["missing", "unavailable", "non-directory"] {
+        for mode in ["missing", "unavailable", "non-directory", "dangling"] {
             let parent = try directory(), rootURL = parent.appendingPathComponent("root")
             let sub = rootURL.appendingPathComponent("sub"), external = parent.appendingPathComponent("external")
             for directory in [sub, external] {
@@ -92,6 +159,8 @@ final class IndexingRegressionTests: XCTestCase {
                 try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: sub.path)
             } else if mode == "non-directory" {
                 try Data().write(to: sub)
+            } else if mode == "dangling" {
+                try FileManager.default.createSymbolicLink(at: sub, withDestinationURL: parent.appendingPathComponent("absent"))
             }
             defer { if mode == "unavailable" { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sub.path) } }
             let repeated = verifiedDiscoveryResult(.init(failures: [failure]), agent: source.agent, root: root,
@@ -10080,7 +10149,7 @@ private final class OrdinaryDiscoveryFailureSource: SessionSource {
 
 
 private final class ProvenanceRaceSource: SessionSource {
-    enum Fault: Sendable { case none, replaceWithLink(URL, URL), externalFailure(URL, URL), providedFailure(DiscoveryFailure), mutation(@Sendable () throws -> Void) }
+    enum Fault: Sendable { case none, replaceWithLink(URL, URL), externalFailure(URL, URL), providedFailure(DiscoveryFailure), declared([DiscoveredSourceFile]), mutation(@Sendable () throws -> Void) }
     let base: ClaudeCodeSource
     let fault = OSAllocatedUnfairLock<Fault>(initialState: .none)
     init(root: URL) { base = ClaudeCodeSource(roots: [root]) }
@@ -10102,6 +10171,8 @@ private final class ProvenanceRaceSource: SessionSource {
                 message: "External source discovery fault", requestedScopePath: scope.path)])
         case let .providedFailure(failure):
             return .init(files: result.files, failures: [failure])
+        case let .declared(files):
+            return .init(files: files)
         case let .mutation(change):
             fault.withLock { $0 = .none }
             try change()

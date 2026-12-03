@@ -406,6 +406,8 @@ public actor IndexCoordinator {
     func gatePostResetForTesting(_ gate: Task<Void, Never>?) { postResetGateForTesting = gate }
     func gatePreparationForTesting(_ gate: Task<Void, Never>?) { preparationGateForTesting = gate }
     #endif
+    private var failedAdmissionProbe: FailedDiscoveryAdmissionProbe?
+    func probeFailedAdmissionForTesting(_ probe: FailedDiscoveryAdmissionProbe?) { failedAdmissionProbe = probe }
     private let sources: [any SessionSource]
     private let clock: AnyClock<Duration>
     private let gate = IndexRunGate()
@@ -1019,7 +1021,7 @@ public actor IndexCoordinator {
                                 agent: source.agent, root: root,
                                 capturedContext: context,
                                 currentContext: root.mappingContext, configuredRoots: source.roots,
-                                scopes: [scope]
+                                scopes: [scope], failedAdmissionProbe: failedAdmissionProbe
                             )
                             absorbDiscoveryResult(
                                 result,
@@ -1069,7 +1071,7 @@ public actor IndexCoordinator {
                                     agent: source.agent, root: root,
                                     capturedContext: context,
                                     currentContext: root.mappingContext, configuredRoots: source.roots,
-                                    scopes: scopes
+                                    scopes: scopes, failedAdmissionProbe: failedAdmissionProbe
                                 )
                                 absorbDiscoveryResult(
                                     result, source: source, root: root,

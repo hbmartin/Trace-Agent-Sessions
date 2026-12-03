@@ -1,0 +1,17 @@
+# Coherent source absence and settlement phases
+
+Follow-up to merged #124. Frozen implementation and tooling: `15a4d8fc0759b38e2bcf54b83d53745c14413f48`. Base: `14dd31fd65f7b96dd4453061f67c67fcf467ee2e`.
+
+Failed admission refreshes the lexical mapping and rejects stale identity hints as unavailable. Missing qualification requires confirmed missing lexical leaf/parent and a leaf recheck. Captured/prior targets remain protected; cold ownership and uncertain ancestry retain conservative coverage. An internal invocation-owned probe permits deterministic retargeting only on failed admission; healthy discovery adds no lookup or probe invocation.
+
+Signal, descriptor and preparation ownership share a reporting context created before setup. Error snapshots separate original failed operation, current recovery phase, publication and synchronization phases. Activation wording remains accurate after staging; interrupted rename qualification preserves its actual operation and directory synchronization remains unattempted. Original errors, first signals, nonzero exits, live guard checks and portable seal qualification remain intact. Diagnostic additions are optional/backward compatible; persisted formats and public Swift signatures do not change.
+
+All 63 final checks passed: 424 Debug Core cases (one layout-specific skip covered by five supplementary cases), 10 App recovery cases, 42 Release Core cases, one restricted-PATH socket case and 368 script cases. Five repetitions each passed 34 Core, 70 preparation, 12 tooling, 19 settlement-contract, 10 synchronization-contract, 21 logical-publication, 18 portable-publication, seven reporting and nine shared-phase methods. Debug/Release builds, external-client compatibility, pinned tools, project drift, signing, network surface and pinned whitespace passed.
+
+The before-fix coordinator control retains four row/coverage assertions across full/incremental passes with zero unexpected failures. The always-missing mutation produces one detected assertion and is restored before freezing. Eight reporting methods retain three assertions and seven missing-contract errors, reproduced using archived reviewed production bytes; final validation includes the added ninth restoration case. Individual unittest import failure and the initial refused edit-transform attempt are preserved separately.
+
+All 157 source inputs, seven current tested binaries, seven preserved prior hashes and the 3015-entry preserved vendor map were verified. Vendor edits already present in the recovery checkout are not represented as committed. Duplicate IssueReporting-class diagnostics remain; this is not a warning-free claim. Historical evidence remains unchanged and contract-qualification.md explains the corrected boundaries.
+
+UI, all measurements, complete native suites and three full Release comparison pairs are **omitted as selected**. Zero accepted performance samples; no new local 10% performance-acceptance claim. Native controls drive coordinator admission, not kernel FSEvents timing. Bounded observations are not an atomic filesystem snapshot. No physical/power-loss persistence, actual reboot/remount, multi-account or non-POSIX-filesystem acceptance is claimed. Tools reuse existing exact task-local registrations; clean-download/global provisioning is not claimed. Hosted CI is separate.
+
+Raw payloads are **local-only**, not downloadable repository/CI artifacts. Companion JSON files retain exact commands, counts, failed attempts, source hashes and artifact provenance.

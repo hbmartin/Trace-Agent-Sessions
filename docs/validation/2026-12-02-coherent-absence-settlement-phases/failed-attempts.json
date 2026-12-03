@@ -1,0 +1,41 @@
+{
+  "policy": "Retain before-fix and negative-control failures separately from final acceptance; local edit errors remain explicitly classified.",
+  "attempts": [
+    {
+      "attempt": "before-individual-import",
+      "exitCode": 1,
+      "disposition": "Expected unittest path-load failure for the sibling helper import; one loader error.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-individual-import.json"
+    },
+    {
+      "attempt": "before-native-regressions",
+      "exitCode": 1,
+      "disposition": "Expected reviewed-logic failure with an additive invocation-owned test probe: two selected XCTest methods, four row/coverage assertions fail in the full/incremental retarget race, zero unexpected failures. Dangling-parent case passes the reviewed policy.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-native-regressions.json"
+    },
+    {
+      "attempt": "before-phase-regressions",
+      "exitCode": 1,
+      "disposition": "Expected old reporting-contract failures: eight methods, three assertion records and seven missing additive-context/field errors.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-phase-regressions.json"
+    },
+    {
+      "attempt": "before-phase-replay",
+      "exitCode": 1,
+      "disposition": "Replay of the reconstructed eight-case fixture against exact archived #124 reporting bytes reproduces three assertion records and seven missing-contract errors. Later restoration-only test excluded explicitly.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/before-phase-replay.json"
+    },
+    {
+      "attempt": "development-phase-context",
+      "exitCode": 1,
+      "disposition": "Local edit transform refused an ambiguous anchor before writing production. The following test command therefore re-exercised unchanged #124 reporting. Corrected transform and development-phase-context-2 pass; see edit-attempt-notes.json.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/development-phase-context.json"
+    },
+    {
+      "attempt": "negative-parent-regression",
+      "exitCode": 1,
+      "disposition": "Expected mutation failure: one assertion detects an always-missing parent guard in the new dangling-parent scenario. The source was restored before applying the final fix and freezing.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/negative-parent-regression.json"
+    }
+  ]
+}

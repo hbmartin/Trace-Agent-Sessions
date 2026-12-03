@@ -80,12 +80,21 @@ private func changedLinkEvidence(
     case .unavailable, .present(.typeSymbolicLink):
         return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil, currentState: .unavailable))
     default:
-        let current = currentIdentity ?? TraceFileIO.canonicalPath(path)
+        // The earlier identity is an admission hint, not fresh absence proof.
+        // A second parent retarget must not qualify the earlier target as missing.
+        let current = TraceFileIO.canonicalPath(path)
+        if let currentIdentity, currentIdentity != current {
+            return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil, currentState: .unavailable))
+        }
         let parent = (current.path as NSString).deletingLastPathComponent
         let parentStatus = discoveryAdmissionStatus(at: parent)
         guard parentStatus.type == .typeDirectory else {
+            let lexicalParent = (path as NSString).deletingLastPathComponent
+            let confirmedMissing = status == .missing
+                && discoveryAdmissionStatus(at: lexicalParent) == .missing
+                && discoveryAdmissionStatus(at: path) == .missing
             return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil,
-                currentState: parentStatus == .missing ? .missing : .unavailable))
+                currentState: confirmedMissing ? .missing : .unavailable))
         }
         let currentState: FileLinkTargetState = status == .missing ? .missing
             : status.type == .typeRegular ? .unavailable : .nonRegular
@@ -230,10 +239,13 @@ func discoveryAdmissionStatus(
     }
 }
 
+typealias FailedDiscoveryAdmissionProbe = @Sendable (String, TraceFileIO.CanonicalPath) -> Void
+
 func verifiedDiscoveryResult(
     _ result: DiscoveryResult, agent: AgentKind, root: SourceRoot,
     capturedContext: SourceRootPathContext, currentContext: SourceRootPathContext,
-    configuredRoots: [SourceRoot] = [], scopes: [SourceRootScope]
+    configuredRoots: [SourceRoot] = [], scopes: [SourceRootScope],
+    failedAdmissionProbe: FailedDiscoveryAdmissionProbe? = nil
 ) -> VerifiedDiscoveryResult {
     let scannedScopes = Set(scopes.map(\.relativeScope))
     guard capturedContext == currentContext else {
@@ -377,6 +389,7 @@ func verifiedDiscoveryResult(
                 if capturedLinkIdentity || !identityMatches || currentType == .typeSymbolicLink {
                     // A regular leaf can still be reached through a retargeted
                     // ancestor. Keep both captured and current target identities.
+                    failedAdmissionProbe?(file.discoveryPath, currentIdentity)
                     failure.evidence = changedLinkEvidence(capturedTarget: file.canonicalPath, at: file.discoveryPath, currentIdentity: currentIdentity)
                 }
                 qualifiedFailures.append(.init(failure: failure, scope: fileScope))

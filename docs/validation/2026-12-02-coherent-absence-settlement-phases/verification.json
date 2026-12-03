@@ -1,0 +1,1867 @@
+{
+  "candidate": "15a4d8fc0759b38e2bcf54b83d53745c14413f48",
+  "base": "14dd31fd65f7b96dd4453061f67c67fcf467ee2e",
+  "reviewedPR124": "32cca7b01eccf333f58fe9617d90543ea4eccbb3",
+  "sourceManifest": "source-hashes.json",
+  "checks": {
+    "accepted-debug-build": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "xcodebuild",
+        "build-for-testing",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "Trace",
+        "-configuration",
+        "Debug",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryDebug",
+        "-jobs",
+        "1",
+        "-skip-testing:TraceUITests",
+        "-skip-testing:TracePerformanceTests"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:16:24.595881+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 7.505902416000026
+    },
+    "accepted-core-groups": {
+      "command": [
+        "env",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests,TraceCoreTests.SessionFileSafetyTests,TraceCoreTests.SessionMetadataTests,TraceCoreTests.FSEventsWatcherTests,TraceCoreTests.SidecarDependencyTests",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:16:32.155026+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 70.7330472499998
+    },
+    "accepted-private-var-supplement": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "env",
+        "-u",
+        "TRACE_TEST_FIXTURE_ROOT",
+        "-u",
+        "TMPDIR",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testPrivateVarConfiguredRootKeepsDatabaseIdentityDuringIndexing,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion,TraceCoreTests.IndexingRegressionTests/testOrdinaryDiscoveryFailureDoesNotFenceUnrelatedExternalDeletion",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:17:42.946057+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.8197961669975484
+    },
+    "accepted-app-groups": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceAppTests.AppReviewFollowupTests/testRestartedDirectoryRetargetSettlesSelectedReader,TraceAppTests.AppReviewFollowupTests/testVerifiedExternalDirectoryRetargetSettlesSelectedReader,TraceAppTests.AppReviewFollowupTests/testDirectoryTargetLinkDoesNotHoldDeletedSelectedReader,TraceAppTests.AppReviewFollowupTests/testDeletedInternalTargetWithBrokenAliasSettlesSelectedReader,TraceAppTests.AppReviewFollowupTests/testTranscriptPreparationPreservesExternalFileLinkOwnerAndControls,TraceAppTests.AppReviewFollowupTests/testLiveMetadataIngressEnrollsConfiguredSourceBeforeFallbackPreparation,TraceAppTests.AppReviewFollowupTests/testMetadataOutsideTranscriptRootsDoesNotAccumulateNavigationWork,TraceAppTests.AppReviewFollowupTests/testCancelledTerminalDeliveryBeforeAdmissionDoesNotPublishOrRead,TraceAppTests.AppReviewFollowupTests/testLatestBookmarkAnchorOrExplicitClearWinsOverResetCapture,TraceAppTests.AppReviewFollowupTests/testSafetyResetWithoutFileEventsSettlesMissingTargetAndRemapsBookmark",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceAppTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:17:43.810680+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 4.133828457997879
+    },
+    "accepted-release-core-build": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "xcodebuild",
+        "build",
+        "-project",
+        "Trace.xcodeproj",
+        "-target",
+        "TraceCoreTests",
+        "-configuration",
+        "Release",
+        "-sdk",
+        "macosx",
+        "-arch",
+        "arm64",
+        "-jobs",
+        "1",
+        "ENABLE_TESTABILITY=YES",
+        "SYMROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/release-core/Build/Products",
+        "OBJROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/release-core/Build/Intermediates",
+        "-clonedSourcePackagesDirPath",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/SourcePackages"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:17:47.985401+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 167.881353124998
+    },
+    "accepted-release-behavior": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/release-core/Build/Products/Release:/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/release-core/Build/Products/Release/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testFailedCandidateCannotFallThroughIntoAnotherRoot,TraceCoreTests.IndexingRegressionTests/testIncrementalLinkMembershipTouchesOnlyAffectedScope,TraceCoreTests.IndexingRegressionTests/testFixtureRootValidationRejectsInvalidOverrides,TraceCoreTests.IndexingRegressionTests/testLegacyDiscoveryKeepsHealthyFilesAndDefersUnavailableLinkReads,TraceCoreTests.IndexingRegressionTests/testIsolatedBrokenLinkDoesNotProtectAnUnrelatedRemovedExternalLink,TraceCoreTests.IndexingRegressionTests/testDeletedInternalTargetSettlesDespiteRemainingBrokenAlias,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testDuplicateConfiguredRootsCannotTrapVerification,TraceCoreTests.IndexingRegressionTests/testLexicalDiscoveryMappingPreservesLiteralComponentsAndCapturedCase,TraceCoreTests.IndexingRegressionTests/testReconciliationRejectsMismatchedRootAgentForEveryQueryPolicy,TraceCoreTests.IndexingRegressionTests/testUnreadableIntermediateLinkCannotAuthorizeExternalAbsence,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion,TraceCoreTests.IndexingRegressionTests/testOrdinaryDiscoveryFailureDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testRegularToLinkAdmissionFailurePreservesExternalRows,TraceCoreTests.IndexingRegressionTests/testUnresolvedExternalFileFailurePreservesColdOwnership,TraceCoreTests.IndexingRegressionTests/testDiscoveryFailureDeduplicationPreservesLinkProvenance,TraceCoreTests.IndexingRegressionTests/testHealthySiblingCannotRetireUnresolvedExternalOwnership,TraceCoreTests.IndexingRegressionTests/testAncestorLinkAdmissionFailurePreservesFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testUnavailableAdmissionDoesNotBecomeOrdinaryDisappearance,TraceCoreTests.IndexingRegressionTests/testStableNonRegularAdmissionDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testAdmissionStatusRequiresConfirmedLeafAbsence,TraceCoreTests.IndexingRegressionTests/testParentRetargetWithKnownOwnershipRetainsCurrentTargetAndCoverage,TraceCoreTests.IndexingRegressionTests/testChangedAncestorFailureRevalidationRetainsActualTarget,TraceCoreTests.IndexingRegressionTests/testMissingChangedParentPreservesNarrowKnownCoverage,TraceCoreTests.IndexingRegressionTests/testChangedParentMissingAndUnavailableRemainDistinct,TraceCoreTests.IndexingRegressionTests/testRetargetAfterIdentityCaptureKeepsReachableExternalRowsUncovered",
+        "/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/release-core/Build/Products/Release/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:20:35.906478+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.9132190000018454
+    },
+    "accepted-release-app-build": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "xcodebuild",
+        "build",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "Trace",
+        "-configuration",
+        "Release",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryRelease",
+        "-jobs",
+        "1"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:20:37.854636+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 153.96187341699988
+    },
+    "accepted-external-client": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "xcodebuild",
+        "build",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "TraceExternalClientFixture",
+        "-configuration",
+        "Release",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryExternal",
+        "-jobs",
+        "1"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:23:11.900990+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 265.6285814160001
+    },
+    "accepted-project-drift": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "mise",
+        "exec",
+        "--",
+        "Scripts/check-project-drift.sh"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:27:37.610094+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.7476909159995557
+    },
+    "accepted-signing-settings": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "Scripts/check-signing-settings.sh"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:27:38.437639+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 29.232523709000816
+    },
+    "accepted-debug-signature": {
+      "command": [
+        "codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/Trace.app"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:28:07.716217+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.09394125000108033
+    },
+    "accepted-debug-network": {
+      "command": [
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/Scripts/check-network-surface.sh",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/Trace.app"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:28:07.859096+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.13554775000011432
+    },
+    "accepted-release-signature": {
+      "command": [
+        "codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryRelease/Build/Products/Release/Trace.app"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:28:08.045026+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.07923054200000479
+    },
+    "accepted-release-network": {
+      "command": [
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/Scripts/check-network-surface.sh",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryRelease/Build/Products/Release/Trace.app"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:28:08.184407+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.19323650000296766
+    },
+    "accepted-pinned-tools": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-c",
+        "import sys,subprocess; assert sys.version.split()[0]==\"3.13.18\",sys.version; value=subprocess.check_output([\"xcodegen\",\"--version\"],text=True).strip();assert value==\"Version: 2.46.0\",value;print(sys.version);print(value)"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:28:08.438063+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.35171283399904496
+    },
+    "accepted-restricted-path-native": {
+      "command": [
+        "env",
+        "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
+        "LLVM_PROFILE_FILE=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary/restricted-%p.profraw",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testStableNonRegularAdmissionDoesNotFenceUnrelatedExternalDeletion",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:28:08.859780+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.6754507500008913
+    },
+    "accepted-ownership-core-1": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry,TraceCoreTests.IndexingRegressionTests/testPathCacheRollbackAndCommittedCheckpointFailure,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion,TraceCoreTests.IndexingRegressionTests/testOrdinaryDiscoveryFailureDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testRegularToLinkAdmissionFailurePreservesExternalRows,TraceCoreTests.IndexingRegressionTests/testUnresolvedExternalFileFailurePreservesColdOwnership,TraceCoreTests.IndexingRegressionTests/testDiscoveryFailureDeduplicationPreservesLinkProvenance,TraceCoreTests.IndexingRegressionTests/testHealthySiblingCannotRetireUnresolvedExternalOwnership,TraceCoreTests.IndexingRegressionTests/testAncestorLinkAdmissionFailurePreservesFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testUnavailableAdmissionDoesNotBecomeOrdinaryDisappearance,TraceCoreTests.IndexingRegressionTests/testStableNonRegularAdmissionDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testAdmissionStatusRequiresConfirmedLeafAbsence,TraceCoreTests.IndexingRegressionTests/testParentRetargetWithKnownOwnershipRetainsCurrentTargetAndCoverage,TraceCoreTests.IndexingRegressionTests/testChangedAncestorFailureRevalidationRetainsActualTarget,TraceCoreTests.IndexingRegressionTests/testMissingChangedParentPreservesNarrowKnownCoverage,TraceCoreTests.IndexingRegressionTests/testChangedParentMissingAndUnavailableRemainDistinct,TraceCoreTests.IndexingRegressionTests/testRetargetAfterIdentityCaptureKeepsReachableExternalRowsUncovered",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:28:09.598205+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 71.88692541699857
+    },
+    "accepted-ownership-preparation-1": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*preparation*.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:21.567973+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.5605367500029388
+    },
+    "accepted-ownership-evidence-1": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_discovery_evidence_tooling.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:23.194760+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 2.026745041999675
+    },
+    "accepted-ownership-contracts-1": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_ownership_settlement_contracts.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:25.262634+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.4143542090023402
+    },
+    "accepted-ownership-durability-1": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_provenance_durability.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:25.717023+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.6716442079996341
+    },
+    "accepted-ownership-logical-1": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_logical_settlement.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:26.440815+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.7858250419994874
+    },
+    "accepted-ownership-portable-1": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_portable_settlement.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:27.273001+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.0105087500014633
+    },
+    "accepted-ownership-reporting-1": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_settlement_reporting.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:28.330354+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.41300050000063493
+    },
+    "accepted-ownership-phase-1": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_settlement_phase_context.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:28.792496+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.37416237499928684
+    },
+    "accepted-ownership-core-2": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry,TraceCoreTests.IndexingRegressionTests/testPathCacheRollbackAndCommittedCheckpointFailure,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion,TraceCoreTests.IndexingRegressionTests/testOrdinaryDiscoveryFailureDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testRegularToLinkAdmissionFailurePreservesExternalRows,TraceCoreTests.IndexingRegressionTests/testUnresolvedExternalFileFailurePreservesColdOwnership,TraceCoreTests.IndexingRegressionTests/testDiscoveryFailureDeduplicationPreservesLinkProvenance,TraceCoreTests.IndexingRegressionTests/testHealthySiblingCannotRetireUnresolvedExternalOwnership,TraceCoreTests.IndexingRegressionTests/testAncestorLinkAdmissionFailurePreservesFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testUnavailableAdmissionDoesNotBecomeOrdinaryDisappearance,TraceCoreTests.IndexingRegressionTests/testStableNonRegularAdmissionDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testAdmissionStatusRequiresConfirmedLeafAbsence,TraceCoreTests.IndexingRegressionTests/testParentRetargetWithKnownOwnershipRetainsCurrentTargetAndCoverage,TraceCoreTests.IndexingRegressionTests/testChangedAncestorFailureRevalidationRetainsActualTarget,TraceCoreTests.IndexingRegressionTests/testMissingChangedParentPreservesNarrowKnownCoverage,TraceCoreTests.IndexingRegressionTests/testChangedParentMissingAndUnavailableRemainDistinct,TraceCoreTests.IndexingRegressionTests/testRetargetAfterIdentityCaptureKeepsReachableExternalRowsUncovered",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:29.232206+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 9.497239832999185
+    },
+    "accepted-ownership-preparation-2": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*preparation*.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:38.790579+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.911688416999823
+    },
+    "accepted-ownership-evidence-2": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_discovery_evidence_tooling.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:40.757670+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 2.181009374999121
+    },
+    "accepted-ownership-contracts-2": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_ownership_settlement_contracts.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:42.998533+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.3465204999993148
+    },
+    "accepted-ownership-durability-2": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_provenance_durability.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:43.399880+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.6222087090027344
+    },
+    "accepted-ownership-logical-2": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_logical_settlement.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:44.081756+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.8705501250005909
+    },
+    "accepted-ownership-portable-2": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_portable_settlement.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:45.000844+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.04040837499997
+    },
+    "accepted-ownership-reporting-2": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_settlement_reporting.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:46.099467+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.4537768750014948
+    },
+    "accepted-ownership-phase-2": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_settlement_phase_context.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:46.602230+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.3615413749976142
+    },
+    "accepted-ownership-core-3": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry,TraceCoreTests.IndexingRegressionTests/testPathCacheRollbackAndCommittedCheckpointFailure,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion,TraceCoreTests.IndexingRegressionTests/testOrdinaryDiscoveryFailureDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testRegularToLinkAdmissionFailurePreservesExternalRows,TraceCoreTests.IndexingRegressionTests/testUnresolvedExternalFileFailurePreservesColdOwnership,TraceCoreTests.IndexingRegressionTests/testDiscoveryFailureDeduplicationPreservesLinkProvenance,TraceCoreTests.IndexingRegressionTests/testHealthySiblingCannotRetireUnresolvedExternalOwnership,TraceCoreTests.IndexingRegressionTests/testAncestorLinkAdmissionFailurePreservesFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testUnavailableAdmissionDoesNotBecomeOrdinaryDisappearance,TraceCoreTests.IndexingRegressionTests/testStableNonRegularAdmissionDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testAdmissionStatusRequiresConfirmedLeafAbsence,TraceCoreTests.IndexingRegressionTests/testParentRetargetWithKnownOwnershipRetainsCurrentTargetAndCoverage,TraceCoreTests.IndexingRegressionTests/testChangedAncestorFailureRevalidationRetainsActualTarget,TraceCoreTests.IndexingRegressionTests/testMissingChangedParentPreservesNarrowKnownCoverage,TraceCoreTests.IndexingRegressionTests/testChangedParentMissingAndUnavailableRemainDistinct,TraceCoreTests.IndexingRegressionTests/testRetargetAfterIdentityCaptureKeepsReachableExternalRowsUncovered",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:29:47.023903+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 107.53268541700163
+    },
+    "accepted-ownership-preparation-3": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*preparation*.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:34.624509+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.6505161669992958
+    },
+    "accepted-ownership-evidence-3": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_discovery_evidence_tooling.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:36.340682+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 2.2501215000011143
+    },
+    "accepted-ownership-contracts-3": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_ownership_settlement_contracts.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:38.642569+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.449205749999237
+    },
+    "accepted-ownership-durability-3": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_provenance_durability.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:39.139201+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.6142958339987672
+    },
+    "accepted-ownership-logical-3": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_logical_settlement.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:39.828766+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.2900496250003926
+    },
+    "accepted-ownership-portable-3": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_portable_settlement.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:41.171806+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.5218302920002316
+    },
+    "accepted-ownership-reporting-3": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_settlement_reporting.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:42.751463+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.44890495800063945
+    },
+    "accepted-ownership-phase-3": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_settlement_phase_context.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:43.261373+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.3842597080001724
+    },
+    "accepted-ownership-core-4": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry,TraceCoreTests.IndexingRegressionTests/testPathCacheRollbackAndCommittedCheckpointFailure,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion,TraceCoreTests.IndexingRegressionTests/testOrdinaryDiscoveryFailureDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testRegularToLinkAdmissionFailurePreservesExternalRows,TraceCoreTests.IndexingRegressionTests/testUnresolvedExternalFileFailurePreservesColdOwnership,TraceCoreTests.IndexingRegressionTests/testDiscoveryFailureDeduplicationPreservesLinkProvenance,TraceCoreTests.IndexingRegressionTests/testHealthySiblingCannotRetireUnresolvedExternalOwnership,TraceCoreTests.IndexingRegressionTests/testAncestorLinkAdmissionFailurePreservesFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testUnavailableAdmissionDoesNotBecomeOrdinaryDisappearance,TraceCoreTests.IndexingRegressionTests/testStableNonRegularAdmissionDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testAdmissionStatusRequiresConfirmedLeafAbsence,TraceCoreTests.IndexingRegressionTests/testParentRetargetWithKnownOwnershipRetainsCurrentTargetAndCoverage,TraceCoreTests.IndexingRegressionTests/testChangedAncestorFailureRevalidationRetainsActualTarget,TraceCoreTests.IndexingRegressionTests/testMissingChangedParentPreservesNarrowKnownCoverage,TraceCoreTests.IndexingRegressionTests/testChangedParentMissingAndUnavailableRemainDistinct,TraceCoreTests.IndexingRegressionTests/testRetargetAfterIdentityCaptureKeepsReachableExternalRowsUncovered",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:43.692857+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 2.6750168750004377
+    },
+    "accepted-ownership-preparation-4": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*preparation*.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:46.426747+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.5842416670020611
+    },
+    "accepted-ownership-evidence-4": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_discovery_evidence_tooling.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:48.062747+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.7839320000020962
+    },
+    "accepted-ownership-contracts-4": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_ownership_settlement_contracts.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:49.889419+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.3067321250018722
+    },
+    "accepted-ownership-durability-4": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_provenance_durability.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:50.233274+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.41318124999816064
+    },
+    "accepted-ownership-logical-4": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_logical_settlement.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:50.678613+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.5811279999979888
+    },
+    "accepted-ownership-portable-4": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_portable_settlement.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:51.300824+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.7227289999973436
+    },
+    "accepted-ownership-reporting-4": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_settlement_reporting.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:52.058654+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.250718749997759
+    },
+    "accepted-ownership-phase-4": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_settlement_phase_context.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:52.343710+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.2516150000010384
+    },
+    "accepted-ownership-core-5": {
+      "command": [
+        "env",
+        "TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "SQLITE_TMPDIR=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/coherent-absence-settlement-phase-followup/temporary",
+        "env",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testUnknownExternalOwnershipSurvivesRepeatedAdmissionsAndRootRefresh,TraceCoreTests.IndexingRegressionTests/testCapturedAliasOnlyTargetSurvivesColdAndWarmAdmissionRaces,TraceCoreTests.IndexingRegressionTests/testInternalLinkRaceDoesNotWithholdUnrelatedDeletionOrCoverage,TraceCoreTests.IndexingRegressionTests/testVerifiedNonRegularRetargetRetiresFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testExhaustiveNonRegularLinkDiscoverySettlesUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testCachedOrdinaryDiscoveryRejectsReplacementSymlinkAndDirectory,TraceCoreTests.IndexingRegressionTests/testPartialNonRegularDiscoveryRetainsUnknownExternalOwnership,TraceCoreTests.IndexingRegressionTests/testUncertainAliasStillWithholdsUnknownExternalCleanup,TraceCoreTests.IndexingRegressionTests/testCapturedOrdinaryFileDeletionDoesNotWithholdUnrelatedCleanup,TraceCoreTests.IndexingRegressionTests/testDirectoryRetargetSettlesProvenMissingFormerInternalFile,TraceCoreTests.IndexingRegressionTests/testDirectoryLinkFailureCannotWithholdWholeTargetDirectory,TraceCoreTests.IndexingRegressionTests/testLostIntermediateExternalAliasRetainsLastSuccessfulTarget,TraceCoreTests.IndexingRegressionTests/testPubliclyRebuiltLegacyCandidatesRetainUnavailableSource,TraceCoreTests.IndexingRegressionTests/testRetargetedFailedLinkCannotReuseCapturedFailureQualification,TraceCoreTests.IndexingRegressionTests/testExternalReadFailureFencesRootCheckpointUntilOrdinaryRetry,TraceCoreTests.IndexingRegressionTests/testPathCacheRollbackAndCommittedCheckpointFailure,TraceCoreTests.IndexingRegressionTests/testUnknownRevalidatedLinkFailureRetainsExternalRowsAndWithholdsAbsence,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion,TraceCoreTests.IndexingRegressionTests/testOrdinaryDiscoveryFailureDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testRegularToLinkAdmissionFailurePreservesExternalRows,TraceCoreTests.IndexingRegressionTests/testUnresolvedExternalFileFailurePreservesColdOwnership,TraceCoreTests.IndexingRegressionTests/testDiscoveryFailureDeduplicationPreservesLinkProvenance,TraceCoreTests.IndexingRegressionTests/testHealthySiblingCannotRetireUnresolvedExternalOwnership,TraceCoreTests.IndexingRegressionTests/testAncestorLinkAdmissionFailurePreservesFormerExternalTarget,TraceCoreTests.IndexingRegressionTests/testUnavailableAdmissionDoesNotBecomeOrdinaryDisappearance,TraceCoreTests.IndexingRegressionTests/testStableNonRegularAdmissionDoesNotFenceUnrelatedExternalDeletion,TraceCoreTests.IndexingRegressionTests/testAdmissionStatusRequiresConfirmedLeafAbsence,TraceCoreTests.IndexingRegressionTests/testParentRetargetWithKnownOwnershipRetainsCurrentTargetAndCoverage,TraceCoreTests.IndexingRegressionTests/testChangedAncestorFailureRevalidationRetainsActualTarget,TraceCoreTests.IndexingRegressionTests/testMissingChangedParentPreservesNarrowKnownCoverage,TraceCoreTests.IndexingRegressionTests/testChangedParentMissingAndUnavailableRemainDistinct,TraceCoreTests.IndexingRegressionTests/testRetargetAfterIdentityCaptureKeepsReachableExternalRowsUncovered",
+        "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:52.629778+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 6.511269582999375
+    },
+    "accepted-ownership-preparation-5": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*preparation*.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:31:59.181398+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.0038489589969686
+    },
+    "accepted-ownership-evidence-5": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_discovery_evidence_tooling.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:32:00.219181+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 1.261432249997597
+    },
+    "accepted-ownership-contracts-5": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_ownership_settlement_contracts.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:32:01.513590+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.2670766250012093
+    },
+    "accepted-ownership-durability-5": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_provenance_durability.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:32:01.813291+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.43199058399841306
+    },
+    "accepted-ownership-logical-5": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_logical_settlement.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:32:02.278836+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.5533866670011776
+    },
+    "accepted-ownership-portable-5": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_portable_settlement.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:32:02.869091+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.7196441669984779
+    },
+    "accepted-ownership-reporting-5": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_settlement_reporting.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:32:03.621992+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.20816691699656076
+    },
+    "accepted-ownership-phase-5": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_settlement_phase_context.py"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:32:03.863550+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.2762676250022196
+    },
+    "accepted-scripts-all": {
+      "command": [
+        "env",
+        "MISE_DATA_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/data",
+        "MISE_STATE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/state",
+        "MISE_CACHE_DIR=/Volumes/Pro2T/TraceValidation/portable-settlement-source-coverage-followup/toolchain/cache",
+        "MISE_TRUSTED_CONFIG_PATHS=/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "mise",
+        "exec",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:32:04.178464+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 166.5723547080015
+    },
+    "accepted-pinned-whitespace": {
+      "command": [
+        "git",
+        "diff",
+        "14dd31fd65f7b96dd4453061f67c67fcf467ee2e...15a4d8fc0759b38e2bcf54b83d53745c14413f48",
+        "--check"
+      ],
+      "cwd": "/Volumes/Pro2T/TraceWorktrees/rebuild-live-updates",
+      "startedAt": "2026-12-02T23:34:50.810697+00:00",
+      "status": "passed",
+      "acceptedPerformanceMeasurement": false,
+      "exitCode": 0,
+      "wallSeconds": 0.04647291699802736
+    }
+  },
+  "debugCore": {
+    "executedTests": 424,
+    "skippedTests": 1,
+    "exitCode": 0
+  },
+  "layoutSupplement": {
+    "executedTests": 5,
+    "skippedTests": 0,
+    "exitCode": 0
+  },
+  "debugApp": {
+    "executedTests": 10,
+    "skippedTests": 0,
+    "exitCode": 0
+  },
+  "releaseCore": {
+    "executedTests": 42,
+    "skippedTests": 0,
+    "exitCode": 0
+  },
+  "restrictedNativePATH": {
+    "executedTests": 1,
+    "skippedTests": 0,
+    "exitCode": 0
+  },
+  "scriptTests": {
+    "executedTests": 368,
+    "skippedTests": 0,
+    "exitCode": 0
+  },
+  "ownershipRepetitions": [
+    {
+      "repetition": 1,
+      "core": {
+        "executedTests": 34,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "preparation": {
+        "executedTests": 70,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "evidence": {
+        "executedTests": 12,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "contracts": {
+        "executedTests": 19,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "durability": {
+        "executedTests": 10,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "logical": {
+        "executedTests": 21,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "portable": {
+        "executedTests": 18,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "reporting": {
+        "executedTests": 7,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "phase": {
+        "executedTests": 9,
+        "skippedTests": 0,
+        "exitCode": 0
+      }
+    },
+    {
+      "repetition": 2,
+      "core": {
+        "executedTests": 34,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "preparation": {
+        "executedTests": 70,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "evidence": {
+        "executedTests": 12,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "contracts": {
+        "executedTests": 19,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "durability": {
+        "executedTests": 10,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "logical": {
+        "executedTests": 21,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "portable": {
+        "executedTests": 18,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "reporting": {
+        "executedTests": 7,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "phase": {
+        "executedTests": 9,
+        "skippedTests": 0,
+        "exitCode": 0
+      }
+    },
+    {
+      "repetition": 3,
+      "core": {
+        "executedTests": 34,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "preparation": {
+        "executedTests": 70,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "evidence": {
+        "executedTests": 12,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "contracts": {
+        "executedTests": 19,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "durability": {
+        "executedTests": 10,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "logical": {
+        "executedTests": 21,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "portable": {
+        "executedTests": 18,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "reporting": {
+        "executedTests": 7,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "phase": {
+        "executedTests": 9,
+        "skippedTests": 0,
+        "exitCode": 0
+      }
+    },
+    {
+      "repetition": 4,
+      "core": {
+        "executedTests": 34,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "preparation": {
+        "executedTests": 70,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "evidence": {
+        "executedTests": 12,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "contracts": {
+        "executedTests": 19,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "durability": {
+        "executedTests": 10,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "logical": {
+        "executedTests": 21,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "portable": {
+        "executedTests": 18,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "reporting": {
+        "executedTests": 7,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "phase": {
+        "executedTests": 9,
+        "skippedTests": 0,
+        "exitCode": 0
+      }
+    },
+    {
+      "repetition": 5,
+      "core": {
+        "executedTests": 34,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "preparation": {
+        "executedTests": 70,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "evidence": {
+        "executedTests": 12,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "contracts": {
+        "executedTests": 19,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "durability": {
+        "executedTests": 10,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "logical": {
+        "executedTests": 21,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "portable": {
+        "executedTests": 18,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "reporting": {
+        "executedTests": 7,
+        "skippedTests": 0,
+        "exitCode": 0
+      },
+      "phase": {
+        "executedTests": 9,
+        "skippedTests": 0,
+        "exitCode": 0
+      }
+    }
+  ],
+  "controls": {
+    "native": {
+      "selectedMethods": 2,
+      "assertionFailures": 4,
+      "unexpectedFailures": 0,
+      "qualification": "Reviewed admission policy plus an invocation-owned synchronous failure probe. Actual full/incremental coordinator runs lose a reachable row and incorrectly claim coverage before the fix; final tests preserve the row, withhold coverage and recover."
+    },
+    "parentMutation": {
+      "selectedMethods": 1,
+      "assertionFailures": 1,
+      "unexpectedFailures": 0,
+      "qualification": "Always-missing parent guard is detected by the dangling-parent test; restored before the final fix/freeze."
+    },
+    "phase": {
+      "methods": 8,
+      "assertionFailures": 3,
+      "expectedMissingContractErrors": 7,
+      "replay": "before-phase-replay.json",
+      "qualification": "Final fixture adds a ninth handler-restoration case. The eight-case control is reconstructed by excluding that later method and replayed against exact archived reviewed reporting bytes."
+    },
+    "individualImport": {
+      "loaderErrors": 1,
+      "qualification": "Individual unittest path loading fails before package-aware sibling imports. Final 12-command matrix checks direct scripts, module/path loading and discovery for all three modules."
+    }
+  },
+  "omissions": {
+    "uiTests": "omitted as selected",
+    "measurements": "omitted as selected",
+    "completeNativeSuites": "omitted as selected",
+    "fullReleaseComparisonPairs": "omitted as selected",
+    "acceptedPerformanceSamples": 0,
+    "local10PercentAcceptanceClaim": false
+  },
+  "limitations": [
+    "No performance or physical-footprint acceptance; ordinary test durations are not performance samples.",
+    "Native retarget tests use deterministic filesystem mutation at an invocation-owned coordinator admission boundary, not actual kernel FSEvents timing. Bounded file observations are not atomic filesystem snapshots.",
+    "Logical publication and per-phase synchronization do not certify physical or power-loss persistence. No reboot/remount, multi-account or non-POSIX-filesystem acceptance is claimed.",
+    "Pinned exact tools reuse existing task-local registrations; no clean-download/global provisioning claim.",
+    "Raw payloads are local-only, not downloadable repository/CI artifacts. Hosted CI is separate."
+  ]
+}
