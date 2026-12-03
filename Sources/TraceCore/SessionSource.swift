@@ -72,15 +72,17 @@ private func fileLinkEvidence(at path: String) -> DiscoveryFailureEvidence {
 // never climbs past the source root: a missing root, such as an unmounted
 // volume, is unavailable ancestry rather than proof that the file was deleted.
 func confirmedMissingAncestry(
-    at path: String, identity: TraceFileIO.CanonicalPath, root: SourceRoot, context: SourceRootPathContext,
+    at scope: SourceRootScope, identity: TraceFileIO.CanonicalPath,
     attributes: (String) throws -> [FileAttributeKey: Any] = { try FileManager.default.attributesOfItem(atPath: $0) }
 ) -> Bool {
-    guard path.hasPrefix("/"), root.lexicalDiscoveryScope(path, in: context) != nil else { return false }
+    let path = scope.scanPath.path
+    var depth = scope.relativeScope.components.count
     var ancestor = (path as NSString).deletingLastPathComponent
-    while !ancestor.isEmpty, let scope = root.lexicalDiscoveryScope(ancestor, in: context) {
+    while depth > 0, !ancestor.isEmpty {
+        depth -= 1
         switch discoveryAdmissionStatus(at: ancestor, attributes: attributes) {
         case .missing:
-            guard !scope.relativeScope.isRoot else { return false }
+            guard depth > 0 else { return false }
             let parent = (ancestor as NSString).deletingLastPathComponent
             guard parent != ancestor, !parent.isEmpty else { return false }
             ancestor = parent
@@ -100,9 +102,14 @@ func confirmedMissingAncestry(
 }
 
 private func changedLinkEvidence(
-    capturedTarget: TraceFileIO.CanonicalPath, at path: String, root: SourceRoot,
-    context: SourceRootPathContext, currentIdentity: TraceFileIO.CanonicalPath? = nil
+    capturedTarget: TraceFileIO.CanonicalPath, at scope: SourceRootScope?,
+    currentIdentity: TraceFileIO.CanonicalPath? = nil
 ) -> DiscoveryFailureEvidence {
+    func unavailable() -> DiscoveryFailureEvidence {
+        .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil, currentState: .unavailable))
+    }
+    guard let scope else { return unavailable() }
+    let path = scope.scanPath.path
     guard case let .fileLink(target, state) = fileLinkEvidence(at: path) else { preconditionFailure() }
     if let target { return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: target, currentState: state)) }
     // A regular leaf may be reached through a changed ancestor rather than a
@@ -110,19 +117,19 @@ private func changedLinkEvidence(
     let status = discoveryAdmissionStatus(at: path)
     switch status {
     case .unavailable, .present(.typeSymbolicLink):
-        return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil, currentState: .unavailable))
+        return unavailable()
     default:
         // The earlier identity is an admission hint, not fresh absence proof.
         // A second parent retarget must not qualify the earlier target as missing.
         let current = TraceFileIO.canonicalPath(path)
         if let currentIdentity, currentIdentity != current {
-            return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil, currentState: .unavailable))
+            return unavailable()
         }
         let parent = (current.path as NSString).deletingLastPathComponent
         let parentStatus = discoveryAdmissionStatus(at: parent)
         guard parentStatus.type == .typeDirectory else {
             let confirmedMissing = status == .missing
-                && confirmedMissingAncestry(at: path, identity: current, root: root, context: context)
+                && confirmedMissingAncestry(at: scope, identity: current)
             return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil,
                 currentState: confirmedMissing ? .missing : .unavailable))
         }
@@ -132,18 +139,15 @@ private func changedLinkEvidence(
     }
 }
 
-private func revalidatedLinkFailure(
-    _ failure: DiscoveryFailure, root: SourceRoot, context: SourceRootPathContext
-) -> DiscoveryFailure {
+private func revalidatedLinkFailure(_ failure: DiscoveryFailure, at scope: SourceRootScope?) -> DiscoveryFailure {
     var result = failure
     switch failure.evidence {
     case .unknown: break
     case .fileLink:
-        if failure.evidence != fileLinkEvidence(at: failure.path) { result.evidence = .unknown }
+        if scope.map({ fileLinkEvidence(at: $0.scanPath.path) }) != failure.evidence { result.evidence = .unknown }
     case let .changedLink(evidence):
         // A second retarget must not erase the captured identity.
-        result.evidence = changedLinkEvidence(capturedTarget: evidence.capturedTarget, at: failure.path,
-            root: root, context: context)
+        result.evidence = changedLinkEvidence(capturedTarget: evidence.capturedTarget, at: scope)
     }
     return result
 }
@@ -277,7 +281,8 @@ typealias FailedDiscoveryAdmissionProbe = @Sendable (String, TraceFileIO.Canonic
 func verifiedDiscoveryResult(
     _ result: DiscoveryResult, agent: AgentKind, root: SourceRoot,
     capturedContext: SourceRootPathContext, currentContext: SourceRootPathContext,
-    configuredRoots: [SourceRoot] = [], scopes: [SourceRootScope],
+    configuredRoots: [SourceRoot] = [], configuredContexts: [String: SourceRootPathContext]? = nil,
+    scopes: [SourceRootScope],
     failedAdmissionProbe: FailedDiscoveryAdmissionProbe? = nil
 ) -> VerifiedDiscoveryResult {
     let scannedScopes = Set(scopes.map(\.relativeScope))
@@ -288,47 +293,62 @@ func verifiedDiscoveryResult(
         }))
     }
     let matcher = DiscoveryScopeMatcher(scopes)
-    let configuredContexts = Dictionary(configuredRoots.filter { $0.id != root.id }.map { ($0.id, $0.mappingContext) }, uniquingKeysWith: { first, _ in first })
+    let contexts = configuredContexts ?? Dictionary(
+        configuredRoots.filter { $0.id != root.id }.map { ($0.id, $0.mappingContext) },
+        uniquingKeysWith: { first, _ in first })
     var aliases: [String: TraceFileIO.CanonicalPath] = [:]
     func canonicalRoot(_ candidate: URL) -> TraceFileIO.CanonicalPath {
         if let cached = aliases[candidate.path] { return cached }
         let value = TraceFileIO.canonicalPath(candidate.path); aliases[candidate.path] = value; return value
     }
     func sameRoot(_ candidate: URL) -> Bool {
-        candidate.path == root.url.path || canonicalRoot(candidate) == capturedContext.scanPath
+        if candidate.path == root.url.path { return true }
+        if configuredRoots.contains(where: { $0.url.path == candidate.path }) { return false }
+        return canonicalRoot(candidate) == capturedContext.scanPath
+    }
+    func originatingScope(rootURL: URL, path: String) -> SourceRootScope? {
+        guard path.hasPrefix("/") else { return nil }
+        if rootURL.path == root.url.path { return root.lexicalDiscoveryScope(path, in: capturedContext) }
+        if let owner = configuredRoots.first(where: { $0.url.path == rootURL.path }) {
+            return contexts[owner.id].flatMap { owner.lexicalDiscoveryScope(path, in: $0) }
+        }
+        if root.lexicalDiscoveryScope(rootURL.path, in: capturedContext)?.relativeScope.isRoot == true {
+            return root.lexicalDiscoveryScope(path, in: capturedContext)
+        }
+        return nil
     }
     func acceptsRoot(_ candidate: URL, path: String) -> Bool {
         if sameRoot(candidate) { return true }
-        return configuredRoots.contains { configured in
-            configured.url.path == candidate.path && configuredContexts[configured.id].flatMap { configured.lexicalDiscoveryScope(path, in: $0) } != nil
-        }
+        return originatingScope(rootURL: candidate, path: path) != nil
     }
-    let failures = result.failures.filter { failure in
-        guard failure.agent == agent else { return false }
-        if sameRoot(failure.root) { return true }
-        // Root availability belongs only to the root which was checked. Sharing
-        // file read outcomes must not manufacture an outer-root availability error.
-        let origin = canonicalRoot(failure.root)
-        guard failure.kind != .missingRoot,
-              TraceFileIO.canonicalPath(failure.path) != origin else { return false }
-        return acceptsRoot(failure.root, path: failure.path)
-    }.map { failure in
+    func receivingLinkScope(_ origin: SourceRootScope?, path: String) -> SourceRootScope? {
+        if let origin { return root.scope(forScanPath: origin.scanPath, in: capturedContext) }
+        return root.lexicalDiscoveryScope(path, in: capturedContext)
+    }
+    let failures = result.failures.compactMap { failure -> DiscoveryFailure? in
+        guard failure.agent == agent else { return nil }
+        let origin = originatingScope(rootURL: failure.root, path: failure.path)
+        if !sameRoot(failure.root) {
+            // Sharing file failures must not manufacture an outer-root availability error.
+            guard failure.kind != .missingRoot, let origin, !origin.relativeScope.isRoot else { return nil }
+        }
+        let checked = revalidatedLinkFailure(failure, at: origin)
         var rebased: DiscoveryFailure
         if failure.evidence.isLink,
-           let lexical = root.lexicalDiscoveryScope(failure.path, in: capturedContext) {
-            rebased = DiscoveryFailure(agent: agent, root: root.url, path: failure.path, message: failure.message,
+           let lexical = receivingLinkScope(origin, path: failure.path) {
+            rebased = DiscoveryFailure(agent: agent, root: failure.root, path: failure.path, message: failure.message,
                 kind: failure.kind, requestedScope: lexical)
         } else if root.scope(forRawPath: failure.path, in: capturedContext) == nil,
            let lexical = root.lexicalDiscoveryScope(failure.path, in: capturedContext) {
-            rebased = DiscoveryFailure(agent: agent, root: root.url, path: failure.path, message: failure.message,
+            rebased = DiscoveryFailure(agent: agent, root: failure.root, path: failure.path, message: failure.message,
                 kind: failure.kind, requestedScope: lexical)
         } else {
-            rebased = DiscoveryFailure(agent: agent, root: root.url, path: failure.path, message: failure.message,
+            rebased = DiscoveryFailure(agent: agent, root: failure.root, path: failure.path, message: failure.message,
                 kind: failure.kind, requestedScopePath: failure.requestedScopePath)
         }
-        rebased.evidence = failure.evidence
-        rebased.origin = failure.origin
-        return revalidatedLinkFailure(rebased, root: root, context: capturedContext)
+        rebased.evidence = checked.evidence
+        rebased.origin = checked.origin
+        return rebased
     }
     var qualifiedFailures = normalizedDiscoveryFailures(failures, for: root, in: capturedContext).filter { failure in
         scannedScopes.contains { $0.intersects(failure.relativeScope) }
@@ -339,10 +359,11 @@ func verifiedDiscoveryResult(
         // belongs to another configured root. Public wrappers may reconstruct
         // values, so private evidence is an optimization, never admission proof.
         if let failure = file.discoveryFailure {
+            let origin = originatingScope(rootURL: failure.root, path: failure.path)
             if file.agent == agent, acceptsRoot(file.root, path: file.discoveryPath),
-               let lexical = root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext),
+               let lexical = receivingLinkScope(origin, path: file.discoveryPath),
                scannedScopes.contains(where: { $0.intersects(lexical.relativeScope) }) {
-                let revalidated = revalidatedLinkFailure(failure, root: root, context: capturedContext)
+                let revalidated = revalidatedLinkFailure(failure, at: origin)
                 qualifiedFailures.append(.init(failure: revalidated, scope: lexical))
             } else if file.agent == agent, sameRoot(file.root),
                       scopes.contains(where: { $0.relativeScope.isRoot }) {
@@ -391,7 +412,8 @@ func verifiedDiscoveryResult(
         let currentType = currentStatus.type
         let regular = currentType == .typeRegular
         guard regular && identityMatches else {
-            let mappedDiscovery = lexical ?? root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext)
+            let origin = originatingScope(rootURL: file.root, path: file.discoveryPath)
+            let mappedDiscovery = receivingLinkScope(origin, path: file.discoveryPath)
             let capturedLinkIdentity = mappedDiscovery.map {
                 TraceFileIO.comparisonKey($0.scanPath.path, caseSensitive: file.canonicalPath.isCaseSensitive)
                     != file.canonicalPath.comparisonKey
@@ -415,7 +437,7 @@ func verifiedDiscoveryResult(
                 failureScope = nil
             }
             if let fileScope = failureScope, matcher.contains(fileScope.scanPath) {
-                var failure = DiscoveryFailure(agent: agent, root: root.url, path: file.discoveryPath,
+                var failure = DiscoveryFailure(agent: agent, root: file.root, path: file.discoveryPath,
                     message: "The source file changed during discovery", requestedScope: fileScope)
                 // Ordinary provenance describes proven membership, including a
                 // non-session replacement at the same stable, non-link location.
@@ -423,9 +445,12 @@ func verifiedDiscoveryResult(
                 if capturedLinkIdentity || !identityMatches || currentType == .typeSymbolicLink {
                     // A regular leaf can still be reached through a retargeted
                     // ancestor. Keep both captured and current target identities.
-                    failedAdmissionProbe?(file.discoveryPath, currentIdentity)
-                    failure.evidence = changedLinkEvidence(capturedTarget: file.canonicalPath, at: file.discoveryPath,
-                        root: root, context: capturedContext, currentIdentity: currentIdentity)
+                    let observedIdentity = origin.map {
+                        $0.scanPath.path == file.discoveryPath ? currentIdentity : TraceFileIO.canonicalPath($0.scanPath.path)
+                    }
+                    if let observedIdentity { failedAdmissionProbe?(file.discoveryPath, observedIdentity) }
+                    failure.evidence = changedLinkEvidence(capturedTarget: file.canonicalPath, at: origin,
+                        currentIdentity: observedIdentity)
                 }
                 qualifiedFailures.append(.init(failure: failure, scope: fileScope))
                 continue

@@ -185,10 +185,10 @@ public actor IndexCoordinator {
             }
             return result
         }
-        func record(location: String, observation: Observation) {
-            guard let scope = root.lexicalDiscoveryScope(location, in: context) else { return }
+        func record(location: String, relativeScope: RootRelativeScope? = nil, observation: Observation) {
+            guard let scope = relativeScope ?? root.lexicalDiscoveryScope(location, in: context)?.relativeScope else { return }
             var current = tree, ancestors = [tree]
-            for component in components(scope.relativeScope) {
+            for component in components(scope) {
                 #if DEBUG
                 maintenanceVisits += 1
                 #endif
@@ -970,10 +970,11 @@ public actor IndexCoordinator {
                 for failure in result.failures {
                     switch failure.failure.evidence {
                     case let .fileLink(_, state):
-                        prior.record(location: failure.failure.path,
+                        prior.record(location: failure.scanPath.path, relativeScope: failure.relativeScope,
                             observation: state == .nonRegular ? .nonRegular(authoritative: exhaustiveMembership) : .unavailable)
                     case let .changedLink(evidence):
-                        prior.record(location: failure.failure.path, observation: .changed(evidence.capturedTarget.path))
+                        prior.record(location: failure.scanPath.path, relativeScope: failure.relativeScope,
+                            observation: .changed(evidence.capturedTarget.path))
                     case .unknown: break
                     }
                 }
@@ -1020,7 +1021,7 @@ public actor IndexCoordinator {
                                 try source.discoverResult(scopedTo: [scope.scanPath.path]),
                                 agent: source.agent, root: root,
                                 capturedContext: context,
-                                currentContext: root.mappingContext, configuredRoots: source.roots,
+                                currentContext: root.mappingContext, configuredRoots: source.roots, configuredContexts: mappingContexts,
                                 scopes: [scope], failedAdmissionProbe: failedAdmissionProbe
                             )
                             absorbDiscoveryResult(
@@ -1070,7 +1071,7 @@ public actor IndexCoordinator {
                                     try source.discoverResult(scopedTo: discoveryScopes),
                                     agent: source.agent, root: root,
                                     capturedContext: context,
-                                    currentContext: root.mappingContext, configuredRoots: source.roots,
+                                    currentContext: root.mappingContext, configuredRoots: source.roots, configuredContexts: mappingContexts,
                                     scopes: scopes, failedAdmissionProbe: failedAdmissionProbe
                                 )
                                 absorbDiscoveryResult(

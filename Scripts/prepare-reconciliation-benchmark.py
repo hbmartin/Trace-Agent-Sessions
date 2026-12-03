@@ -158,7 +158,7 @@ def original_source(source, *, layout):
     return re.sub(r'^[ \t]*self\.recordReconciliation(?:Fallback|Classification)\(\)\n', '', source, flags=re.MULTILINE)
 
 
-def prepare(root, *, layout, allow_checkout=False):
+def prepare(root, *, layout, allow_checkout=False, report_settled_interruption=False):
     root = root.resolve(strict=True)
     if (root / '.git').exists() and not allow_checkout:
         raise ValueError('Use an exported source tree, not a Git checkout')
@@ -180,7 +180,7 @@ def prepare(root, *, layout, allow_checkout=False):
             'inputSHA256': hashlib.sha256(incoming).hexdigest(),
             'instrumentedSHA256': hashlib.sha256(result.encode('utf-8')).hexdigest()}
     return commit_preparation(root, [value.replacing(result.encode('utf-8'))], bundle, receipt, name='reconciliation',
-                              requires_manifest=BEGIN in source)
+                              requires_manifest=BEGIN in source, report_settled_interruption=report_settled_interruption)
 
 
 def main():
@@ -189,12 +189,16 @@ def main():
     parser.add_argument('--layout', choices=LAYOUTS, required=True)
     args = parser.parse_args()
     try:
-        print(json.dumps(prepare(args.source_root.resolve(), layout=args.layout), sort_keys=True))
+        receipt = prepare(args.source_root.resolve(), layout=args.layout, report_settled_interruption=True)
+        print(json.dumps(receipt, sort_keys=True))
         return 0
     except PreparationError as error:
         parser.exit(error.exit_code, str(error) + '\n')
     except KeyboardInterrupt as error:
         parser.exit(128 + getattr(error, 'signum', 2), (str(error) or 'Preparation interrupted by SIGINT') + '\n')
+    except SystemExit as error:
+        failure = PreparationError(error, [], None)
+        parser.exit(failure.exit_code, str(failure) + '\n')
     except (ValueError, OSError) as error: parser.exit(2, str(error) + '\n')
 
 
