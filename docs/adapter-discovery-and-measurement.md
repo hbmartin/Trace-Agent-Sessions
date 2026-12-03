@@ -632,7 +632,7 @@ A byte-identical published seal can qualify on another inode; it does not make a
 foreign live guard acceptable. A missing seal is unpublished, not an additional
 inspection fault. Corrupt or unsafe evidence remains blocked. The original rename
 error and nonzero operation result survive even when publication qualifies. Errors
-after publication are labelled post-publication evidence failures.
+identify the actual failed operation independently of the final publication outcome.
 
 The two settlement crash-boundary suites share a 30-second child deadline. Set
 `TRACE_TEST_CRASH_CHILD_TIMEOUT_SECONDS` to a finite value from 1 through 300 for a
@@ -679,3 +679,35 @@ kill/reap fixture has an owned readiness pipe, a 30-second startup bound and a
 five-second exceptional cleanup bound, so its one-second command timeout starts
 only after fixture startup and output are ready. Historical startup/timeout causes
 remain unclassified.
+
+
+### Missing ancestry and signal ownership follow-up
+
+Failed admission walks missing lexical ancestors to an available directory anchor.
+A higher dangling alias, unreadable ancestry, a cycle or a non-directory component
+remains unavailable; it cannot qualify external absence. A healthy alias can
+still establish a directory anchor for genuinely missing descendants. Identity and
+leaf status are checked again before reporting missing. Captured/prior targets
+remain protected. This bounded observation is not an atomic filesystem snapshot;
+healthy admission adds no filesystem call.
+
+Signal ownership captures both original handlers before installing collectors.
+Failed entry restores every saved handler; exit attempts every restoration even
+when an earlier one fails. Handler mutation is masked and the prior signal mask
+is restored during cleanup. Unresolved restoration fails the invocation and keeps
+all diagnostics. A collected signal records interruption location separately from
+an operation failure: successful settlement remains committed/published, while the
+invocation retains the first signal's nonzero exit. A genuine operation failure
+remains the original failure when a signal or cleanup error follows it.
+
+Structured errors retain their journal and seal locations through outer teardown.
+Optional `operation` and `interruption_phase` diagnostics preserve existing helper
+call forms; read-only verification uses verification-specific wording. Empty
+diagnostic lists produce no separator. The pending journal's publication-directory
+sync has a separate retained step, so later rollback sync cannot obscure its
+failure. No persisted format, public Swift signature, live proof qualification,
+verification-time flush or physical/power-loss guarantee changes.
+
+The timeout fixture reports failed startup readiness as a distinct RuntimeError.
+Its bounded readiness and kill/reap cleanup remain separate from the expected
+workload timeout assertion.

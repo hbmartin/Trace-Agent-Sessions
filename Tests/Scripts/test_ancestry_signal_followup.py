@@ -1,0 +1,233 @@
+"""Ancestry follow-up: evidence, signal ownership and phase-specific diagnostics."""
+import errno
+import io
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT/'Scripts'))
+import benchmark_workload_bundle as b
+if __package__:
+    from . import test_crash_boundary_support as crash
+else:
+    import test_crash_boundary_support as crash
+
+
+class AncestrySignalFollowupTests(unittest.TestCase):
+    def fixture(self):
+        area = tempfile.TemporaryDirectory(); self.addCleanup(area.cleanup)
+        return Path(area.name).resolve()
+
+    def commit(self, root):
+        return b.commit_preparation(root, [(root/'source', b'prepared')], [], {}, name='test')
+
+    def test_signal_cleanup_preserves_structured_recovery_locations(self):
+        root = self.fixture(); original = b.PreparationError(ValueError('body'), [], 'KEPT-JOURNAL; KEPT-SEAL', publication_state='blocked')
+        leaving = b._Signals.__exit__
+        def body(*args, signals, **kwargs):
+            signals.publication_state = 'blocked'; raise original
+        def leave(owner, *args):
+            leaving(owner, *args); raise OSError('restore fault')
+        with patch.object(b, '_commit_preparation', body), patch.object(b._Signals, '__exit__', leave), self.assertRaises(b.PreparationError) as caught:
+            self.commit(root)
+        self.assertEqual(caught.exception.journal, original.journal)
+        self.assertIn('KEPT-SEAL', str(caught.exception))
+        self.assertIn('restore fault', str(caught.exception))
+
+    def test_directory_cleanup_preserves_structured_recovery_locations(self):
+        root = self.fixture(); closing = b._Directories.close
+        original = b.PreparationError(ValueError('body'), [], 'KEPT-JOURNAL; KEPT-SEAL')
+        def close(owner): return [*closing(owner), OSError('close fault')]
+        with patch.object(b._Directories, 'close', close), self.assertRaises(b.PreparationError) as caught:
+            with b._locked_directories(root): raise original
+        self.assertEqual(caught.exception.journal, original.journal)
+        self.assertIn('KEPT-SEAL', str(caught.exception))
+
+    def test_signal_during_successful_settlement_is_not_operation_failure(self):
+        for signum in [signal.SIGINT, signal.SIGTERM]:
+            root = self.fixture(); running = b._Preparation.run; persist = b._persist_completion_seal_at; owners = []
+            def run(owner, *args): owners.append(owner); return running(owner, *args)
+            def write(*args):
+                result = persist(*args); owners[-1].signals.collect(signum, None); return result
+            with patch.object(b._Preparation, 'run', run), patch.object(b, '_persist_completion_seal_at', write), self.assertRaises(b.PreparationError) as caught:
+                self.commit(root)
+            error = caught.exception
+            self.assertEqual(error.exit_code, 128 + signum)
+            self.assertEqual(error.settlement_outcome, 'committed')
+            self.assertEqual(error.publication_state, 'published')
+            self.assertIsNone(error.failed_phase)
+            self.assertEqual(error.interruption_phase, 'completion seal staging')
+            self.assertNotIn('staging failure', str(error))
+            self.assertNotIn('repair or replace', str(error))
+            self.assertTrue(b.verify_preparation(root, name='test'))
+
+    def test_real_failure_and_late_signal_keep_separate_phases(self):
+        root = self.fixture(); leaving = b._Signals.__exit__
+        def leave(owner, *args): owner.collect(signal.SIGTERM, None); return leaving(owner, *args)
+        with patch.object(b._Preparation, 'preflight', side_effect=ValueError('original fault')), patch.object(b._Signals, '__exit__', leave), self.assertRaises(b.PreparationError) as caught:
+            self.commit(root)
+        error = caught.exception
+        self.assertEqual(error.failed_phase, 'preflight')
+        self.assertEqual(error.exit_code, 143)
+        self.assertIsNotNone(error.interruption_phase)
+        self.assertIn('original fault', str(error))
+
+    def test_read_only_cleanup_is_labeled_verification(self):
+        for method in [lambda root: b.verify_preparation(root, name='test'), b._verify_preparation_state]:
+            root = self.fixture(); self.commit(root); closing = b._Directories.close
+            def close(owner): return [*closing(owner), OSError('verification close fault')]
+            with patch.object(b._Directories, 'close', close), self.assertRaises(b.PreparationError) as caught: method(root)
+            error = caught.exception
+            self.assertEqual(error.operation, 'verification')
+            self.assertEqual(error.failed_phase, 'directory descriptor cleanup')
+            self.assertNotIn('Activation did not start', str(error))
+            self.assertIn('Verification', str(error))
+
+    def test_pending_journal_sync_failure_survives_rollback_sync(self):
+        root = self.fixture(); running = b._Preparation.run; rename = b._rename_at; syncing = b.os.fsync; owners = []; armed = []
+        def run(owner, *args): owners.append(owner); return running(owner, *args)
+        def renamed(s, n, d, destination, flags):
+            result = rename(s, n, d, destination, flags)
+            if destination == b._PENDING_NAME: armed.append(d)
+            return result
+        def sync(fd):
+            if armed and fd == armed[0]: armed.clear(); raise OSError(errno.EIO, 'pending directory sync fault')
+            return syncing(fd)
+        with patch.object(b._Preparation, 'run', run), patch.object(b, '_rename_at', renamed), patch.object(b.os, 'fsync', sync), self.assertRaises(OSError): self.commit(root)
+        report = owners[0]._context.snapshot()
+        self.assertEqual(report['failed_phase'], 'pending journal directory synchronization')
+        self.assertEqual(report['sync_steps']['pending journal directory synchronization'], 'failed')
+        self.assertEqual(report['sync_steps']['publication directories'], 'completed')
+        self.assertEqual(report['settlement_outcome'], 'rolled-back')
+        b._verify_preparation_state(root)
+
+    def test_pending_journal_sync_and_failed_rollback_keep_both_faults(self):
+        root = self.fixture(); rename = b._rename_at; syncing = b.os.fsync; armed = []
+        def renamed(source, name, target, destination, flags):
+            result = rename(source, name, target, destination, flags)
+            if destination == b._PENDING_NAME: armed.append(target)
+            return result
+        def sync(fd):
+            if armed and fd == armed[0]: armed.clear(); raise OSError(errno.EIO, 'pending directory sync fault')
+            return syncing(fd)
+        with patch.object(b, '_rename_at', renamed), patch.object(b.os, 'fsync', sync), \
+                patch.object(b._Preparation, 'settle', side_effect=OSError('rollback settlement fault')), \
+                self.assertRaises(b.PreparationError) as caught:
+            self.commit(root)
+        error = caught.exception
+        self.assertEqual(error.failed_phase, 'pending journal directory synchronization')
+        self.assertEqual(error.sync_steps['pending journal directory synchronization'], 'failed')
+        self.assertIn('pending directory sync fault', str(error))
+        self.assertIn('rollback settlement fault', str(error))
+        self.assertIn('seal candidates', str(error))
+        with self.assertRaises(ValueError): b._verify_preparation_state(root)
+
+    def test_unmask_failure_during_entry_restores_handlers_and_original_mask(self):
+        previous = {signal.SIGINT: 'old-int', signal.SIGTERM: 'old-term'}; state = dict(previous); calls = []; failed = []
+        def setter(sig, handler): old = state[sig]; state[sig] = handler; return old
+        def mask(how, values):
+            calls.append((how, values))
+            if how == signal.SIG_SETMASK and not failed:
+                failed.append(True); raise OSError('unmask fault')
+            return {signal.SIGUSR1}
+        with patch.object(b.signal, 'getsignal', side_effect=lambda sig: previous[sig]), \
+                patch.object(b.signal, 'signal', setter), patch.object(b.signal, 'pthread_sigmask', mask), \
+                self.assertRaises(b.PreparationError) as caught:
+            b._Signals().__enter__()
+        self.assertEqual(state, previous)
+        self.assertEqual(calls[-1], (signal.SIG_SETMASK, {signal.SIGUSR1}))
+        self.assertIn('unmask fault', str(caught.exception))
+
+    def test_interruption_context_snapshot_is_independent(self):
+        context = b._InvocationContext(); owner = b._Signals(context)
+        owner.phase = 'completion seal staging'; owner.collect(signal.SIGTERM, None)
+        owner.remember(owner.first)
+        error = b.PreparationError(owner.first, [], 'evidence', owner.first, **context.snapshot())
+        context.interruption_phase = 'later'; context.sync_steps['later'] = 'failed'
+        self.assertEqual(error.interruption_phase, 'completion seal staging')
+        self.assertIsNone(error.failed_phase)
+        self.assertNotIn('later', error.sync_steps)
+
+    def test_completed_message_omits_empty_diagnostics(self):
+        error = b.PreparationError(OSError('failure'), [], 'evidence', settlement_outcome='committed', publication_state='published')
+        self.assertNotIn('diagnostics:', str(error))
+
+    def test_partial_installation_restores_all_handlers_and_mask(self):
+        for failed_signal in [signal.SIGINT, signal.SIGTERM]:
+            previous = {signal.SIGINT: 'old-int', signal.SIGTERM: 'old-term'}; state = dict(previous); calls = []; failed = []
+            def set_handler(signum, handler):
+                calls.append((signum, handler))
+                if signum == failed_signal and callable(handler) and not failed:
+                    failed.append(True); raise OSError('installation fault')
+                old = state[signum]; state[signum] = handler; return old
+            with patch.object(b.signal, 'getsignal', side_effect=lambda sig: previous[sig]), patch.object(b.signal, 'signal', set_handler), patch.object(b.signal, 'pthread_sigmask', return_value={signal.SIGUSR1}) as mask:
+                with self.assertRaises(BaseException): b._Signals().__enter__()
+            self.assertEqual(state, previous)
+            for sig, handler in previous.items(): self.assertIn((sig, handler), calls)
+            self.assertEqual(mask.call_args.args, (signal.SIG_SETMASK, {signal.SIGUSR1}))
+
+    def test_partial_restoration_attempts_every_handler_and_keeps_all_errors(self):
+        previous = {signal.SIGINT: 'old-int', signal.SIGTERM: 'old-term'}; state = dict(previous); calls = []
+        owner = b._Signals()
+        def set_handler(sig, handler):
+            calls.append((sig, handler))
+            if handler == previous[sig]: raise OSError('restore '+str(int(sig)))
+            old = state[sig]; state[sig] = handler; return old
+        with patch.object(b.signal, 'getsignal', side_effect=lambda sig: previous[sig]), patch.object(b.signal, 'signal', set_handler), patch.object(b.signal, 'pthread_sigmask', return_value=set()):
+            owner.__enter__()
+            with self.assertRaises(b.PreparationError) as caught: owner.__exit__(None, None, None)
+        for sig, handler in previous.items(): self.assertIn((sig, handler), calls)
+        self.assertIn('restore 2', str(caught.exception)); self.assertIn('restore 15', str(caught.exception))
+
+    def test_partial_signal_failures_restore_real_handlers_in_child(self):
+        program = '''import signal,sys
+sys.path.insert(0,sys.argv[1]);import benchmark_workload_bundle as b
+for mode in ['installation','restoration']:
+ seen=[]
+ def sentinel(sig,frame):seen.append(sig)
+ previous={sig:signal.signal(sig,sentinel) for sig in [signal.SIGINT,signal.SIGTERM]}
+ oldmask=signal.pthread_sigmask(signal.SIG_BLOCK,[]);real=signal.signal;failed=[]
+ def setting(sig,handler):
+  fault=(mode=='installation' and sig==signal.SIGTERM and getattr(handler,'__name__','')=='collect') or (mode=='restoration' and sig==signal.SIGINT and handler is sentinel)
+  if fault and not failed:failed.append(True);raise OSError('injected once')
+  return real(sig,handler)
+ b.signal.signal=setting;owner=b._Signals()
+ try:
+  try:
+   with owner:pass
+  except BaseException:pass
+  # A failed individual restoration is not silently accepted; retry its saved
+  # handler explicitly before testing the subprocess's subsequent delivery.
+  if mode=='restoration':
+   assert failed
+   assert signal.getsignal(signal.SIGTERM) is sentinel
+   owner.__exit__(None,None,None)
+  assert signal.pthread_sigmask(signal.SIG_BLOCK,[])==oldmask
+  for sig in [signal.SIGINT,signal.SIGTERM]:signal.raise_signal(sig)
+  assert seen==[signal.SIGINT,signal.SIGTERM],seen
+ finally:
+  b.signal.signal=real
+  for sig,handler in previous.items():real(sig,handler)
+print('restored')
+'''
+        child = subprocess.run([sys.executable, '-B', '-c', program, str(ROOT/'Scripts')], capture_output=True, text=True, timeout=30)
+        self.assertEqual(child.returncode, 0, child.stdout+child.stderr)
+        self.assertIn('restored', child.stdout)
+
+    def test_failed_readiness_retains_its_own_error_and_reaps_child(self):
+        suite = unittest.TestSuite([crash.CrashBoundarySupportTests('test_timeout_preserves_boundary_output_and_reaps_child')]); stream = io.StringIO()
+        with patch.object(crash.select, 'select', return_value=([], [], [])):
+            result = unittest.TextTestRunner(stream=stream).run(suite)
+        self.assertEqual(len(result.failures), 0, stream.getvalue())
+        self.assertEqual(len(result.errors), 1, stream.getvalue())
+        self.assertIn('RuntimeError: Child startup did not reach readiness', stream.getvalue())
+        self.assertNotIn('None is not an instance', stream.getvalue())
+
+
+if __name__ == '__main__': unittest.main()
