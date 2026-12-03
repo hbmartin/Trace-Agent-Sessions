@@ -88,6 +88,12 @@ class AncestrySignalFollowupTests(unittest.TestCase):
             self.assertEqual(error.failed_phase, 'directory descriptor cleanup')
             self.assertNotIn('Activation did not start', str(error))
             self.assertIn('Verification', str(error))
+            # Read-only verification never publishes or synchronizes, and a
+            # single cleanup fault is the primary failure, not also a diagnostic.
+            self.assertNotIn('; publication ', str(error))
+            self.assertNotIn('; synchronization ', str(error))
+            self.assertNotIn('diagnostics:', str(error))
+            self.assertEqual(str(error).count('verification close fault'), 1)
 
     def test_pending_journal_sync_failure_survives_rollback_sync(self):
         root = self.fixture(); running = b._Preparation.run; rename = b._rename_at; syncing = b.os.fsync; owners = []; armed = []
@@ -167,7 +173,8 @@ class AncestrySignalFollowupTests(unittest.TestCase):
                     failed.append(True); raise OSError('installation fault')
                 old = state[signum]; state[signum] = handler; return old
             with patch.object(b.signal, 'getsignal', side_effect=lambda sig: previous[sig]), patch.object(b.signal, 'signal', set_handler), patch.object(b.signal, 'pthread_sigmask', return_value={signal.SIGUSR1}) as mask:
-                with self.assertRaises(BaseException): b._Signals().__enter__()
+                with self.assertRaises(b.PreparationError) as caught: b._Signals().__enter__()
+            self.assertIn('installation fault', str(caught.exception))
             self.assertEqual(state, previous)
             for sig, handler in previous.items(): self.assertIn((sig, handler), calls)
             self.assertEqual(mask.call_args.args, (signal.SIG_SETMASK, {signal.SIGUSR1}))
@@ -219,6 +226,131 @@ print('restored')
         child = subprocess.run([sys.executable, '-B', '-c', program, str(ROOT/'Scripts')], capture_output=True, text=True, timeout=30)
         self.assertEqual(child.returncode, 0, child.stdout+child.stderr)
         self.assertIn('restored', child.stdout)
+
+    def test_interruption_during_signal_entry_stays_raw(self):
+        handlers = {sig: signal.getsignal(sig) for sig in [signal.SIGINT, signal.SIGTERM]}
+        for raised, failing_call in [(KeyboardInterrupt(), 0), (KeyboardInterrupt(), 1), (SystemExit(3), 0), (SystemExit(3), 1)]:
+            root = self.fixture(); real = signal.pthread_sigmask; calls = []; before = real(signal.SIG_BLOCK, [])
+            def mask(how, values):
+                calls.append(how); result = real(how, values)
+                # CPython checks pending signals after changing the mask, so a
+                # delivered interruption leaves the requested mask in effect.
+                if len(calls) - 1 == failing_call: raise raised
+                return result
+            with self.subTest(raised=raised, failing_call=failing_call):
+                with patch.object(b.signal, 'pthread_sigmask', mask), self.assertRaises(type(raised)) as caught:
+                    self.commit(root)
+                self.assertIs(caught.exception, raised)
+                self.assertNotIsInstance(caught.exception, b.PreparationError)
+                self.assertEqual({sig: signal.getsignal(sig) for sig in handlers}, handlers)
+                self.assertEqual(real(signal.SIG_BLOCK, []), before)
+                self.assertFalse((root/b._LOCK_NAME).exists())
+
+    def test_installation_fault_with_interruption_keeps_fault_primary(self):
+        root = self.fixture(); previous = {signal.SIGINT: 'old-int', signal.SIGTERM: 'old-term'}; state = dict(previous); delivered = []
+        def set_handler(sig, handler):
+            if sig == signal.SIGTERM and callable(handler): raise OSError('installation fault')
+            old = state[sig]; state[sig] = handler; return old
+        def mask(how, values):
+            if how == signal.SIG_SETMASK and not delivered: delivered.append(True); raise KeyboardInterrupt()
+            return {signal.SIGUSR1}
+        with patch.object(b.signal, 'getsignal', side_effect=lambda sig: previous[sig]), patch.object(b.signal, 'signal', set_handler), \
+                patch.object(b.signal, 'pthread_sigmask', mask), self.assertRaises(b.PreparationError) as caught:
+            self.commit(root)
+        error = caught.exception
+        self.assertIsInstance(error.original, OSError)
+        self.assertIsInstance(error.interruption, KeyboardInterrupt)
+        self.assertEqual(error.exit_code, 130)
+        self.assertIsNone(error.journal)
+        self.assertNotIn('saved signal handlers', str(error))
+        self.assertNotIn('evidence', str(error))
+        self.assertIn('installation fault', str(error))
+        self.assertEqual(state, previous)
+        self.assertFalse((root/b._LOCK_NAME).exists())
+
+    def test_cleanup_fault_after_interruption_keeps_its_operation_label(self):
+        root = self.fixture(); staging = b._Preparation.stage; closing = b._Directories.close
+        def stage(owner): owner.signals.collect(signal.SIGTERM, None); return staging(owner)
+        def close(owner): return [*closing(owner), OSError('close fault')]
+        with patch.object(b._Preparation, 'stage', stage), patch.object(b._Directories, 'close', close), \
+                self.assertRaises(b.PreparationError) as caught:
+            self.commit(root)
+        error = caught.exception
+        self.assertEqual(error.failed_phase, 'directory descriptor cleanup')
+        self.assertEqual(error.interruption_phase, 'staging')
+        self.assertEqual(error.exit_code, 143)
+        self.assertIn('close fault', str(error))
+        self.assertIn('failed operation directory descriptor cleanup', str(error))
+
+    def test_read_only_cleanup_fault_after_interruption_keeps_its_operation_label(self):
+        root = self.fixture(); self.commit(root); closing = b._Directories.close
+        def close(owner): return [*closing(owner), OSError('close fault')]
+        with patch.object(b._Directories, 'close', close), self.assertRaises(b.PreparationError) as caught:
+            with b._locked_directories(root, shared=True): raise KeyboardInterrupt()
+        error = caught.exception
+        self.assertEqual(error.operation, 'verification')
+        self.assertEqual(error.failed_phase, 'directory descriptor cleanup')
+        self.assertEqual(error.interruption_phase, 'verification')
+        self.assertIsInstance(error.interruption, KeyboardInterrupt)
+        self.assertEqual(error.exit_code, 130)
+
+    def test_rollback_fault_after_interruption_is_labeled_rollback(self):
+        root = self.fixture(); running = b._Preparation.run; appending = b._append_event; owners = []
+        def run(owner, *args): owners.append(owner); return running(owner, *args)
+        def append(fd, event):
+            appending(fd, event)
+            if event.get('completed') == 'install': owners[-1].signals.collect(signal.SIGINT, None)
+        with patch.object(b._Preparation, 'run', run), patch.object(b, '_append_event', append), \
+                patch.object(b._Preparation, 'rollback_record', side_effect=OSError('rollback fault')), \
+                self.assertRaises(b.PreparationError) as caught:
+            self.commit(root)
+        error = caught.exception
+        self.assertEqual(error.failed_phase, 'rollback')
+        self.assertEqual(error.interruption_phase, 'installation')
+        self.assertEqual(error.exit_code, 130)
+        self.assertIn('rollback fault', str(error))
+        self.assertNotIn('failed operation installation', str(error))
+
+    def test_verification_failure_after_initial_checks_is_labeled_verification(self):
+        root = self.fixture(); self.commit(root); (root/'source').write_bytes(b'changed'); closing = b._Directories.close
+        def close(owner): return [*closing(owner), OSError('close fault')]
+        with patch.object(b._Directories, 'close', close), self.assertRaises(b.PreparationError) as caught:
+            b.verify_preparation(root, name='test')
+        error = caught.exception
+        self.assertEqual(error.failed_phase, 'verification')
+        self.assertIn('Prepared output changed before consumption', str(error))
+        self.assertIn('failed operation verification', str(error))
+        self.assertNotIn('initial verification', str(error))
+
+    def test_foreign_signal_handler_refuses_before_installation(self):
+        calls = []; masks = []
+        def mask(how, values): masks.append((how, values)); return {signal.SIGUSR1}
+        with patch.object(b.signal, 'getsignal', side_effect=lambda sig: None if sig == signal.SIGTERM else 'old-int'), \
+                patch.object(b.signal, 'signal', side_effect=lambda *args: calls.append(args)), \
+                patch.object(b.signal, 'pthread_sigmask', mask), self.assertRaises(b.PreparationError) as caught:
+            b._Signals().__enter__()
+        self.assertEqual(calls, [])
+        self.assertEqual(masks[-1], (signal.SIG_SETMASK, {signal.SIGUSR1}))
+        self.assertIn('cannot be restored', str(caught.exception))
+        self.assertEqual(caught.exception.exit_code, 2)
+
+    def test_failed_entry_reports_restoration_fault_once(self):
+        previous = {signal.SIGINT: 'old-int', signal.SIGTERM: 'old-term'}; state = dict(previous); failed = []
+        def set_handler(sig, handler):
+            if sig == signal.SIGTERM and callable(handler): raise OSError('installation fault')
+            if sig == signal.SIGINT and handler == 'old-int': raise OSError('restore fault')
+            old = state[sig]; state[sig] = handler; return old
+        def mask(how, values):
+            if how == signal.SIG_SETMASK and not failed: failed.append(True); raise OSError('unmask fault')
+            return {signal.SIGUSR1}
+        with patch.object(b.signal, 'getsignal', side_effect=lambda sig: previous[sig]), patch.object(b.signal, 'signal', set_handler), \
+                patch.object(b.signal, 'pthread_sigmask', mask), self.assertRaises(b.PreparationError) as caught:
+            b._Signals().__enter__()
+        error = caught.exception
+        self.assertIsInstance(error.original, OSError)
+        self.assertIn('installation fault', repr(error.original))
+        self.assertEqual(str(error).count('restore fault'), 1)
+        self.assertIn('unmask fault', str(error))
 
     def test_failed_readiness_retains_its_own_error_and_reaps_child(self):
         suite = unittest.TestSuite([crash.CrashBoundarySupportTests('test_timeout_preserves_boundary_output_and_reaps_child')]); stream = io.StringIO()

@@ -9,38 +9,133 @@ import XCTest
 
 final class IndexingRegressionTests: XCTestCase {
 
+    // These leaves read as ENOENT, so they reach the ancestry walk. Absence is
+    // proven only from an available directory anchor at or beneath the source root.
     func testHigherMissingAncestryRequiresAvailableDirectoryAnchor() throws {
-        for mode in ["missing", "healthy-alias", "dangling", "loop", "non-directory", "unavailable"] {
-            let parent = try directory(), rootURL = parent.appendingPathComponent("root")
-            try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-            let link = rootURL.appendingPathComponent("link"), external = parent.appendingPathComponent("external")
-            try FileManager.default.createDirectory(at: external, withIntermediateDirectories: true)
-            if mode == "healthy-alias" || mode == "dangling" {
-                try FileManager.default.createSymbolicLink(at: link,
-                    withDestinationURL: mode == "healthy-alias" ? external : parent.appendingPathComponent("absent"))
-            } else if mode == "loop" {
-                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: link)
-            } else if mode == "non-directory" {
-                try Data().write(to: link)
-            } else if mode == "unavailable" {
-                try FileManager.default.createDirectory(at: link, withIntermediateDirectories: true)
-                try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: link.path)
-            }
-            defer { if mode == "unavailable" { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: link.path) } }
-            let source = ClaudeCodeSource(roots: [rootURL]), root = source.roots[0], context = root.mappingContext
-            let path = link.appendingPathComponent("deep/a.jsonl")
-            var failure = DiscoveryFailure(agent: source.agent, root: rootURL, path: path.path,
-                message: "Captured ancestor changed", requestedScopePath: rootURL.path)
-            failure.evidence = .changedLink(.init(capturedTarget: TraceFileIO.canonicalPath(parent.appendingPathComponent("captured.jsonl").path),
-                currentTarget: nil, currentState: .unavailable))
-            failure.origin = .link
-            let result = verifiedDiscoveryResult(.init(failures: [failure]), agent: source.agent, root: root,
-                capturedContext: context, currentContext: root.mappingContext, scopes: [root.rootScope(in: context)])
-            guard case let .changedLink(evidence) = try XCTUnwrap(result.failures.first).failure.evidence else {
-                return XCTFail("Expected retained changed-link evidence")
-            }
+        for mode in ["missing", "healthy-alias", "dangling", "missing-root"] {
+            let evidence = try XCTUnwrap(changedLinkAncestryEvidence(mode), mode)
             XCTAssertEqual(evidence.currentState, ["missing", "healthy-alias"].contains(mode) ? .missing : .unavailable, mode)
             XCTAssertNil(evidence.currentTarget, mode)
+        }
+    }
+
+    // These leaves read as ELOOP, ENOTDIR or EACCES, so the evidence is
+    // unavailable before any ancestry walk. testAncestryWalkRejectsUnusableAnchors
+    // covers the walk's own rejection branches.
+    func testUnavailableLeafReturnsBeforeAncestryWalk() throws {
+        // A superuser reads through the permission-0 fixture, which then reaches the walk.
+        let modes = geteuid() == 0 ? ["loop", "non-directory"] : ["loop", "non-directory", "unavailable"]
+        for mode in modes {
+            let evidence = try XCTUnwrap(changedLinkAncestryEvidence(mode), mode)
+            XCTAssertEqual(evidence.currentState, .unavailable, mode)
+            XCTAssertNil(evidence.currentTarget, mode)
+        }
+    }
+
+    // The walk runs only after the leaf read as ENOENT, and a changed ancestor can
+    // race that read. Each unusable anchor keeps its real state while the leaf and
+    // its intermediates report ENOENT. Only a directory anchor inside the root proves absence.
+    func testAncestryWalkRejectsUnusableAnchors() throws {
+        for mode in ["directory", "file-alias", "loop", "unavailable", "missing-root", "outside-root"] {
+            let parent = try directory(), rootURL = parent.appendingPathComponent("root")
+            try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
+            let anchor = rootURL.appendingPathComponent("anchor"), file = parent.appendingPathComponent("file.txt")
+            try Data().write(to: file)
+            switch mode {
+            case "file-alias": try FileManager.default.createSymbolicLink(at: anchor, withDestinationURL: file)
+            case "loop": try FileManager.default.createSymbolicLink(at: anchor, withDestinationURL: anchor)
+            case "missing-root": try FileManager.default.removeItem(at: rootURL)
+            default: try FileManager.default.createDirectory(at: anchor, withIntermediateDirectories: true)
+            }
+            let base = mode == "outside-root" ? parent.appendingPathComponent("elsewhere") : anchor
+            let deep = base.appendingPathComponent("deep"), path = deep.appendingPathComponent("a.jsonl").path
+            let missing: Set<String> = [path, deep.path]
+            let unavailable: Set<String> = mode == "unavailable" ? [anchor.path] : []
+            let attributes: (String) throws -> [FileAttributeKey: Any] = { candidate in
+                if missing.contains(candidate) { throw NSError(domain: NSPOSIXErrorDomain, code: Int(ENOENT)) }
+                if unavailable.contains(candidate) { throw NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES)) }
+                return try FileManager.default.attributesOfItem(atPath: candidate)
+            }
+            XCTAssertEqual(confirmedMissingAncestry(at: path, identity: TraceFileIO.canonicalPath(path), root: rootURL,
+                attributes: attributes), mode == "directory", mode)
+        }
+    }
+
+    private func changedLinkAncestryEvidence(_ mode: String) throws -> ChangedLinkEvidence? {
+        let parent = try directory(), rootURL = parent.appendingPathComponent("root")
+        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        let link = rootURL.appendingPathComponent("link"), external = parent.appendingPathComponent("external")
+        try FileManager.default.createDirectory(at: external, withIntermediateDirectories: true)
+        if mode == "healthy-alias" || mode == "dangling" {
+            try FileManager.default.createSymbolicLink(at: link,
+                withDestinationURL: mode == "healthy-alias" ? external : parent.appendingPathComponent("absent"))
+        } else if mode == "loop" {
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: link)
+        } else if mode == "non-directory" {
+            try Data().write(to: link)
+        } else if mode == "unavailable" {
+            try FileManager.default.createDirectory(at: link, withIntermediateDirectories: true)
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: link.path)
+        }
+        defer { if mode == "unavailable" { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: link.path) } }
+        let source = ClaudeCodeSource(roots: [rootURL]), root = source.roots[0], context = root.mappingContext
+        // An unmounted volume removes the root itself. The frozen mapping context still matches.
+        if mode == "missing-root" { try FileManager.default.removeItem(at: rootURL) }
+        let path = link.appendingPathComponent("deep/a.jsonl")
+        var failure = DiscoveryFailure(agent: source.agent, root: rootURL, path: path.path,
+            message: "Captured ancestor changed", requestedScopePath: rootURL.path)
+        failure.evidence = .changedLink(.init(capturedTarget: TraceFileIO.canonicalPath(parent.appendingPathComponent("captured.jsonl").path),
+            currentTarget: nil, currentState: .unavailable))
+        failure.origin = .link
+        let result = verifiedDiscoveryResult(.init(failures: [failure]), agent: source.agent, root: root,
+            capturedContext: context, currentContext: root.mappingContext, scopes: [root.rootScope(in: context)])
+        guard case let .changedLink(evidence) = result.failures.first?.failure.evidence else { return nil }
+        return evidence
+    }
+
+    // An unmounted volume removes the source root itself. Its missing-root failure
+    // and an in-flight changed-link failure together must not prove deletion.
+    func testMissingRootRetainsExternalRowsUntilRecovery() async throws {
+        for incremental in [false, true] {
+            for knownOwnership in [false, true] {
+                let parent = try directory(), root = parent.appendingPathComponent("root")
+                let link = root.appendingPathComponent("link"), deep = link.appendingPathComponent("deep")
+                try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
+                let capturedTarget = parent.appendingPathComponent("captured.txt"), unrelatedTarget = parent.appendingPathComponent("unrelated.txt")
+                for (target, id) in [(capturedTarget, "captured"), (unrelatedTarget, "unrelated")] {
+                    try Data(line(1).replacingOccurrences(of: "\"sessionId\":\"session\"", with: "\"sessionId\":\"\(id)\"").utf8).write(to: target)
+                }
+                let alias = deep.appendingPathComponent("a.jsonl"), other = root.appendingPathComponent("b.jsonl")
+                try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: capturedTarget)
+                try FileManager.default.createSymbolicLink(at: other, withDestinationURL: unrelatedTarget)
+                let source = ProvenanceRaceSource(root: root), database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+                let warmed = IndexCoordinator(database: database, sources: [source])
+                await warmed.indexAll(scope: .proseOnly)
+                let warmedRows = try await database.sessions()
+                XCTAssertEqual(warmedRows.count, 2)
+                try FileManager.default.removeItem(at: other)
+                let unmounted = parent.appendingPathComponent("unmounted-root")
+                try FileManager.default.moveItem(at: root, to: unmounted)
+                var failure = DiscoveryFailure(agent: source.agent, root: root, path: alias.path,
+                    message: "Captured ancestor changed", requestedScopePath: root.path)
+                failure.origin = .link
+                failure.evidence = .changedLink(.init(capturedTarget: TraceFileIO.canonicalPath(capturedTarget.path), currentTarget: nil, currentState: .unavailable))
+                let provided = failure
+                source.fault.withLock { $0 = .additionalFailure(provided) }
+                let coordinator = knownOwnership ? warmed : IndexCoordinator(database: database, sources: [source])
+                _ = incremental
+                    ? await coordinator.reconcile(paths: [root.path], scope: .proseOnly, activity: .fileChanges)
+                    : await coordinator.indexAllResult(scope: .proseOnly)
+                let retained = try await database.sessions()
+                XCTAssertEqual(retained.count, 2, "Known=\(knownOwnership), incremental=\(incremental)")
+                try FileManager.default.moveItem(at: unmounted, to: root)
+                try FileManager.default.removeItem(at: link)
+                source.fault.withLock { $0 = .none }
+                let recovered = await coordinator.indexAllResult(scope: .proseOnly)
+                XCTAssertEqual(recovered.failedFiles, 0)
+                let final = try await database.sessions()
+                XCTAssertTrue(final.isEmpty, "Known=\(knownOwnership), incremental=\(incremental)")
+            }
         }
     }
 
@@ -10231,7 +10326,7 @@ private final class OrdinaryDiscoveryFailureSource: SessionSource {
 
 
 private final class ProvenanceRaceSource: SessionSource {
-    enum Fault: Sendable { case none, replaceWithLink(URL, URL), externalFailure(URL, URL), providedFailure(DiscoveryFailure), declared([DiscoveredSourceFile]), mutation(@Sendable () throws -> Void) }
+    enum Fault: Sendable { case none, replaceWithLink(URL, URL), externalFailure(URL, URL), providedFailure(DiscoveryFailure), additionalFailure(DiscoveryFailure), declared([DiscoveredSourceFile]), mutation(@Sendable () throws -> Void) }
     let base: ClaudeCodeSource
     let fault = OSAllocatedUnfairLock<Fault>(initialState: .none)
     init(root: URL) { base = ClaudeCodeSource(roots: [root]) }
@@ -10253,6 +10348,9 @@ private final class ProvenanceRaceSource: SessionSource {
                 message: "External source discovery fault", requestedScopePath: scope.path)])
         case let .providedFailure(failure):
             return .init(files: result.files, failures: [failure])
+        case let .additionalFailure(failure):
+            // Keep real discovery failures, such as a missing root, beside the provided one.
+            return .init(files: result.files, failures: result.failures + [failure])
         case let .declared(files):
             return .init(files: files)
         case let .mutation(change):

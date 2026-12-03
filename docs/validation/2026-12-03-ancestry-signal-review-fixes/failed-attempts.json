@@ -1,0 +1,45 @@
+{
+  "policy": "Expected before-fix failures are recorded under verification.json; development and invocation failures are retained here.",
+  "attempts": [
+    {
+      "attempt": "python-suite-discovery-1",
+      "exitCode": 1,
+      "command": [
+        "env",
+        "LC_ALL=en_US.UTF-8",
+        "/opt/homebrew/opt/python@3.13/bin/python3.13",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-t",
+        "."
+      ],
+      "disposition": "Invocation error: Tests/Scripts is not a package, so -t . made the start directory unimportable. Re-run without -t."
+    },
+    {
+      "attempt": "python-suite-2",
+      "exitCode": 1,
+      "executedTests": 390,
+      "errors": 1,
+      "disposition": "Environment: test_real_sqlite_overlay_preparation_and_upgrade_are_exact_and_idempotent could not read Vendor/GRDB.swift/SQLiteCustom/src because the new worktree had not initialized nested submodules. After git submodule update --init --recursive the test passed alone and in the final 390-test run."
+    },
+    {
+      "attempt": "python-followup-before-fix-1",
+      "exitCode": 1,
+      "disposition": "Fixture structure: subTest swallowed the first wrapped PreparationError and the following assertion raised AttributeError, hiding the other three subtests. The subTest now encloses each iteration; assertions are unchanged. The corrected before-fix run is recorded in verification.json."
+    },
+    {
+      "attempt": "swift-debug-build-before-fix-1",
+      "exitCode": 65,
+      "disposition": "Fixture compile error: await inside XCTAssert autoclosures in testMissingRootRetainsExternalRowsUntilRecovery. Bound the awaited reads to locals in both the reduced and full test files; no production change."
+    },
+    {
+      "attempt": "swift-layout-supplement-1",
+      "exitCode": 127,
+      "disposition": "Invocation error: env -u options followed a variable assignment, so env tried to execute -u. Re-run with options first."
+    }
+  ]
+}

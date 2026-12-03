@@ -1,0 +1,15 @@
+{
+  "candidate": "c9e5cc94aa56ae96d9f3335e78555da9cda3fd25",
+  "base": "1f8da3ccca27b9fe12e1d49ebe4499d805ea13a5",
+  "count": 5,
+  "selection": "Every file changed from the base by the candidate code commits. Unchanged inputs are covered by PR #127 source-hashes.json.",
+  "hashDefinition": "SHA-256 of committed bytes at the candidate, sorted repository-relative POSIX keys, each checked against the tested checkout.",
+  "allVerified": true,
+  "sourceHashes": {
+    "Scripts/benchmark_workload_bundle.py": "a459c720617a18a5214bd901442f8cef928877670106499acca4100f66ae1959",
+    "Sources/TraceCore/SessionSource.swift": "3b1bbcc4e566632adeda72d66d1ff1330532bc73379e3efbc1db664f055b0993",
+    "Tests/Scripts/test_ancestry_signal_followup.py": "6f87362ecfd0e8237e2a4c99154ee842ad229d3864cdd2ef0cac7006fa17d0cd",
+    "Tests/TraceCoreTests/IndexingRegressionTests.swift": "8e99e3ee899aca227cedcbb8b4982566f46bb96b2a40559358b11a63a16ce31f",
+    "docs/adapter-discovery-and-measurement.md": "10d4b7a4449ea2de72ab719c06881972af66f108ccbf496d2ff01047a6d1e9dd"
+  }
+}
