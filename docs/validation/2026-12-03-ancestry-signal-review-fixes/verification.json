@@ -1,0 +1,206 @@
+{
+  "candidate": "c9e5cc94aa56ae96d9f3335e78555da9cda3fd25",
+  "base": "1f8da3ccca27b9fe12e1d49ebe4499d805ea13a5",
+  "reviewedPR127Head": "94b21f0b953bfe345110ca86e3dcb66c10a38dc0",
+  "environment": {
+    "macOS": "27.0.1",
+    "arch": "arm64",
+    "xcode": "Xcode 27.2 (27B52)",
+    "python": "3.13.18",
+    "locale": "en_US"
+  },
+  "checks": {
+    "python-followup-before-fix": {
+      "command": [
+        "env",
+        "LC_ALL=en_US.UTF-8",
+        "/opt/homebrew/opt/python@3.13/bin/python3.13",
+        "-B",
+        "-m",
+        "unittest",
+        "Tests/Scripts/test_ancestry_signal_followup.py"
+      ],
+      "tree": "base production bytes plus new and tightened tests",
+      "exitCode": 1,
+      "executedTests": 22,
+      "failures": 8,
+      "errors": 4,
+      "log": "/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/python-before.txt",
+      "expected": "Every new regression fails against reviewed code: four raw-interruption subtests error with a wrapped PreparationError citing evidence saved signal handlers; the remaining eight fail their assertions. The tightened PreparationError assertion in test_partial_installation_restores_all_handlers_and_mask already passed and is a strictness change, not a reproduced defect."
+    },
+    "python-followup-after-fix": {
+      "command": [
+        "env",
+        "LC_ALL=en_US.UTF-8",
+        "/opt/homebrew/opt/python@3.13/bin/python3.13",
+        "-B",
+        "-m",
+        "unittest",
+        "Tests/Scripts/test_ancestry_signal_followup.py"
+      ],
+      "exitCode": 0,
+      "executedTests": 22,
+      "failures": 0,
+      "errors": 0,
+      "log": "/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/python-after.txt"
+    },
+    "python-script-suite": {
+      "command": [
+        "env",
+        "LC_ALL=en_US.UTF-8",
+        "/opt/homebrew/opt/python@3.13/bin/python3.13",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "Tests/Scripts",
+        "-p",
+        "test_*.py"
+      ],
+      "exitCode": 0,
+      "executedTests": 390,
+      "failures": 0,
+      "errors": 0,
+      "log": "/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/python-suite.txt"
+    },
+    "swift-debug-build-before-fix": {
+      "command": [
+        "env",
+        "LC_ALL=en_US.UTF-8",
+        "xcodebuild",
+        "build-for-testing",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "Trace",
+        "-configuration",
+        "Debug",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryDebug",
+        "-skip-testing:TraceUITests",
+        "-skip-testing:TracePerformanceTests"
+      ],
+      "tree": "reviewed SessionSource.swift; new tests except testAncestryWalkRejectsUnusableAnchors, which requires the new signature",
+      "exitCode": 0,
+      "log": "/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/swift-before-build.txt"
+    },
+    "swift-tests-before-fix": {
+      "command": [
+        "env",
+        "LC_ALL=en_US.UTF-8",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/temporary",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/ancestry-signal-review-fixes/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/ancestry-signal-review-fixes/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testHigherMissingAncestryRequiresAvailableDirectoryAnchor,TraceCoreTests.IndexingRegressionTests/testUnavailableLeafReturnsBeforeAncestryWalk,TraceCoreTests.IndexingRegressionTests/testMissingRootRetainsExternalRowsUntilRecovery",
+        "/Volumes/Pro2T/TraceWorktrees/ancestry-signal-review-fixes/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "exitCode": 1,
+      "executedTests": 3,
+      "failures": 1,
+      "log": "/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/swift-before-tests.txt",
+      "expected": "missing-root mode reports missing instead of unavailable. testMissingRootRetainsExternalRowsUntilRecovery passes before the fix: the root missing-root discovery failure already fences reconciliation, so the walk bound is defense in depth. testUnavailableLeafReturnsBeforeAncestryWalk passes before and after; it relabels existing early-return coverage."
+    },
+    "swift-debug-build": {
+      "command": [
+        "env",
+        "LC_ALL=en_US.UTF-8",
+        "xcodebuild",
+        "build-for-testing",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "Trace",
+        "-configuration",
+        "Debug",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryDebug",
+        "-skip-testing:TraceUITests",
+        "-skip-testing:TracePerformanceTests"
+      ],
+      "exitCode": 0,
+      "log": "/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/swift-after-build.txt"
+    },
+    "swift-core-classes": {
+      "command": [
+        "env",
+        "LC_ALL=en_US.UTF-8",
+        "TRACE_TEST_FIXTURE_ROOT=/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/temporary",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/ancestry-signal-review-fixes/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/ancestry-signal-review-fixes/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests,TraceCoreTests.SessionFileSafetyTests,TraceCoreTests.SessionMetadataTests,TraceCoreTests.FSEventsWatcherTests,TraceCoreTests.SidecarDependencyTests",
+        "/Volumes/Pro2T/TraceWorktrees/ancestry-signal-review-fixes/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "exitCode": 0,
+      "executedTests": 429,
+      "skippedTests": 1,
+      "failures": 0,
+      "log": "/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/swift-after-tests.txt",
+      "skipped": "testPrivateVarConfiguredRootKeepsDatabaseIdentityDuringIndexing: the fixture root is not exposed through /private/var. Covered by the layout supplement."
+    },
+    "swift-layout-supplement": {
+      "command": [
+        "env",
+        "-u",
+        "TRACE_TEST_FIXTURE_ROOT",
+        "-u",
+        "TMPDIR",
+        "LC_ALL=en_US.UTF-8",
+        "DYLD_FRAMEWORK_PATH=/Volumes/Pro2T/TraceWorktrees/ancestry-signal-review-fixes/build/AdapterDiscoveryDebug/Build/Products/Debug:/Volumes/Pro2T/TraceWorktrees/ancestry-signal-review-fixes/build/AdapterDiscoveryDebug/Build/Products/Debug/PackageFrameworks",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+        "-XCTest",
+        "TraceCoreTests.IndexingRegressionTests/testPrivateVarConfiguredRootKeepsDatabaseIdentityDuringIndexing,TraceCoreTests.IndexingRegressionTests/testFailedOrdinaryAdmissionThroughConfiguredAliasDoesNotCreateLeafLinkHistory,TraceCoreTests.IndexingRegressionTests/testConfiguredAliasStillPreservesCapturedLeafLinkTarget,TraceCoreTests.IndexingRegressionTests/testKnownLexicalAdmissionFailureDoesNotBlockSiblingDeletion,TraceCoreTests.IndexingRegressionTests/testOrdinaryDiscoveryFailureDoesNotFenceUnrelatedExternalDeletion",
+        "/Volumes/Pro2T/TraceWorktrees/ancestry-signal-review-fixes/build/AdapterDiscoveryDebug/Build/Products/Debug/TraceCoreTests.xctest"
+      ],
+      "exitCode": 0,
+      "executedTests": 5,
+      "skippedTests": 0,
+      "failures": 0,
+      "log": "/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/swift-layout-supplement.txt"
+    },
+    "swift-release-build": {
+      "command": [
+        "env",
+        "LC_ALL=en_US.UTF-8",
+        "xcodebuild",
+        "build",
+        "-project",
+        "Trace.xcodeproj",
+        "-scheme",
+        "Trace",
+        "-configuration",
+        "Release",
+        "-destination",
+        "platform=macOS,arch=arm64",
+        "-derivedDataPath",
+        "build/AdapterDiscoveryRelease"
+      ],
+      "exitCode": 0,
+      "log": "/Volumes/Pro2T/TraceValidation/ancestry-signal-review-fixes/swift-release-build.txt"
+    },
+    "whitespace": {
+      "command": [
+        "git",
+        "diff",
+        "--check",
+        "1f8da3ccca27b9fe12e1d49ebe4499d805ea13a5",
+        "c9e5cc94aa56ae96d9f3335e78555da9cda3fd25"
+      ],
+      "exitCode": 0
+    }
+  },
+  "omitted": [
+    "UI tests",
+    "App recovery and Release Core XCTest runs",
+    "three Release benchmark comparison pairs against 61c00de",
+    "ownership repetitions",
+    "signing, network-surface and external-client checks"
+  ],
+  "performanceClaim": "none: test durations are not performance samples and no local 10% acceptance is claimed"
+}
