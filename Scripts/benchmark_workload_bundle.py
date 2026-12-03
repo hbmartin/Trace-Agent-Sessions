@@ -310,9 +310,10 @@ class _Signals(_ReportingOwner):
         self.previous = {}
 
     def remember(self, error, phase=None):
-        if self.first is None and isinstance(error, (KeyboardInterrupt, SystemExit)):
-            self.first = error
-            self.signal_phase = phase or self.phase
+        interruption = error.interruption if isinstance(error, PreparationError) else error
+        if self.first is None and isinstance(interruption, (KeyboardInterrupt, SystemExit)):
+            self.first = interruption
+            self.signal_phase = getattr(error, 'interruption_phase', None) or phase or self.phase
             self._context.interruption_phase = self.signal_phase
         self._context.failed(error, phase or (self.signal_phase if error is self.first else None))
 
@@ -326,27 +327,49 @@ class _Signals(_ReportingOwner):
         if self.first is not None:
             raise self.first
 
-    def _restore_handlers(self):
-        errors = []
-        for signum, handler in self.previous.items():
+    def _restore_handlers(self, record):
+        for _ in range(2):
+            if not self.previous:
+                return
+            for signum, handler in tuple(self.previous.items()):
+                try:
+                    signal.signal(signum, handler)
+                except BaseException as error:
+                    record(('handler restoration', signum), error)
+                else:
+                    del self.previous[signum]
+        # A setter can raise after changing the handler. Check only the saved
+        # handlers for which neither attempt returned successfully.
+        for signum, handler in tuple(self.previous.items()):
             try:
-                signal.signal(signum, handler)
+                if signal.getsignal(signum) != handler:
+                    raise RuntimeError('Could not restore ' + signal.Signals(signum).name + ' handler')
             except BaseException as error:
-                errors.append(error)
-        return errors
+                if isinstance(error, (KeyboardInterrupt, SystemExit)):
+                    record(('handler verification', signum), error)
+                    error = RuntimeError('Could not verify ' + signal.Signals(signum).name + ' handler')
+                record(('handler verification', signum), error)
+            else:
+                del self.previous[signum]
 
     def _change_handlers(self, install):
         if threading.current_thread() is not threading.main_thread():
             return
-        old, errors, restored = None, [], False
+        phase = 'signal handler installation' if install else 'signal handler restoration'
+        signums = {signal.SIGINT, signal.SIGTERM}
+        old_mask, errors = None, {}
+
+        def record(operation, error):
+            errors.setdefault((operation, type(error), repr(error)), error)
+            self.remember(error, phase=phase)
+
         try:
             # Capture before mutation, including a blocking call that may raise.
-            old = signal.pthread_sigmask(signal.SIG_BLOCK, [])
-            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+            old_mask = signal.pthread_sigmask(signal.SIG_BLOCK, [])
+            signal.pthread_sigmask(signal.SIG_BLOCK, signums)
             if install:
-                previous = {signum: signal.getsignal(signum) for signum in [signal.SIGINT, signal.SIGTERM]}
-                # A handler installed outside Python reads as None and cannot be
-                # put back. Refuse before changing any handler or the export.
+                previous = {signum: signal.getsignal(signum) for signum in (signal.SIGINT, signal.SIGTERM)}
+                # A handler installed outside Python reads as None and cannot be restored.
                 foreign = [signal.Signals(signum).name for signum, handler in previous.items() if handler is None]
                 if foreign:
                     raise RuntimeError('Signal handlers not installed from Python cannot be restored: '
@@ -355,34 +378,40 @@ class _Signals(_ReportingOwner):
                 for signum in self.previous:
                     signal.signal(signum, self.collect)
         except BaseException as error:
-            errors.append(error)
+            record('transition', error)
         finally:
-            if not install or errors:
-                restored = True
-                errors.extend(self._restore_handlers())
-            if old is not None:
+            restore_handlers = not install or bool(errors)
+            if restore_handlers:
+                self._restore_handlers(record)
+            if old_mask is not None:
                 try:
-                    signal.pthread_sigmask(signal.SIG_SETMASK, old)
+                    signal.pthread_sigmask(signal.SIG_SETMASK, old_mask)
                 except BaseException as error:
-                    errors.append(error)
-                    # Failed entry never leaves its successfully installed
-                    # collectors behind, even when unmasking was the failure.
-                    if install and not restored:
-                        errors.extend(self._restore_handlers())
+                    record('mask restoration', error)
+                    if not restore_handlers:
+                        # Unmasking can raise after changing the mask. Block again
+                        # while undoing the just-installed handlers.
+                        try:
+                            signal.pthread_sigmask(signal.SIG_BLOCK, signums)
+                        except BaseException as blocking_error:
+                            record('mask block before unwind', blocking_error)
+                        self._restore_handlers(record)
                     try:
-                        signal.pthread_sigmask(signal.SIG_SETMASK, old)
-                    except BaseException as error:
-                        errors.append(error)
+                        signal.pthread_sigmask(signal.SIG_SETMASK, old_mask)
+                    except BaseException as retry_error:
+                        record('mask restoration', retry_error)
+                        try:
+                            restored = signal.pthread_sigmask(signal.SIG_BLOCK, []) == old_mask
+                        except BaseException as inspection_error:
+                            record('mask verification', inspection_error)
+                            restored = False
+                        if not restored:
+                            record('mask verification', RuntimeError('Could not verify the restored signal mask'))
         if errors:
-            self.phase = 'signal handler installation' if install else 'signal handler restoration'
-            for error in errors:
-                self.remember(error, phase=self.phase)
-            faults = [error for error in errors if not isinstance(error, (KeyboardInterrupt, SystemExit))]
+            self.phase = phase
+            faults = [error for error in errors.values() if not isinstance(error, (KeyboardInterrupt, SystemExit))]
             if not faults:
-                # An interruption alone stays an interruption: an `except Exception`
-                # caller must not swallow it. The caller re-raises the first one.
-                raise errors[0]
-            # Handler and mask failures are process state with no on-disk evidence.
+                raise next(iter(errors.values()))
             raise _extend_failure(faults[0], faults[1:], None, self.first,
                                   **self.failure_context()) from faults[0]
 
@@ -808,16 +837,29 @@ def commit_preparation(root, outputs, bundle, receipt, *, name, requires_manifes
     except BaseException as error:
         if error is not failure:
             signals.phase = 'signal handler restoration' if entered else 'signal handler installation'
-        signals._context.failed(error)
-        if failure is not None and error is not failure:
-            evidence = failure.journal if isinstance(failure, PreparationError) else Path(root) / _LOCK_NAME
-            failure = _extend_failure(failure, [error], evidence,
-                                      signals.first, **signals.failure_context())
-        elif failure is None and signals.settlement_outcome is not None:
-            failure = _extend_failure(error, [], Path(root) / _LOCK_NAME,
-                                      signals.first, **signals.failure_context())
-        else:
-            failure = error
+            signals.remember(error)
+            if not entered:
+                if isinstance(error, (KeyboardInterrupt, SystemExit)):
+                    raise signals.first
+                raise
+            if isinstance(error, (KeyboardInterrupt, SystemExit)):
+                if failure is None and signals.first is error:
+                    # An interruption delivered to a restored caller handler is
+                    # distinct from a signal the preparation collector observed.
+                    raise
+            else:
+                body = failure.original if isinstance(failure, PreparationError) else failure
+                interruption_only = isinstance(body, (KeyboardInterrupt, SystemExit)) and (
+                    not isinstance(failure, PreparationError) or failure.failed_phase is None)
+                evidence = failure.journal if isinstance(failure, PreparationError) else None
+                if failure is None or interruption_only:
+                    diagnostics = failure.errors if isinstance(failure, PreparationError) else []
+                    raise _extend_failure(error, diagnostics, evidence, signals.first,
+                                          **signals.failure_context()) from error
+                diagnostics = [error.original, *error.errors] if isinstance(error, PreparationError) else [error]
+                evidence = evidence if isinstance(failure, PreparationError) else Path(root) / _LOCK_NAME
+                raise _extend_failure(failure, diagnostics, evidence, signals.first,
+                                      **signals.failure_context()) from error
     # A collector may run between the body check and __exit__. Teardown must
     # finish before selecting the outcome, on failure as well as success.
     if signals.first is not None:
@@ -1283,27 +1325,33 @@ class _Preparation(_ReportingOwner):
         _append_event(self.event_fd, {'settled': 'rolled-back', 'preInstall': True})
 
     def rollback(self):
-        # Rollback faults are not failures of the phase that was interrupted.
         self.phase = 'rollback'
         errors = list(self.conflicts)
+        if errors:
+            self._context.failed(errors[0])
+
+        def report(error):
+            self.signals.remember(error)
+            errors.append(repr(error) if isinstance(error, BaseException) else error)
+
         for record in reversed(self.attempted):
             try:
                 error = self.rollback_record(record, errors)
                 if error is not None:
-                    errors.append(error)
+                    report(error)
             except BaseException as error:
-                self.signals.remember(error); errors.append(repr(error))
+                report(error)
         try:
             self.retained_directories = _retain_created_directories(self.directories, self.history)
             if not errors:
                 if self.owns_pending():
                     self.settle('rolled-back')
                 elif self.published:
-                    errors.append('Pending journal ownership changed during rollback')
+                    report('Pending journal ownership changed during rollback')
                 elif self.activation_attempted:
                     self.restore_preinstall_coordination()
         except BaseException as error:
-            self.signals.remember(error); errors.append(repr(error))
+            report(error)
         return errors + [repr(error) for error in self.rollback_evidence_errors]
 
     def require_completion_context(self, value):
