@@ -72,19 +72,15 @@ private func fileLinkEvidence(at path: String) -> DiscoveryFailureEvidence {
 // never climbs past the source root: a missing root, such as an unmounted
 // volume, is unavailable ancestry rather than proof that the file was deleted.
 func confirmedMissingAncestry(
-    at path: String, identity: TraceFileIO.CanonicalPath, root: URL,
+    at path: String, identity: TraceFileIO.CanonicalPath, root: SourceRoot, context: SourceRootPathContext,
     attributes: (String) throws -> [FileAttributeKey: Any] = { try FileManager.default.attributesOfItem(atPath: $0) }
 ) -> Bool {
-    let lexicalRoot = root.standardizedFileURL.path
-    let roots = Set([lexicalRoot, TraceFileIO.canonicalPath(lexicalRoot).path])
-    func withinRoot(_ candidate: String) -> Bool {
-        roots.contains { candidate == $0 || candidate.hasPrefix($0 == "/" ? "/" : $0 + "/") }
-    }
+    guard path.hasPrefix("/"), root.lexicalDiscoveryScope(path, in: context) != nil else { return false }
     var ancestor = (path as NSString).deletingLastPathComponent
-    while withinRoot(ancestor) {
+    while !ancestor.isEmpty, let scope = root.lexicalDiscoveryScope(ancestor, in: context) {
         switch discoveryAdmissionStatus(at: ancestor, attributes: attributes) {
         case .missing:
-            guard !roots.contains(ancestor) else { return false }
+            guard !scope.relativeScope.isRoot else { return false }
             let parent = (ancestor as NSString).deletingLastPathComponent
             guard parent != ancestor, !parent.isEmpty else { return false }
             ancestor = parent
@@ -104,8 +100,8 @@ func confirmedMissingAncestry(
 }
 
 private func changedLinkEvidence(
-    capturedTarget: TraceFileIO.CanonicalPath, at path: String, root: URL,
-    currentIdentity: TraceFileIO.CanonicalPath? = nil
+    capturedTarget: TraceFileIO.CanonicalPath, at path: String, root: SourceRoot,
+    context: SourceRootPathContext, currentIdentity: TraceFileIO.CanonicalPath? = nil
 ) -> DiscoveryFailureEvidence {
     guard case let .fileLink(target, state) = fileLinkEvidence(at: path) else { preconditionFailure() }
     if let target { return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: target, currentState: state)) }
@@ -125,7 +121,8 @@ private func changedLinkEvidence(
         let parent = (current.path as NSString).deletingLastPathComponent
         let parentStatus = discoveryAdmissionStatus(at: parent)
         guard parentStatus.type == .typeDirectory else {
-            let confirmedMissing = status == .missing && confirmedMissingAncestry(at: path, identity: current, root: root)
+            let confirmedMissing = status == .missing
+                && confirmedMissingAncestry(at: path, identity: current, root: root, context: context)
             return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil,
                 currentState: confirmedMissing ? .missing : .unavailable))
         }
@@ -135,7 +132,9 @@ private func changedLinkEvidence(
     }
 }
 
-private func revalidatedLinkFailure(_ failure: DiscoveryFailure) -> DiscoveryFailure {
+private func revalidatedLinkFailure(
+    _ failure: DiscoveryFailure, root: SourceRoot, context: SourceRootPathContext
+) -> DiscoveryFailure {
     var result = failure
     switch failure.evidence {
     case .unknown: break
@@ -143,7 +142,8 @@ private func revalidatedLinkFailure(_ failure: DiscoveryFailure) -> DiscoveryFai
         if failure.evidence != fileLinkEvidence(at: failure.path) { result.evidence = .unknown }
     case let .changedLink(evidence):
         // A second retarget must not erase the captured identity.
-        result.evidence = changedLinkEvidence(capturedTarget: evidence.capturedTarget, at: failure.path, root: failure.root)
+        result.evidence = changedLinkEvidence(capturedTarget: evidence.capturedTarget, at: failure.path,
+            root: root, context: context)
     }
     return result
 }
@@ -328,7 +328,7 @@ func verifiedDiscoveryResult(
         }
         rebased.evidence = failure.evidence
         rebased.origin = failure.origin
-        return revalidatedLinkFailure(rebased)
+        return revalidatedLinkFailure(rebased, root: root, context: capturedContext)
     }
     var qualifiedFailures = normalizedDiscoveryFailures(failures, for: root, in: capturedContext).filter { failure in
         scannedScopes.contains { $0.intersects(failure.relativeScope) }
@@ -342,7 +342,8 @@ func verifiedDiscoveryResult(
             if file.agent == agent, acceptsRoot(file.root, path: file.discoveryPath),
                let lexical = root.lexicalDiscoveryScope(file.discoveryPath, in: capturedContext),
                scannedScopes.contains(where: { $0.intersects(lexical.relativeScope) }) {
-                qualifiedFailures.append(.init(failure: revalidatedLinkFailure(failure), scope: lexical))
+                let revalidated = revalidatedLinkFailure(failure, root: root, context: capturedContext)
+                qualifiedFailures.append(.init(failure: revalidated, scope: lexical))
             } else if file.agent == agent, sameRoot(file.root),
                       scopes.contains(where: { $0.relativeScope.isRoot }) {
                 // A wrapper can lose lexical origin as well as failure metadata.
@@ -423,7 +424,8 @@ func verifiedDiscoveryResult(
                     // A regular leaf can still be reached through a retargeted
                     // ancestor. Keep both captured and current target identities.
                     failedAdmissionProbe?(file.discoveryPath, currentIdentity)
-                    failure.evidence = changedLinkEvidence(capturedTarget: file.canonicalPath, at: file.discoveryPath, root: root.url, currentIdentity: currentIdentity)
+                    failure.evidence = changedLinkEvidence(capturedTarget: file.canonicalPath, at: file.discoveryPath,
+                        root: root, context: capturedContext, currentIdentity: currentIdentity)
                 }
                 qualifiedFailures.append(.init(failure: failure, scope: fileScope))
                 continue

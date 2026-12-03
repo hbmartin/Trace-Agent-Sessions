@@ -712,25 +712,29 @@ The timeout fixture reports failed startup readiness as a distinct RuntimeError.
 Its bounded readiness and kill/reap cleanup remain separate from the expected
 workload timeout assertion.
 
-### Ancestry bound and signal reporting review follow-up
+### Ancestry bounds and signal reporting
 
-The ancestry walk stops at the source root. A missing root, such as an unmounted
-volume, is unavailable ancestry rather than proof that a descendant was deleted,
-and a leaf outside the root's lexical or canonical spelling cannot reach the walk.
-The root's own missing-root discovery failure still fences reconciliation; this
-bound keeps the changed-link evidence conservative on its own. A mount point
-inside the root that unmounts and leaves an empty directory behind is not
-distinguished from a real directory anchor.
+The ancestry walk uses the captured discovery context, including the frozen scan
+root and the volume's case policy. It stops at the root if the root is missing and
+only reads paths that qualify as members of the captured root. If the configured
+alias disappears or is repointed while the frozen scan root is still available,
+an available ancestor in that scan root can still prove the leaf is absent. The
+root's own missing-root discovery failure independently fences reconciliation.
+An unmounted interior mount point that leaves an empty directory behind can still
+look like a directory anchor.
 
-An interruption during signal handler entry or exit stays a `KeyboardInterrupt`
-or `SystemExit` once handlers and the mask are restored; it is no longer wrapped
-in a `PreparationError`. Genuine handler or mask faults remain the primary failure,
-with the first signal as the interruption, and carry no on-disk evidence location.
-A handler installed outside Python, which cannot be restored, is refused before
-any handler or export changes. Each restoration fault is reported once.
+A sole interruption during signal handler entry or exit is re-raised as the
+original `KeyboardInterrupt` or `SystemExit` once handlers and the mask are
+restored. This includes exit after a successful commit. Signals collected during
+preparation still carry structured settlement information when available. If a
+handler or mask fault follows a pure interruption, the fault is primary and the
+first signal is recorded separately. An earlier operation fault stays primary.
+Only unresolved restoration steps are retried, and repeated reports of the same
+fault appear once. A handler that Python cannot restore is refused before any
+handler or export changes.
 
-Cleanup and rollback faults keep their own operation labels when an interruption
-preceded them: `directory descriptor cleanup` and `rollback`. Failures after
-initial verification are labeled `verification` or `preparation setup`. Read-only
-verification messages omit publication and synchronization states, and a single
-cleanup fault is not repeated as its own diagnostic.
+Descriptor cleanup and rollback faults keep their operation labels when an
+interruption preceded them. This includes rollback conflicts that retain evidence
+and block export verification. Failures after initial verification are labeled
+`verification` or `preparation setup`. Read-only verification messages omit
+publication and synchronization states.

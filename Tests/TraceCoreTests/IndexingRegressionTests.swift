@@ -36,9 +36,12 @@ final class IndexingRegressionTests: XCTestCase {
     // race that read. Each unusable anchor keeps its real state while the leaf and
     // its intermediates report ENOENT. Only a directory anchor inside the root proves absence.
     func testAncestryWalkRejectsUnusableAnchors() throws {
-        for mode in ["directory", "file-alias", "loop", "unavailable", "missing-root", "outside-root"] {
+        for mode in ["directory", "file-alias", "loop", "unavailable", "missing-root", "outside-root", "alternate-case"] {
             let parent = try directory(), rootURL = parent.appendingPathComponent("root")
             try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
+            let root = SourceRoot(agent: .claudeCode, url: rootURL, isDefault: false,
+                frozenScanURL: rootURL, frozenCaseSensitive: false)
+            let context = SourceRootPathContext(scanPath: root.scanPath, configuredComponents: rootURL.pathComponents)
             let anchor = rootURL.appendingPathComponent("anchor"), file = parent.appendingPathComponent("file.txt")
             try Data().write(to: file)
             switch mode {
@@ -47,17 +50,24 @@ final class IndexingRegressionTests: XCTestCase {
             case "missing-root": try FileManager.default.removeItem(at: rootURL)
             default: try FileManager.default.createDirectory(at: anchor, withIntermediateDirectories: true)
             }
-            let base = mode == "outside-root" ? parent.appendingPathComponent("elsewhere") : anchor
+            let base: URL
+            switch mode {
+            case "alternate-case": base = parent.appendingPathComponent("ROOT/anchor")
+            case "outside-root": base = parent.appendingPathComponent("root-neighbor")
+            default: base = anchor
+            }
             let deep = base.appendingPathComponent("deep"), path = deep.appendingPathComponent("a.jsonl").path
             let missing: Set<String> = [path, deep.path]
             let unavailable: Set<String> = mode == "unavailable" ? [anchor.path] : []
             let attributes: (String) throws -> [FileAttributeKey: Any] = { candidate in
                 if missing.contains(candidate) { throw NSError(domain: NSPOSIXErrorDomain, code: Int(ENOENT)) }
                 if unavailable.contains(candidate) { throw NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES)) }
+                if mode == "alternate-case", candidate == base.path { return [.type: FileAttributeType.typeDirectory] }
+                if mode == "outside-root" { XCTFail("An out-of-root ancestor was read: \(candidate)") }
                 return try FileManager.default.attributesOfItem(atPath: candidate)
             }
-            XCTAssertEqual(confirmedMissingAncestry(at: path, identity: TraceFileIO.canonicalPath(path), root: rootURL,
-                attributes: attributes), mode == "directory", mode)
+            XCTAssertEqual(confirmedMissingAncestry(at: path, identity: TraceFileIO.canonicalPath(path), root: root,
+                context: context, attributes: attributes), ["directory", "alternate-case"].contains(mode), mode)
         }
     }
 
@@ -93,21 +103,58 @@ final class IndexingRegressionTests: XCTestCase {
         return evidence
     }
 
+    private func makeExternalAncestryFixture(in root: URL) throws -> (
+        subtree: URL, nestedLink: URL, siblingLink: URL, capturedTarget: URL, unrelatedTarget: URL
+    ) {
+        let parent = root.deletingLastPathComponent()
+        let subtree = root.appendingPathComponent("link"), deep = subtree.appendingPathComponent("deep")
+        try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
+        let captured = parent.appendingPathComponent("captured.txt"), unrelated = parent.appendingPathComponent("unrelated.txt")
+        for (target, id) in [(captured, "captured"), (unrelated, "unrelated")] {
+            let record = line(1).replacingOccurrences(of: "\"sessionId\":\"session\"", with: "\"sessionId\":\"\(id)\"")
+            try Data(record.utf8).write(to: target)
+        }
+        let nested = deep.appendingPathComponent("a.jsonl"), sibling = root.appendingPathComponent("b.jsonl")
+        try FileManager.default.createSymbolicLink(at: nested, withDestinationURL: captured)
+        try FileManager.default.createSymbolicLink(at: sibling, withDestinationURL: unrelated)
+        return (subtree, nested, sibling, captured, unrelated)
+    }
+
+    func testConfiguredAliasChangeKeepsFrozenAncestryForReconciliation() async throws {
+        for repoint in [false, true] {
+            let parent = try directory(), configured = parent.appendingPathComponent("configured")
+            let scan = parent.appendingPathComponent("scan"), replacement = parent.appendingPathComponent("replacement")
+            let fixture = try makeExternalAncestryFixture(in: scan)
+            try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: configured, withDestinationURL: scan)
+            let source = ProvenanceRaceSource(root: configured)
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let coordinator = IndexCoordinator(database: database, sources: [source])
+            await coordinator.indexAll(scope: .proseOnly)
+            let initial = try await database.sessions()
+            let captured = TraceFileIO.canonicalPath(fixture.capturedTarget.path).path
+            let unrelated = TraceFileIO.canonicalPath(fixture.unrelatedTarget.path).path
+            XCTAssertEqual(Set(initial.map(\.sourcePath)), Set([captured, unrelated]))
+            try FileManager.default.removeItem(at: fixture.siblingLink)
+            source.fault.withLock { $0 = .mutation {
+                try FileManager.default.removeItem(at: configured)
+                if repoint { try FileManager.default.createSymbolicLink(at: configured, withDestinationURL: replacement) }
+                try FileManager.default.removeItem(at: fixture.subtree)
+            } }
+            let result = await coordinator.indexAllResult(scope: .proseOnly)
+            let remaining = try await database.sessions()
+            XCTAssertEqual(result.failedFiles, 1, "Repoint=\(repoint)")
+            XCTAssertEqual(remaining.map(\.sourcePath), [captured], "Repoint=\(repoint)")
+        }
+    }
+
     // An unmounted volume removes the source root itself. Its missing-root failure
     // and an in-flight changed-link failure together must not prove deletion.
     func testMissingRootRetainsExternalRowsUntilRecovery() async throws {
         for incremental in [false, true] {
             for knownOwnership in [false, true] {
                 let parent = try directory(), root = parent.appendingPathComponent("root")
-                let link = root.appendingPathComponent("link"), deep = link.appendingPathComponent("deep")
-                try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
-                let capturedTarget = parent.appendingPathComponent("captured.txt"), unrelatedTarget = parent.appendingPathComponent("unrelated.txt")
-                for (target, id) in [(capturedTarget, "captured"), (unrelatedTarget, "unrelated")] {
-                    try Data(line(1).replacingOccurrences(of: "\"sessionId\":\"session\"", with: "\"sessionId\":\"\(id)\"").utf8).write(to: target)
-                }
-                let alias = deep.appendingPathComponent("a.jsonl"), other = root.appendingPathComponent("b.jsonl")
-                try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: capturedTarget)
-                try FileManager.default.createSymbolicLink(at: other, withDestinationURL: unrelatedTarget)
+                let (link, alias, other, capturedTarget, _) = try makeExternalAncestryFixture(in: root)
                 let source = ProvenanceRaceSource(root: root), database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
                 let warmed = IndexCoordinator(database: database, sources: [source])
                 await warmed.indexAll(scope: .proseOnly)
@@ -143,15 +190,7 @@ final class IndexingRegressionTests: XCTestCase {
         for incremental in [false, true] {
             for knownOwnership in [false, true] {
                 let parent = try directory(), root = parent.appendingPathComponent("root")
-                let link = root.appendingPathComponent("link"), deep = link.appendingPathComponent("deep")
-                try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
-                let capturedTarget = parent.appendingPathComponent("captured.txt"), unrelatedTarget = parent.appendingPathComponent("unrelated.txt")
-                for (target, id) in [(capturedTarget, "captured"), (unrelatedTarget, "unrelated")] {
-                    try Data(line(1).replacingOccurrences(of: "\"sessionId\":\"session\"", with: "\"sessionId\":\"\(id)\"").utf8).write(to: target)
-                }
-                let alias = deep.appendingPathComponent("a.jsonl"), other = root.appendingPathComponent("b.jsonl")
-                try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: capturedTarget)
-                try FileManager.default.createSymbolicLink(at: other, withDestinationURL: unrelatedTarget)
+                let (link, alias, other, capturedTarget, unrelatedTarget) = try makeExternalAncestryFixture(in: root)
                 let source = ProvenanceRaceSource(root: root), database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
                 let warmed = IndexCoordinator(database: database, sources: [source])
                 await warmed.indexAll(scope: .proseOnly)
