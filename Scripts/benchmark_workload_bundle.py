@@ -109,7 +109,9 @@ def _failure_exit_code(code):
 
 class _InvocationContext:
     """One invocation's mutable report; errors receive independent snapshots."""
-    def __init__(self):
+    def __init__(self, operation='preparation'):
+        self.operation = operation
+        self.interruption_phase = None
         self.phase = 'setup'
         self.failed_phase = None
         self.settlement_outcome = None
@@ -120,11 +122,19 @@ class _InvocationContext:
         self.sync_steps = {}
 
     def failed(self, error, phase=None):
+        interruption = error if isinstance(error, (KeyboardInterrupt, SystemExit)) else getattr(error, 'interruption', None)
+        if interruption is not None and self.interruption_phase is None:
+            self.interruption_phase = getattr(error, 'interruption_phase', None) or phase or self.phase
+        if isinstance(error, (KeyboardInterrupt, SystemExit)) or (
+                isinstance(error, PreparationError) and error.failed_phase is None
+                and isinstance(error.original, (KeyboardInterrupt, SystemExit))):
+            return
         if self.failed_phase is None:
             self.failed_phase = getattr(error, 'failed_phase', None) or phase or self.phase
 
     def snapshot(self):
-        return dict(settlement_outcome=self.settlement_outcome,
+        return dict(operation=self.operation, interruption_phase=self.interruption_phase,
+                    settlement_outcome=self.settlement_outcome,
                     settlement_durability=self.settlement_durability,
                     publication_state=self.publication_state, sync_status=self.sync_status,
                     failed_phase=self.failed_phase, phase=self.phase,
@@ -158,8 +168,10 @@ class PreparationError(Exception):
     """Original outcome and settlement failures remain independent."""
     def __init__(self, original, errors, journal, interruption=None, *, settlement_outcome=None,
                  settlement_durability=None, publication_state=None, sync_status=None,
-                 failed_phase=None, phase=None, sync_phase=None, sync_steps=None):
+                 failed_phase=None, phase=None, sync_phase=None, sync_steps=None,
+                 operation=None, interruption_phase=None):
         self.original, self.errors, self.journal = original, list(errors), journal
+        self.operation, self.interruption_phase = operation, interruption_phase
         self.interruption = interruption
         self.settlement_outcome = settlement_outcome
         self.settlement_durability = settlement_durability
@@ -172,12 +184,19 @@ class PreparationError(Exception):
             self.exit_code = _failure_exit_code(self.interruption.code)
         else:
             self.exit_code = 128 + getattr(self.interruption, 'signum', signal.SIGINT) if self.interruption else 2
-        if settlement_outcome is not None:
+        if operation == 'verification':
+            message = 'Verification failed: ' + repr(original)
+            if errors:
+                message += '; diagnostics: ' + '; '.join(map(str, errors))
+            message += '; evidence ' + str(journal)
+        elif settlement_outcome is not None:
             label = (failed_phase + ' failure' if failed_phase else
+                     'interrupted' if isinstance(original, (KeyboardInterrupt, SystemExit)) else
                      'original failure' if settlement_outcome == 'rolled-back' else
                      'post-publication failure' if publication_state == 'published' else 'publication failure')
             message = 'Preparation ' + settlement_outcome + '; ' + label + ': ' + repr(original)
-            message += '; diagnostics: ' + '; '.join(map(str, errors))
+            if errors:
+                message += '; diagnostics: ' + '; '.join(map(str, errors))
             message += '; evidence ' + str(journal)
         elif publication_state == 'not-started':
             message = 'Activation did not start; original failure: ' + repr(original)
@@ -191,6 +210,8 @@ class PreparationError(Exception):
             message += '; evidence ' + str(journal)
         if failed_phase is not None:
             message += '; failed operation ' + failed_phase
+        if interruption_phase is not None:
+            message += '; interrupted during ' + interruption_phase
         if publication_state is not None:
             message += '; publication ' + publication_state
         if sync_status is not None:
@@ -297,45 +318,72 @@ class _Signals(_ReportingOwner):
         if self.first is None and isinstance(error, (KeyboardInterrupt, SystemExit)):
             self.first = error
             self.signal_phase = phase or self.phase
+            self._context.interruption_phase = self.signal_phase
         self._context.failed(error, phase or (self.signal_phase if error is self.first else None))
 
     def collect(self, signum, _frame):
         if self.first is None:
             self.first = PreparationInterrupted(signum)
             self.signal_phase = self.phase
+            self._context.interruption_phase = self.signal_phase
 
     def check(self):
         if self.first is not None:
             raise self.first
 
-    def __enter__(self):
+    def _restore_handlers(self):
+        errors = []
+        for signum, handler in self.previous.items():
+            try:
+                signal.signal(signum, handler)
+            except BaseException as error:
+                errors.append(error)
+        return errors
+
+    def _change_handlers(self, install):
+        if threading.current_thread() is not threading.main_thread():
+            return
+        old, errors = None, []
         try:
-            if threading.current_thread() is threading.main_thread():
-                old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
-                try:
-                    for signum in [signal.SIGINT, signal.SIGTERM]:
-                        self.previous[signum] = signal.signal(signum, self.collect)
-                finally:
-                    signal.pthread_sigmask(signal.SIG_SETMASK, old)
-            return self
+            # Capture before mutation, including a blocking call that may raise.
+            old = signal.pthread_sigmask(signal.SIG_BLOCK, [])
+            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+            if install:
+                for signum in [signal.SIGINT, signal.SIGTERM]:
+                    self.previous[signum] = signal.getsignal(signum)
+                for signum in self.previous:
+                    signal.signal(signum, self.collect)
         except BaseException as error:
-            self.phase = 'signal handler installation'
-            self.remember(error, phase=self.phase)
-            raise
+            errors.append(error)
+        finally:
+            if not install or errors:
+                errors.extend(self._restore_handlers())
+            if old is not None:
+                try:
+                    signal.pthread_sigmask(signal.SIG_SETMASK, old)
+                except BaseException as error:
+                    errors.append(error)
+                    # Failed entry never leaves its successfully installed
+                    # collectors behind, even when unmasking was the failure.
+                    if install:
+                        errors.extend(self._restore_handlers())
+                    try:
+                        signal.pthread_sigmask(signal.SIG_SETMASK, old)
+                    except BaseException as error:
+                        errors.append(error)
+        if errors:
+            self.phase = 'signal handler installation' if install else 'signal handler restoration'
+            for error in errors:
+                self.remember(error, phase=self.phase)
+            raise _extend_failure(errors[0], errors[1:], 'saved signal handlers', self.first,
+                                  **self.failure_context()) from errors[0]
+
+    def __enter__(self):
+        self._change_handlers(True)
+        return self
 
     def __exit__(self, *_):
-        try:
-            if self.previous:
-                old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
-                try:
-                    for signum, handler in self.previous.items():
-                        signal.signal(signum, handler)
-                finally:
-                    signal.pthread_sigmask(signal.SIG_SETMASK, old)
-        except BaseException as error:
-            self.phase = 'signal handler restoration'
-            self.remember(error, phase=self.phase)
-            raise
+        self._change_handlers(False)
 
 
 
@@ -447,10 +495,13 @@ def _paths(root, name):
 
 def _extend_failure(original, errors, journal, interruption=None, *, settlement_outcome=None,
                     settlement_durability=None, publication_state=None, sync_status=None,
-                    failed_phase=None, phase=None, sync_phase=None, sync_steps=None):
+                    failed_phase=None, phase=None, sync_phase=None, sync_steps=None,
+                    operation=None, interruption_phase=None):
     """Extend diagnostics without nesting away the original operation outcome."""
     if isinstance(original, PreparationError):
         interruption = interruption or original.interruption
+        operation = operation or original.operation
+        interruption_phase = interruption_phase or original.interruption_phase
         settlement_outcome = settlement_outcome or original.settlement_outcome
         settlement_durability = settlement_durability or original.settlement_durability
         publication_state = publication_state or original.publication_state
@@ -470,7 +521,8 @@ def _extend_failure(original, errors, journal, interruption=None, *, settlement_
     return PreparationError(primary, [*previous, *descriptions], journal, interruption,
                             settlement_outcome=settlement_outcome, settlement_durability=settlement_durability,
                             publication_state=publication_state, sync_status=sync_status,
-                            failed_phase=failed_phase, phase=phase, sync_phase=sync_phase, sync_steps=sync_steps)
+                            failed_phase=failed_phase, phase=phase, sync_phase=sync_phase, sync_steps=sync_steps,
+                            operation=operation, interruption_phase=interruption_phase)
 
 
 def _open_lock(directory, shared):
@@ -666,7 +718,7 @@ def _lock_attached(directories):
 
 @contextmanager
 def _locked_directories(root, *, shared=False, context=None):
-    context = context or _InvocationContext()
+    context = context or _InvocationContext('verification' if shared else 'preparation')
     context.phase = 'initial verification'
     directories = _Directories(root, context)
     lock, original = None, None
@@ -710,7 +762,8 @@ def _locked_directories(root, *, shared=False, context=None):
         if errors:
             context.phase = 'directory descriptor cleanup'
             context.failed(original or errors[0])
-            raise _extend_failure(original, errors, root / _LOCK_NAME,
+            evidence = original.journal if isinstance(original, PreparationError) else root / _LOCK_NAME
+            raise _extend_failure(original, errors, evidence,
                                   **context.snapshot()) from original
 
 
@@ -742,7 +795,8 @@ def commit_preparation(root, outputs, bundle, receipt, *, name, requires_manifes
             signals.phase = 'signal handler restoration' if entered else 'signal handler installation'
         signals._context.failed(error)
         if failure is not None and error is not failure:
-            failure = _extend_failure(failure, [error], Path(root) / _LOCK_NAME,
+            evidence = failure.journal if isinstance(failure, PreparationError) else Path(root) / _LOCK_NAME
+            failure = _extend_failure(failure, [error], evidence,
                                       signals.first, **signals.failure_context())
         elif failure is None and signals.settlement_outcome is not None:
             failure = _extend_failure(error, [], Path(root) / _LOCK_NAME,
@@ -1048,8 +1102,14 @@ class _Preparation(_ReportingOwner):
         self.publication_attempted = True
         _rename_at(self.history_fd, _PRIVATE_JOURNAL_NAME, self.root_fd, self.journal.name, RENAME_EXCL)
         self.published = True
-        self.phase = 'installation'
-        os.fsync(self.root_fd)
+        self.phase = 'pending journal directory synchronization'
+        self.record_sync('not-started', self.phase)
+        try:
+            os.fsync(self.root_fd)
+        except OSError:
+            self.record_sync('failed')
+            raise
+        self.record_sync('completed')
         self.signals.check()
 
     def owns_pending(self):

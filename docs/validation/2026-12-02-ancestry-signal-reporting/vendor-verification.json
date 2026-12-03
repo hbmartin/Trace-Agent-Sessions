@@ -1,0 +1,13 @@
+{
+  "candidate": "2913bec161232e2250060d3ce995cdf526e6365e",
+  "entryCount": 3015,
+  "matchesPreservedCanonicalMap": true,
+  "qualification": "Preserved vendor snapshot includes pre-existing local edits not represented as committed.",
+  "canonicalMap": {
+    "commit": "ad865a6da374fa097c1a090500860da05356bbf9",
+    "path": "docs/validation/2026-11-30-external-ownership-settlement/vendor-inputs.json",
+    "sha256": "2ad413f00e00d3dda465e899860ee4dbd202b1b60b51b1189aa2f1f182a89ae5"
+  },
+  "observedMapSHA256": "a2679f9327dbd01e1da6eebee31f0f9f230c6364579c50f2241ee2ee09b3c1fb",
+  "mapDigestDefinition": "SHA-256 of sorted compact JSON map, ensure_ascii=True, encoded UTF-8 without LF; values hash regular-file bytes or UTF-8 symlink targets; .git excluded."
+}

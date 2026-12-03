@@ -67,6 +67,28 @@ private func fileLinkEvidence(at path: String) -> DiscoveryFailureEvidence {
     }
 }
 
+// Only failed admission asks for ancestry proof. ENOENT below a dangling
+// higher alias is unavailable ancestry, not proof of a deleted source.
+private func confirmedMissingAncestry(at path: String, identity: TraceFileIO.CanonicalPath) -> Bool {
+    var ancestor = (path as NSString).deletingLastPathComponent
+    while true {
+        switch discoveryAdmissionStatus(at: ancestor) {
+        case .missing:
+            let parent = (ancestor as NSString).deletingLastPathComponent
+            guard parent != ancestor, !parent.isEmpty else { return false }
+            ancestor = parent
+        case .present(.typeDirectory):
+            return TraceFileIO.canonicalPath(path) == identity && discoveryAdmissionStatus(at: path) == .missing
+        case .present(.typeSymbolicLink):
+            guard let target = SourceRoot.discoveryLinkTarget(URL(fileURLWithPath: ancestor, isDirectory: false)),
+                  discoveryAdmissionStatus(at: target.path).type == .typeDirectory else { return false }
+            return TraceFileIO.canonicalPath(path) == identity && discoveryAdmissionStatus(at: path) == .missing
+        default:
+            return false
+        }
+    }
+}
+
 private func changedLinkEvidence(
     capturedTarget: TraceFileIO.CanonicalPath, at path: String,
     currentIdentity: TraceFileIO.CanonicalPath? = nil
@@ -89,10 +111,7 @@ private func changedLinkEvidence(
         let parent = (current.path as NSString).deletingLastPathComponent
         let parentStatus = discoveryAdmissionStatus(at: parent)
         guard parentStatus.type == .typeDirectory else {
-            let lexicalParent = (path as NSString).deletingLastPathComponent
-            let confirmedMissing = status == .missing
-                && discoveryAdmissionStatus(at: lexicalParent) == .missing
-                && discoveryAdmissionStatus(at: path) == .missing
+            let confirmedMissing = status == .missing && confirmedMissingAncestry(at: path, identity: current)
             return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil,
                 currentState: confirmedMissing ? .missing : .unavailable))
         }

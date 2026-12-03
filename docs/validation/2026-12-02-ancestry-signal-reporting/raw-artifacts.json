@@ -1,0 +1,1372 @@
+{
+  "availability": "local-only; not downloadable repository/CI artifacts",
+  "root": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup",
+  "selection": "Top-level receipts, logs, drivers, controls, source/tool/vendor/product reports plus exact reviewed before-sources. Build/cache/product trees excluded. Preserved binaries mapped separately; later publication receipts outside immutable inventory.",
+  "files": [
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-app-groups.json",
+      "bytes": 2030,
+      "sha256": "5a728e4e5d61a1650991e20cb42ed461af5bccbf75d4c18f9c6b50feef4cfc78"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-app-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-app-groups.stderr",
+      "bytes": 4521,
+      "sha256": "8fc97b042cda8de41017b06117cfda090d4420ccf2c925ee3015aa17a3237b16"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-core-groups.json",
+      "bytes": 1020,
+      "sha256": "1971224f387a7f745efb99b46906e3702bda5626f0a06bdac1f3296706cfe0f8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-core-groups.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-core-groups.stderr",
+      "bytes": 112204,
+      "sha256": "15d4a78cf6f140dffab50c4207b59ceee2821bdc6044f78e54e39cf352929ea9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-debug-build.json",
+      "bytes": 915,
+      "sha256": "8150d6a1fc460aa194c57f584de47e7ca4b8e76d552a8d4b1726f65172a5960f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-debug-build.log",
+      "bytes": 211999,
+      "sha256": "aabc86933403baf51620b6cbf3ec36570b316310f081faaf5e0fabf1a6781c05"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-debug-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-debug-network.json",
+      "bytes": 464,
+      "sha256": "fb1196ffd37acb479643b1bd866dd09280a7176b88ef2fc500e1f79959bd8a9f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-debug-network.log",
+      "bytes": 235,
+      "sha256": "65002c72e8dfca726d66fa00ff4b836a503dd420053bcbdb2f3788a9e5c2d266"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-debug-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-debug-signature.json",
+      "bytes": 435,
+      "sha256": "0d9a2aa4fd4e3db714f79101f592f2c34bcbdb393199fdf073f20a04b4aeb0fe"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-debug-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-debug-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-external-client.json",
+      "bytes": 852,
+      "sha256": "f241da4c60695b85460b989d43b225cbd12529ff1fd3f20595af2b07d22d4c3c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-external-client.log",
+      "bytes": 390415,
+      "sha256": "053c72ee958f802546abb79fc3598706a4aed1f0919771fee5d90a1aa9fcf342"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-external-client.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-1.json",
+      "bytes": 901,
+      "sha256": "e75315cb1519710c865529948e09689e9a575ba8ce29908ad369a8d1565e5d1d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-1.stderr",
+      "bytes": 118,
+      "sha256": "e93ebcea2abb58e10d88d5afdfdb67753519c8d92175ca95ebcd19b0612bc639"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-2.json",
+      "bytes": 901,
+      "sha256": "c858596b1c2fcabbded369ff13dfc12c8f539956d0bbd5c7bb5abfec73439e5b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-2.stderr",
+      "bytes": 118,
+      "sha256": "2816c2409e6a7cd730011acdbd236120eec2b3293b2ddff5cedffba152a6f37e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-3.json",
+      "bytes": 902,
+      "sha256": "da4a0ab52a22f411743364830ef8d244fef8083ca19596957a19a99c725ddcaa"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-3.stderr",
+      "bytes": 118,
+      "sha256": "980bcee8ffb94a188ff99ea0df63a4bea3570c13a44c9f3036ced8642823477b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-4.json",
+      "bytes": 902,
+      "sha256": "f37113afb4a3ff0b5097b951af3056eb8ba98f8c6fc1e4d75bb50fb1f26d03cb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-4.stderr",
+      "bytes": 118,
+      "sha256": "86f674d877c1f8c966cba375d53a683199abbd6bc1e2f3ec1d6547729f1639e6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-5.json",
+      "bytes": 902,
+      "sha256": "e27cf11625bf3f2c654bbfc31e524aab6cf375f85547cdc763299f9b4cc31be7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-contracts-5.stderr",
+      "bytes": 118,
+      "sha256": "a15cb4ffb74bf22d63103133af65aac1a9b59060d29da5b8fc02d3c16e6b4641"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-1.json",
+      "bytes": 4629,
+      "sha256": "de3e14d1d884661728e18b583fc46277628a644e26c75e0941b8215efeefa97b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-1.stderr",
+      "bytes": 11363,
+      "sha256": "ba7cf7edce1f0fb8e356b8f451f38cea4d0a29a674fa3b4f60e01473516460fc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-2.json",
+      "bytes": 4629,
+      "sha256": "e613d3eae16f8833c0e2aa39349fcc778b42ff34a932a43e757eca9bfc0655bb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-2.stderr",
+      "bytes": 11363,
+      "sha256": "e805c38514dadeac428a2c5bef84adecbdfbe23bb4e5e9238155bfa8a2e5d19d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-3.json",
+      "bytes": 4629,
+      "sha256": "3a35bbc296b78f9a7da3cdc79eaeb349e32fb1d2c7792f2382deefd36cb61af3"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-3.stderr",
+      "bytes": 11363,
+      "sha256": "98139e07dbba9cc07d1d349a699facd530009f148f99730ac6a5ad5518ca6c7f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-4.json",
+      "bytes": 4629,
+      "sha256": "aaca864f4b99fad0be5d8a6d71f560adbf51503bbaf6ffb234d676825c69b108"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-4.stderr",
+      "bytes": 11363,
+      "sha256": "e82b364bff821db7f4f339972487f7d09d8abd9f6f5407f69af9be9ac530e16e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-5.json",
+      "bytes": 4628,
+      "sha256": "e9bae76a027cbee575fd92ecb827165de0054d03ed0100821707651b22cdd572"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-core-5.stderr",
+      "bytes": 11363,
+      "sha256": "59b230faf6a5b577d3c0891dda71a45431180e1d628b9881a6d9f86284d3875c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-1.json",
+      "bytes": 893,
+      "sha256": "6ea939d1d33e00fa5fa8000fb77bd1559705dfcef741f8cc4a1aed8374e739f7"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-1.stderr",
+      "bytes": 109,
+      "sha256": "78e2157f33307116d67e932868681cafa97cc3296f101158eab9a1bd7d825d9d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-2.json",
+      "bytes": 892,
+      "sha256": "5ac03f951f45affc161a1febdd40eea8ca2bc6f289df98b7630ebaae9de34329"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-2.stderr",
+      "bytes": 109,
+      "sha256": "234edf184fcd30b952b6a6550e28f2f1a5d1cf9706800895c7d2b0d67dae38f2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-3.json",
+      "bytes": 893,
+      "sha256": "d72aced64f42296f9aa99ea08a51d59cc98e4573691f73f4cdd5f4e606327a6e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-3.stderr",
+      "bytes": 109,
+      "sha256": "429c1c3b5c2e402533676511849187108f9ff7fa8b3d7bb2ae12b1782934f79a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-4.json",
+      "bytes": 893,
+      "sha256": "14b2b27a2f6dec89e87b0d2360934590323bc0f03246cfc4a8dc5790cff1bf4f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-4.stderr",
+      "bytes": 109,
+      "sha256": "a4d853446fc15889c7c3de9612b19b3fd39d1d8511848be8f735e4100660bda8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-5.json",
+      "bytes": 892,
+      "sha256": "68c1b08fdf04d735dc46f42c2eb65876868f040ca55e612ae78163a378b0f04c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-durability-5.stderr",
+      "bytes": 109,
+      "sha256": "40170663376773c4eb4008643de9607865e433e6130955398340f35644e24e60"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-1.json",
+      "bytes": 897,
+      "sha256": "8e437c7c0c6481cc866626908fbe95f7e3839b30639dd07c860f54526d585c26"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-1.stderr",
+      "bytes": 111,
+      "sha256": "38782bacceebbcea0d842d1ef8fbc5aca83a8652bc72c32840298916056c880d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-2.json",
+      "bytes": 897,
+      "sha256": "6febc51c245e0a94f0fb6e68ba56d097a838fa1b148eace5f5f940276a7ace93"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-2.stderr",
+      "bytes": 111,
+      "sha256": "0d404762a9d1a53c801d9bac209a27333a141ab16357cf1f662591cc8854b6c4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-3.json",
+      "bytes": 897,
+      "sha256": "0a6a1828a427c284b779ff13c8a6a1991d75e98ea5ac9eed3318a60e82d0d6e0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-3.stderr",
+      "bytes": 111,
+      "sha256": "1e592964bf2d88be159cb90579c9e7e8e6c6bca0ebc8355b9c07de98cb576a1e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-4.json",
+      "bytes": 897,
+      "sha256": "3c3901bc19ea328977c24ff68ce052b4b8950ce4e2397c17c91491a17e65bdd9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-4.stderr",
+      "bytes": 111,
+      "sha256": "89c75109270530c87fd085559a614d4ac5249fb5141931515f7c544dc2e59701"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-5.json",
+      "bytes": 897,
+      "sha256": "4c3eb5c7f271349d20b2ac56453540a6d44b078cb61a684e9fb0c6e7d898385a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-evidence-5.stderr",
+      "bytes": 111,
+      "sha256": "09417200a398bdc8a410b361c6f27a44de10e3f70041f6113e44f18d54719725"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-1.json",
+      "bytes": 889,
+      "sha256": "2c25fb126f4887c6720de19d073636024837b53627d79bfc7fe9323edb425037"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-1.stderr",
+      "bytes": 120,
+      "sha256": "ef14487800d8b7336638e35548ffaef624038b509dd091e23a71b0b6fa8520bd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-2.json",
+      "bytes": 889,
+      "sha256": "2f2e5bc2a0f58b713527b2b51bf9f245637f147570d51d8cd38ac0a4975d3667"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-2.stderr",
+      "bytes": 120,
+      "sha256": "25a2f467eca1ec47880fa5dbfad7451e2687d3e3bce9ea950b1489b631da19bb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-3.json",
+      "bytes": 889,
+      "sha256": "5042788deda0596261bae96afcf3b53f19e92a69d9793a2db27b005aef4401f0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-3.stderr",
+      "bytes": 120,
+      "sha256": "d706d8b287f70656ff4b251a5e2657950ca799d79af282db6ed14d84a06b7b53"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-4.json",
+      "bytes": 889,
+      "sha256": "4bfd186883eafefac75421331a72c3433f259c30de7b072516c8e5dc496a4a74"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-4.stderr",
+      "bytes": 120,
+      "sha256": "6983e280bf88ea6ff09cb21a10e61c87b460e40c1ca04941ee7017f029c37222"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-5.json",
+      "bytes": 889,
+      "sha256": "67d8843d3e756225f420d3a4dba5a64b65d35a788f68611e28cef152a5bd7649"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-logical-5.stderr",
+      "bytes": 120,
+      "sha256": "857a51a83b7059f554262bd573d8b16f2126b7ca34974d27cc9ea431c7424104"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-1.json",
+      "bytes": 896,
+      "sha256": "d44995f8fafdf4cbe9644a2f4e39766c9dd05630329eea8d9c8b3699d15e1d7e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-1.stderr",
+      "bytes": 107,
+      "sha256": "c157ba9e1a977f3c5c1addf26e34ade685a39409b7f88e05fb5368abb52e9fbc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-2.json",
+      "bytes": 896,
+      "sha256": "112835da4c3d3912508244a9d98d8a6fb4aa219209529586a09509b6e2fc6a9b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-2.stderr",
+      "bytes": 107,
+      "sha256": "e21eeda90729b5a02e9595e08adb040723dc30d9bee9c401cb65c7f54fcf9a7c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-3.json",
+      "bytes": 896,
+      "sha256": "2eb4ed868b1b5a865e6cac99417e786294445259474826b8018d16fa290a77ca"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-3.stderr",
+      "bytes": 107,
+      "sha256": "f4e06272d6fb764c8682f4da59e1ccb323bf4dadbd43241cc96a64336502ee80"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-4.json",
+      "bytes": 896,
+      "sha256": "c349b07b889073e0ee2c4a041a265a8e86cc0717803b64dfda30367bfa5bc837"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-4.stderr",
+      "bytes": 107,
+      "sha256": "1393ebb7eebf7e2622afc9e4e459701f4bbc92ac47f6c4b5e6911c4e0137e7c1"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-5.json",
+      "bytes": 895,
+      "sha256": "b8c4198d1ce0464566b4230bfb1f60125b9097361e37242cde921645807a7227"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-phase-5.stderr",
+      "bytes": 107,
+      "sha256": "e09602f41bae662f0e3525a5ca6a07413dfe382970b81594d08d02d25b3db3b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-1.json",
+      "bytes": 890,
+      "sha256": "2da4b20d869e9702d9528cd3de95b068fcfab196bcee0a5c94bdbe89601094ac"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-1.stderr",
+      "bytes": 117,
+      "sha256": "af3371f47f65115e0a4ff909f336926ff7de76179400b8c2641d68d066c59243"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-2.json",
+      "bytes": 890,
+      "sha256": "d727d319896246ab68000692eb43d961dc4d2cb537e3e7ceea2e585571edaf0a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-2.stderr",
+      "bytes": 117,
+      "sha256": "2e6f0b467c7f94dbc8fef1696629af3697500fe037f34a2785c2880a0b44003f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-3.json",
+      "bytes": 890,
+      "sha256": "19bf3270ec8ef6633c14c99e2d14afccd8ba38e678e42a7fe5dbf872932027df"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-3.stderr",
+      "bytes": 117,
+      "sha256": "f8a8fc4e79a8f23717fba136a0f5ffd9896edb84ca9347fed062701d5f5052e5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-4.json",
+      "bytes": 890,
+      "sha256": "85258258f8dd5357201c8cdc33776af3521c251d5cf669874109227550e393dd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-4.stderr",
+      "bytes": 117,
+      "sha256": "5dfb309760460eb664895985cc9160e11911182806e29d87112da9da3ab8c751"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-5.json",
+      "bytes": 890,
+      "sha256": "97a62d9d969d52d657aab94de726445743c1cb77c26219715372e5f6c955e052"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-portable-5.stderr",
+      "bytes": 117,
+      "sha256": "83c2e443aa0938d97dcb5b45211f1b11ee022246e1c09f55c81c3dd48e1a9ab8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-1.json",
+      "bytes": 883,
+      "sha256": "78a26ead001b4112846e8790c4e6c7aefbcab2835a98fb22f921d52195d89a57"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-1.stderr",
+      "bytes": 169,
+      "sha256": "0c6e5c98e8d41db8fca8ccb586a3cb210c4c1aa49e376edd61e645a40bcd572a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-2.json",
+      "bytes": 884,
+      "sha256": "235eca09cd844166c02289347c05f9049e1bce578a1e2944319ae021f7543341"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-2.stderr",
+      "bytes": 169,
+      "sha256": "abce90522a2057e807e91d84ad37f8df6bd327d3f8154683cfa19b44a3c17b56"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-3.json",
+      "bytes": 884,
+      "sha256": "f989391640ee36ad2d08ea3c965164caf32e767f3644f15c8b10d35003088345"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-3.stderr",
+      "bytes": 169,
+      "sha256": "81f9e5bb87b168cafd20443cfac3209fc63beaed759bee6deaf4abe7fbbcb162"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-4.json",
+      "bytes": 877,
+      "sha256": "3234f166b88482a8236d7752993d98ac4c34d5d2bb11a3cf69748fb9100a3707"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-4.stderr",
+      "bytes": 169,
+      "sha256": "3172f873b3bc74e4a736592f59a276d503cff535b3eac86c126208fa72a7f68d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-5.json",
+      "bytes": 884,
+      "sha256": "d484de8dbf2b21605fcf2259ce774c5a14317612954b414cf6e1820df149750c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-preparation-5.stderr",
+      "bytes": 169,
+      "sha256": "02960dcbea2282e083c7971d0cabb77101470d425310e699a5835a4ed85ca0fa"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-1.json",
+      "bytes": 891,
+      "sha256": "159f7d8063076fdb3bcfafddd40762eae0b4a8fef4fb3a1a58fbb694f703a85d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-1.stderr",
+      "bytes": 105,
+      "sha256": "4e1ccf89ceac488433e970d440a47bd86ddfcd9591b2abc3f1c391dafb3bb418"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-2.json",
+      "bytes": 892,
+      "sha256": "ae11a912cf1bf578ace96dde1b871e948314d3e53fd1031e17c7ffd9202fa740"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-2.stderr",
+      "bytes": 105,
+      "sha256": "d2560999038a5a55e5555b1ab5b679a96f92f9f3092671fcd2dc197aa9996f22"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-3.json",
+      "bytes": 892,
+      "sha256": "0d923644e8e638799922ff5edac4feabb91432e9b3aaf4fa96cbd9a327f20b57"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-3.stderr",
+      "bytes": 105,
+      "sha256": "bbd7fa0b0a25734b1bd07e8ccb3bc79e80bd95127d4f3ccd179ef24a00867c8c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-4.json",
+      "bytes": 892,
+      "sha256": "d2251f0812f88347998930b85cf31e3da77f862676225bbe81f97e3767813e75"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-4.stderr",
+      "bytes": 105,
+      "sha256": "60727e36075d646d1285aee80e93756346f06c0fee27c2430dfd562fdbb09dea"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-5.json",
+      "bytes": 892,
+      "sha256": "6c62e6e9cd19ac212f45d54d4964538efd33a3ae521723645aafd1f230e29037"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-reporting-5.stderr",
+      "bytes": 105,
+      "sha256": "5fb1de7016371cd77469612dc9f3bdb47d8f33afc5e9a8306b4224661166e19d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-1.json",
+      "bytes": 398,
+      "sha256": "d8961cdbea21c742f2e2a2609d39f357c1fe185dd2276679fb2426769b3b2d59"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-1.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-1.stderr",
+      "bytes": 113,
+      "sha256": "35152a7c22557d60a13dbbcbf29de89ed164192c1134c3291bd0906f15f9dc70"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-2.json",
+      "bytes": 398,
+      "sha256": "a14d1d1f5d5c0d16bc1b9b39c2efcab9ee40eaf7fc14746eb72dc7622a75197c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-2.stderr",
+      "bytes": 113,
+      "sha256": "9f357b2747be449189b95a57809efe4569869f43f8bd9dec9b53d5647d945bbf"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-3.json",
+      "bytes": 397,
+      "sha256": "2f72a1a7c0a99bc798a8ad4d70aaa2df38815bbfe09dcc926f040ef8baa5af46"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-3.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-3.stderr",
+      "bytes": 113,
+      "sha256": "de2ea5902a84335a994d5543f21ccf6767e4dbe97682cee543aeef39e5ba08bf"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-4.json",
+      "bytes": 398,
+      "sha256": "8681db7639bcb7ccc1dfc24d11fe277f29b01d3f853d0b3848c0bae62a1d07c6"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-4.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-4.stderr",
+      "bytes": 113,
+      "sha256": "b61f53143bfa04b898c58956ec5032769fb65d6f1f1de12f7c5f3df4444beeb8"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-5.json",
+      "bytes": 398,
+      "sha256": "074273a25da7f23984285745e845a12251e6ac33cea4c36bdf80877f5263551d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-5.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-ownership-signal-5.stderr",
+      "bytes": 113,
+      "sha256": "d866217277273c9c3fbf95bdee376d52ff80e87a7c4c431e6ea46df8b6e02bcc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-pinned-tools.json",
+      "bytes": 985,
+      "sha256": "e6998c96fbfbf37e6f0c1952151f57c3e22073e09c0d0d3bc70ee117ebf2a4ff"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-pinned-tools.log",
+      "bytes": 89,
+      "sha256": "1da92f04e05d0f9aa5d0f05829d4af2287ce44320899de3c297c62c87589f662"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-pinned-tools.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-pinned-whitespace.json",
+      "bytes": 350,
+      "sha256": "80153e708a80e7124f30943efe1e955b3becc4708793ece9709e6fa5fd7da915"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-pinned-whitespace.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-pinned-whitespace.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-private-var-supplement.json",
+      "bytes": 1616,
+      "sha256": "aff35d29886a67bd08d831a3a7483ec4f0ff2f1c822cf59a8aeca1b4e60988ab"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-private-var-supplement.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-private-var-supplement.stderr",
+      "bytes": 3251,
+      "sha256": "ba6df0e1a3bc539a012a53d8dc0fb93c940847bc4bbeb1bfb9e46ef73e5906d5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-project-drift.json",
+      "bytes": 761,
+      "sha256": "2f5d866d70b4ab682c2034e8454ed3963086ac6302e068fc335175b1a123892c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-project-drift.log",
+      "bytes": 49,
+      "sha256": "ea9a5a92e29a701807170518e51ee67633ffb50d837c9f3d8c8cf8c5fd6649b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-project-drift.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-app-build.json",
+      "bytes": 831,
+      "sha256": "73488d830f0f8deb53abde3c44a4c6f96e4fe872e4b11e69873b3388b3472e2c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-app-build.log",
+      "bytes": 412042,
+      "sha256": "4789fed27f4b3f18f24769826e40847f2a32e1afada51ac6df09d1caf1d55d43"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-app-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-behavior.json",
+      "bytes": 5426,
+      "sha256": "cf12eb3ef848d144a4bf5ae5a00f718a87f29d341cbe635bf0a32d35d4edf9dd"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-behavior.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-behavior.stderr",
+      "bytes": 12809,
+      "sha256": "cba691a5b20eec14775bb09c748948993b3473175f969a8b356d389463e26f15"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-core-build.json",
+      "bytes": 1168,
+      "sha256": "f1167b39d4e75e8b863b29bf5e0c6f1257e9c8b1d5ce0ba35b2f14b2cdbdc405"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-core-build.log",
+      "bytes": 826644,
+      "sha256": "3407688b083827b22d9722724a356e167b92daa25dbbb372675426ddee5ab7b4"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-core-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-network.json",
+      "bytes": 467,
+      "sha256": "59d35c6f86beea20ecbbc444294f1dabd860064d0266ae4fa8d63c6aeff85d99"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-network.log",
+      "bytes": 239,
+      "sha256": "60dbc68f1e796ca84d8476701b07b764465c4a8f340a2d5e113ef55efb742458"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-network.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-signature.json",
+      "bytes": 439,
+      "sha256": "5c49070beb9e3a88fbd4b368a68780c59651752bce39f26873cf1ec968d19f8a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-signature.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-release-signature.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-restricted-path-native.json",
+      "bytes": 1106,
+      "sha256": "2a5faf2fadcb2cfcf56677f75b8187c9e7603d097a2502eaf4e2eb38fc337886"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-restricted-path-native.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-restricted-path-native.stderr",
+      "bytes": 2170,
+      "sha256": "16f335f9c8ac0f9d0ff5ebfc5b3413987ee57d4fbb3c1c523ba9720fa919e2bc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-scripts-all.json",
+      "bytes": 845,
+      "sha256": "4602d1ebe9b986eae013b8e26f47ae9d811c6a76d0599294b0d3d2f37612e9dc"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-scripts-all.log",
+      "bytes": 3314,
+      "sha256": "2962302700cdeac9aa20499901b7097012e5f295387d86973858a3eeb2387f30"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-scripts-all.stderr",
+      "bytes": 3890,
+      "sha256": "8bc3fab02912db1896cca635c780ddc0e8bc2bf610d837840f20773bd862a098"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-signing-settings.json",
+      "bytes": 600,
+      "sha256": "842a27e031341c0e19d84cbbcaad45c352f7c58a007ac7c89bd026f6b6bf953a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-signing-settings.log",
+      "bytes": 61,
+      "sha256": "992ca313463e20c569af3dddcc2693d5a068e8e4e4ab605eee35656ca4b5bdce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/accepted-signing-settings.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/ancestry-negative.py",
+      "bytes": 1680,
+      "sha256": "a2e225c3fde5dbc74eae34f3c9089d5a9316d7b1bb25430ac7db354b315e06c0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/baseline-script-fixture.py",
+      "bytes": 10958,
+      "sha256": "fe482802546401cc9300f39ac32b22ff1ed1d09c32bc7855802550558fcc47ed"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/baseline-script-inputs.json",
+      "bytes": 359,
+      "sha256": "92763f38ac324da93fd6620748755dc02ec50f52e5385d67615229e0a66b380e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build-2.json",
+      "bytes": 916,
+      "sha256": "ecf3f8956797b368947ae99a3eaa1129b1982c02d852ce44f794afe504bade1f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build-2.log",
+      "bytes": 211313,
+      "sha256": "3512719e0527e2b0bc6233292b992eb90fc5b645de3c71d93ae3177418ebaa0e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build-2.stderr",
+      "bytes": 653,
+      "sha256": "000b795c17db9482f3de1951267fc309d3510d96a67060ca8baffa9520e9726a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build-3.json",
+      "bytes": 914,
+      "sha256": "d97bf15e8b1043548bda1aa2d07cad24604e61460dc05aa190c58890ee2d2d74"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build-3.log",
+      "bytes": 332891,
+      "sha256": "947d76b333d27907076c921fd492ae67fbb9bda2f3732869278d486cb3c055c9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build-3.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build-command.json",
+      "bytes": 581,
+      "sha256": "2e202b420c91683c3d85540da2c6652436299b802ac0816b7ca4755d263a6d38"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build.json",
+      "bytes": 916,
+      "sha256": "8c22295a7fd11adad15d3004e2e1b60679d8b343ad09d940a27d9c0ad9d81da5"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build.log",
+      "bytes": 411830,
+      "sha256": "594295926f9b533246fa000043238a8bf13bc3ffc10c995663685c068bfb702e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build.stderr",
+      "bytes": 653,
+      "sha256": "000b795c17db9482f3de1951267fc309d3510d96a67060ca8baffa9520e9726a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-inputs.json",
+      "bytes": 258,
+      "sha256": "70c4194723949eeca2d54b092c0fbb0c5ba04f8ab3d872993d879aa7401382bb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-regressions.json",
+      "bytes": 1029,
+      "sha256": "120672bf67ce0c2ef9156b4777d86c68d31956c2ff5fb8bcf4d686d82653bf50"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-regressions.stderr",
+      "bytes": 3244,
+      "sha256": "4828635262ed2c1bae9f162ba58d2c6da810a1bfcbbb85acc235b7b44aef9343"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-script-regressions.json",
+      "bytes": 398,
+      "sha256": "f7dd3a4bc4bf02d4213e1f1920c19bebe76ac213e2eaa89850a92a8dc032456e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-script-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-script-regressions.stderr",
+      "bytes": 10187,
+      "sha256": "1ab8e52e85ffb18f5d114f45c6f6b5d686425af04b775874afdf10b66c55b486"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-sources/Scripts/benchmark_workload_bundle.py",
+      "bytes": 68382,
+      "sha256": "1ed22251ee954cac5ac37464a4314bdf96b2d33154870cd5e2b4a5d0737e7a50"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-sources/Sources/TraceCore/SessionSource.swift",
+      "bytes": 39603,
+      "sha256": "bffdd266311675065c42abd2760701e6b25821c62bd5793266907dc4050ef616"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-sources/Tests/Scripts/test_crash_boundary_support.py",
+      "bytes": 4942,
+      "sha256": "2b35a035333d4caaa7cdac27599f86441a2b0240b75ec4b0d9a8cca2db0a1fa2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/control-input-verification.json",
+      "bytes": 358,
+      "sha256": "fce43a7b2b1ea39151c8c1814d9762760ee3ba5d33ac956e88bca3f825782842"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-added-faults.json",
+      "bytes": 398,
+      "sha256": "a5cc4d643f5ad370ab1415ca653ff71251626e15464643e2f59dea16ed2c53ce"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-added-faults.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-added-faults.stderr",
+      "bytes": 113,
+      "sha256": "4a85d2a43c6034f9b14ea3922c162f436f208e934b47a7549ec7bacbfa479cbf"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-all-scripts.json",
+      "bytes": 390,
+      "sha256": "55a5b56670402a5882d6c3b8b351a0f9349b89661c88392a6b5f7317a5505c4d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-all-scripts.log",
+      "bytes": 3314,
+      "sha256": "6a25e6c4090b6ab9fd579bb1074694f5e7196c5cdef9c018fcd4d6250379364d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-all-scripts.stderr",
+      "bytes": 3887,
+      "sha256": "33c10f24dc57ee7f5e9d60712c9780f056473a09c8e36062669ffacd799fc06d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-native-build.json",
+      "bytes": 915,
+      "sha256": "2e90870706f505ee7db0b648608c74cc6f67875d20f1c62c3c5f9d8db8775274"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-native-build.log",
+      "bytes": 316102,
+      "sha256": "396ff9abf3581fbb2470d21dc76c331990fc2bfd4cbf5ebcfbfc5866651332b0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-native-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-native-regressions.json",
+      "bytes": 1320,
+      "sha256": "ddd87d963557a42e338c601654c46fa338aaf82cafc293fe123f84d817515321"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-native-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-native-regressions.stderr",
+      "bytes": 3185,
+      "sha256": "6c687ce6515d4a553a2dcffa1f31b9feacf8a7d9bbfdf39eabcdcc6407903717"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-notes.json",
+      "bytes": 719,
+      "sha256": "4b56156950718fc2f3f7083859d2b9850fabfd0aaff289d0cb1c38d0cca5564b"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-script-regressions-2.json",
+      "bytes": 501,
+      "sha256": "78e55326db271d21fbdd571417bf82b7b77ac8c549d00138a9b26883e9f8e1d2"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-script-regressions-2.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-script-regressions-2.stderr",
+      "bytes": 126,
+      "sha256": "2bc5fb35deace3a78e130f8029d09e6ff6883900d247e0eda748e75c48ec008e"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-script-regressions.json",
+      "bytes": 502,
+      "sha256": "0859608b4dd1d98cf90af4be1a69ac5bad62fef957540f6da9afcb6ea1b1b306"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-script-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-script-regressions.stderr",
+      "bytes": 10203,
+      "sha256": "c667dd6624b507c10d39b18bdb59c3fab392a485259cb91971ae041f2533de5c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/edit-ancestry-native.py",
+      "bytes": 1866,
+      "sha256": "8135fe7cef5ee5470dfd29b0f86d4e34fb1773908b73c68f261d5c8426ad4a77"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/edit-ancestry-python.py",
+      "bytes": 8849,
+      "sha256": "480d305445c973e248205ed4e97077ddf0c22cabd61e238a894a833b564425a0"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/freeze.json",
+      "bytes": 19504,
+      "sha256": "b389fe2b004fb4fe121632a00daa4c1e81d283cbfecc38ac18611a4816ea5e6a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/historical-products.json",
+      "bytes": 2773,
+      "sha256": "25737235b2097e5168b86f764e530233dc1ee42fc41e06d916a493fd0b0d790a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/negative-ancestry-build.json",
+      "bytes": 916,
+      "sha256": "5318b0195700b37b84d8b5ad4af5e1fccd6db9216e1467a182cb0301f7086e91"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/negative-ancestry-build.log",
+      "bytes": 211978,
+      "sha256": "be87e1afd72f93734a5a3d5078bc2a7fb02cb6d982a75a60627edb735f50ccfb"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/negative-ancestry-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/negative-ancestry-regressions.json",
+      "bytes": 1029,
+      "sha256": "28f70d9d79382703a3eb4efe541566c852fe77ee2042b564533444873765ae3d"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/negative-ancestry-regressions.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/negative-ancestry-regressions.stderr",
+      "bytes": 3244,
+      "sha256": "20efa8120640e6a68c89ee1beea058653019fed1e9ab1f15bc3333f2e777fc8f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/negative-restored.json",
+      "bytes": 297,
+      "sha256": "01bc9b913022914c1469ef0615f72b1077f39c2ab73ff59826a7d7748dc390ba"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/pre-negative-session-source.swift",
+      "bytes": 40618,
+      "sha256": "d4af533919bfe9bcbdbde43faad18cab604daa85974bafbdc63877d04db29fb9"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/prepare-ancestry-final.py",
+      "bytes": 3597,
+      "sha256": "84672930138753dbb03e328cc18cf22b4c7ea3cdc76e1057bc55ff2c10b77d20"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/run-job.py",
+      "bytes": 1334,
+      "sha256": "eb710810823640009f6779d74e6b70bf9ebdbaf055171fbf08e6772944afa1ac"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/start.json",
+      "bytes": 512,
+      "sha256": "1e7e734b6fd10dc044423c4c093e9e324d996648e4f983b07a1e2b5b9c4fb25f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/tested-products.json",
+      "bytes": 2062,
+      "sha256": "9de8aca83b97aaefa88fd4951ce6f31297cc64a265aaa4d95706f4ba4115d29c"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/tool-inputs.json",
+      "bytes": 2028,
+      "sha256": "e41154ad1499b9b19b6c19a4ac9bcb73cd763294b3dd40ac06136b3a4e85241a"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/toolchain-setup.json",
+      "bytes": 1662,
+      "sha256": "ef82d9204aeb01cf755ac13ed631f352185c6219c27863007d457c6290359a32"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/validate.py",
+      "bytes": 728,
+      "sha256": "761a93477b25df65b8ef56fe6d9bfd7b11b03fb43b1726ff74d60f3d565c72ad"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/validation-complete.json",
+      "bytes": 132,
+      "sha256": "d2ec32ca59669db7bd872f765162fd69b1a93b5f648a98c65aa39b434d006d94"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/validation-driver.log",
+      "bytes": 5297,
+      "sha256": "8816c3a641494103be6c027aee820d672a8feb0e670b072120c9fd3cd904323f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/validation-driver.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/validation-selection.json",
+      "bytes": 72662,
+      "sha256": "e6c6c9696a6b6c0b04bfd61b8d07d588d776e08f0c84505042fb3e320bd10c68"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/vendor-verification.json",
+      "bytes": 763,
+      "sha256": "280dd9366c5e8b03f1dce10f1e7042a1fef1d3060b1aaf2af33b4358aa4a253f"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/verify-ancestry-publication.py",
+      "bytes": 2002,
+      "sha256": "7f521017629df33a217eb84907fe5c5e6f44b5ed6621b13b6c69069e39fe69ad"
+    },
+    {
+      "path": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/write-ancestry-evidence.py",
+      "bytes": 15606,
+      "sha256": "6fd2302c89be199e8f13a109dc8f6340299aa80afedb44a733d4b48d18314f0c"
+    }
+  ]
+}

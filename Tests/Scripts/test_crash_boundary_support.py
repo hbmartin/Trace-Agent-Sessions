@@ -58,7 +58,7 @@ class CrashBoundarySupportTests(unittest.TestCase):
                 try:
                     ready, _, _ = select.select([ready_read], [], [], 30)
                     if not ready or os.read(ready_read, 1) != b'R':
-                        raise AssertionError('Child startup did not reach readiness within 30 seconds')
+                        raise RuntimeError('Child startup did not reach readiness within 30 seconds')
                 except BaseException:
                     process.kill(); process.communicate(timeout=5)
                     raise
