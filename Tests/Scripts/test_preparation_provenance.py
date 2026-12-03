@@ -6,8 +6,10 @@ import os
 from pathlib import Path
 import signal
 import stat
+import subprocess
 import sys
 import tempfile
+from textwrap import dedent
 import types
 import unittest
 from unittest.mock import patch
@@ -82,6 +84,66 @@ class PreparationProvenanceTests(unittest.TestCase):
                     module.prepare(root, layout=layout)
                 self.assertFalse(receipt.exists())
                 self.assertEqual(before, {p:p.read_bytes() for p in root.rglob('*.swift')})
+
+    def test_cli_reports_settlement_for_signals_and_faults_during_restoration(self):
+        program = dedent("""
+            import runpy
+            import signal
+            import sys
+            from unittest.mock import patch
+
+            script, root, layout, mode = sys.argv[1:]
+            mask = signal.pthread_sigmask
+            set_handler = signal.signal
+            managed = {signal.SIGINT, signal.SIGTERM}
+            signum = signal.SIGINT
+            if mode in ('exit-zero', 'exit-nonzero'):
+                signum = signal.SIGTERM
+                def caller(_signum, _frame):
+                    raise SystemExit(0 if mode == 'exit-zero' else 37)
+                set_handler(signum, caller)
+            previous = signal.getsignal(signum)
+            transitions = 0
+            failed = False
+
+            def inject_signal(how, values):
+                global transitions
+                result = mask(how, values)
+                if how == signal.SIG_BLOCK and set(values) == managed:
+                    transitions += 1
+                    if transitions == 2 and mode != 'fault':
+                        signal.raise_signal(signum)
+                        assert signum in signal.sigpending()
+                return result
+
+            def inject_fault(target, handler):
+                global failed
+                if mode == 'fault' and target == signum and handler is previous and not failed:
+                    failed = True
+                    raise OSError('injected restoration fault')
+                return set_handler(target, handler)
+
+            sys.argv = [script, '--source-root', root, '--layout', layout]
+            with patch.object(signal, 'pthread_sigmask', inject_signal), patch.object(signal, 'signal', inject_fault):
+                runpy.run_path(script, run_name='__main__')
+        """)
+        for name, layout in [('link-qualification', 'live-admission'), ('reconciliation', 'connection-matcher')]:
+            script = ROOT/'Scripts'/f'prepare-{name}-benchmark.py'
+            for mode, status in [('sigint', 130), ('exit-zero', 2), ('exit-nonzero', 37), ('fault', 2)]:
+                with self.subTest(name=name, mode=mode):
+                    root = self.export()
+                    result = subprocess.run([sys.executable, '-c', program, str(script), str(root), layout, mode],
+                                            capture_output=True, text=True, timeout=15)
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertEqual(result.stdout, '')
+                    self.assertIn('Preparation committed', result.stderr)
+                    self.assertIn(str(root/b._LOCK_NAME), result.stderr)
+                    if mode == 'fault':
+                        self.assertIn('signal handler restoration failure', result.stderr)
+                        self.assertIn('injected restoration fault', result.stderr)
+                    else:
+                        self.assertIn('interrupted during signal handler restoration', result.stderr)
+                    self.assertEqual(b.verify_preparation(root, name=name)['layout'], layout)
 
     def test_manifest_requirement_is_enforced_under_the_preparation_lock(self):
         root = self.fixture()

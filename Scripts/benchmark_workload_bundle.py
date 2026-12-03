@@ -818,8 +818,9 @@ def _require_complete(root):
             raise ValueError('Incomplete preparation; repair or replace the export using ' + str(marker))
 
 
-def commit_preparation(root, outputs, bundle, receipt, *, name, requires_manifest=False):
-    """Retain displaced versions; consumers must verify at their use boundary."""
+def commit_preparation(root, outputs, bundle, receipt, *, name, requires_manifest=False,
+                       report_settled_interruption=False):
+    """Retain displaced versions and optionally report settlement on teardown interruption."""
     signals = _Signals()
     failure = None
     entered = False
@@ -846,12 +847,17 @@ def commit_preparation(root, outputs, bundle, receipt, *, name, requires_manifes
                 if failure is None and signals.first is error:
                     # An interruption delivered to a restored caller handler is
                     # distinct from a signal the preparation collector observed.
+                    if report_settled_interruption and signals.settlement_outcome is not None:
+                        raise _extend_failure(error, [], Path(root) / _LOCK_NAME, signals.first,
+                                              **signals.failure_context()) from error
                     raise
             else:
                 body = failure.original if isinstance(failure, PreparationError) else failure
                 interruption_only = isinstance(body, (KeyboardInterrupt, SystemExit)) and (
                     not isinstance(failure, PreparationError) or failure.failed_phase is None)
                 evidence = failure.journal if isinstance(failure, PreparationError) else None
+                if evidence is None and signals.settlement_outcome is not None:
+                    evidence = Path(root) / _LOCK_NAME
                 if failure is None or interruption_only:
                     diagnostics = failure.errors if isinstance(failure, PreparationError) else []
                     raise _extend_failure(error, diagnostics, evidence, signals.first,

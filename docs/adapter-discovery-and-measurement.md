@@ -714,24 +714,28 @@ workload timeout assertion.
 
 ### Ancestry bounds and signal reporting
 
-The ancestry walk uses the captured discovery context, including the frozen scan
-root and the volume's case policy. It stops at the root if the root is missing and
-only reads paths that qualify as members of the captured root. If the configured
-alias disappears or is repointed while the frozen scan root is still available,
-an available ancestor in that scan root can still prove the leaf is absent. The
-root's own missing-root discovery failure independently fences reconciliation.
+The ancestry walk uses the failure's originating root, its frozen scan path and
+the volume's case policy. A receiving root can share the failure, but its
+ancestors cannot establish absence on behalf of a missing nested root. The walk
+is bounded by lexical membership. Checking an interior symlink can inspect a
+target directory outside that boundary. If the configured alias disappears or
+is repointed, reads still start from the frozen scan path. The root's own
+missing-root discovery failure independently fences its reconciliation.
 An unmounted interior mount point that leaves an empty directory behind can still
 look like a directory anchor.
 
-A sole interruption during signal handler entry or exit is re-raised as the
-original `KeyboardInterrupt` or `SystemExit` once handlers and the mask are
-restored. This includes exit after a successful commit. Signals collected during
-preparation still carry structured settlement information when available. If a
-handler or mask fault follows a pure interruption, the fault is primary and the
-first signal is recorded separately. An earlier operation fault stays primary.
+A sole interruption during signal handler entry or exit is re-raised to Python
+callers as the original `KeyboardInterrupt` or `SystemExit` once handlers and the
+mask are restored. The preparation CLIs report the recorded settlement and lock
+evidence if restoration is interrupted after commit. They exit nonzero without writing
+the manifest to stdout. Signals collected during preparation still carry
+structured settlement information when available. If a handler or mask fault
+follows a pure interruption, the fault is primary and the first signal is
+recorded separately. An earlier operation fault stays primary.
 Only unresolved restoration steps are retried, and repeated reports of the same
-fault appear once. A handler that Python cannot restore is refused before any
-handler or export changes.
+fault appear once. A genuine restoration fault after settlement includes the
+coordination lock path when no more specific recovery evidence exists. A handler
+that Python cannot restore is refused before any handler or export changes.
 
 Descriptor cleanup and rollback faults keep their operation labels when an
 interruption preceded them. This includes rollback conflicts that retain evidence

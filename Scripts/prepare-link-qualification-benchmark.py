@@ -160,7 +160,7 @@ def validate_admission_contract(source, layout):
     return actual
 
 
-def prepare(root, *, layout):
+def prepare(root, *, layout, report_settled_interruption=False):
     root = root.resolve(strict=True)
     if (root / '.git').exists():
         raise ValueError('Use an exported source tree, not a Git checkout')
@@ -188,7 +188,7 @@ def prepare(root, *, layout):
                 'canonicalCalls': 'canonicalPath invocations, not syscalls; synchronized counter overhead is included',
                 'verificationTypeChecks': 'leaf admission type reads, not syscalls; excludes parent checks in every layout; synchronous counter overhead included'}}
     return commit_preparation(root, outputs, bundle, receipt, name='link-qualification',
-                              requires_manifest=requires_manifest)
+                              requires_manifest=requires_manifest, report_settled_interruption=report_settled_interruption)
 
 
 def main():
@@ -197,12 +197,16 @@ def main():
     parser.add_argument('--layout', choices=['pr110','component-index','live-admission'], required=True)
     args = parser.parse_args()
     try:
-        print(json.dumps(prepare(args.source_root, layout=args.layout), indent=2))
+        receipt = prepare(args.source_root, layout=args.layout, report_settled_interruption=True)
+        print(json.dumps(receipt, indent=2))
         return 0
     except PreparationError as error:
         parser.exit(error.exit_code, str(error) + '\n')
     except KeyboardInterrupt as error:
         parser.exit(128 + getattr(error, 'signum', 2), (str(error) or 'Preparation interrupted by SIGINT') + '\n')
+    except SystemExit as error:
+        failure = PreparationError(error, [], None)
+        parser.exit(failure.exit_code, str(failure) + '\n')
     except (ValueError, OSError) as error:
         parser.exit(2, str(error) + '\n')
 

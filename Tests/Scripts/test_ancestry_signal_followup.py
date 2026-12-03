@@ -255,6 +255,7 @@ class AncestrySignalFollowupTests(unittest.TestCase):
                             assert error.original is setup_fault
                             assert str(error).count('first restoration attempt failed') == 1
                             assert str(error).count('first mask restoration failed') == 1
+                            assert error.journal is None
                             assert not (root / b._LOCK_NAME).exists()
                         else:
                             assert mode == 'unrestored', error

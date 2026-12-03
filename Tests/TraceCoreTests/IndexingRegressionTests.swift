@@ -57,17 +57,20 @@ final class IndexingRegressionTests: XCTestCase {
             default: base = anchor
             }
             let deep = base.appendingPathComponent("deep"), path = deep.appendingPathComponent("a.jsonl").path
-            let missing: Set<String> = [path, deep.path]
+            if mode == "outside-root" {
+                XCTAssertNil(root.lexicalDiscoveryScope(path, in: context))
+                continue
+            }
+            let scope = try XCTUnwrap(root.lexicalDiscoveryScope(path, in: context))
+            let missing: Set<String> = [scope.scanPath.path, (scope.scanPath.path as NSString).deletingLastPathComponent]
             let unavailable: Set<String> = mode == "unavailable" ? [anchor.path] : []
             let attributes: (String) throws -> [FileAttributeKey: Any] = { candidate in
                 if missing.contains(candidate) { throw NSError(domain: NSPOSIXErrorDomain, code: Int(ENOENT)) }
                 if unavailable.contains(candidate) { throw NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES)) }
-                if mode == "alternate-case", candidate == base.path { return [.type: FileAttributeType.typeDirectory] }
-                if mode == "outside-root" { XCTFail("An out-of-root ancestor was read: \(candidate)") }
                 return try FileManager.default.attributesOfItem(atPath: candidate)
             }
-            XCTAssertEqual(confirmedMissingAncestry(at: path, identity: TraceFileIO.canonicalPath(path), root: root,
-                context: context, attributes: attributes), ["directory", "alternate-case"].contains(mode), mode)
+            XCTAssertEqual(confirmedMissingAncestry(at: scope, identity: TraceFileIO.canonicalPath(scope.scanPath.path),
+                attributes: attributes), ["directory", "alternate-case"].contains(mode), mode)
         }
     }
 
@@ -103,10 +106,10 @@ final class IndexingRegressionTests: XCTestCase {
         return evidence
     }
 
-    private func makeExternalAncestryFixture(in root: URL) throws -> (
+    private func makeExternalAncestryFixture(in root: URL, targetDirectory: URL? = nil) throws -> (
         subtree: URL, nestedLink: URL, siblingLink: URL, capturedTarget: URL, unrelatedTarget: URL
     ) {
-        let parent = root.deletingLastPathComponent()
+        let parent = targetDirectory ?? root.deletingLastPathComponent()
         let subtree = root.appendingPathComponent("link"), deep = subtree.appendingPathComponent("deep")
         try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
         let captured = parent.appendingPathComponent("captured.txt"), unrelated = parent.appendingPathComponent("unrelated.txt")
@@ -146,6 +149,115 @@ final class IndexingRegressionTests: XCTestCase {
             XCTAssertEqual(result.failedFiles, 1, "Repoint=\(repoint)")
             XCTAssertEqual(remaining.map(\.sourcePath), [captured], "Repoint=\(repoint)")
         }
+    }
+
+    func testAliasSpelledFailureReadsTheFrozenScanPath() throws {
+        for (repoint, retainedLeaf) in [(false, false), (true, false), (true, true)] {
+            let parent = try directory()
+            let alias = parent.appendingPathComponent("configured"), frozen = parent.appendingPathComponent("frozen")
+            let replacement = parent.appendingPathComponent("replacement")
+            let relative = "sub/deep/a.jsonl"
+            let frozenLeaf = frozen.appendingPathComponent(relative)
+            try FileManager.default.createDirectory(at: frozen.appendingPathComponent("sub"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: replacement.appendingPathComponent("sub"), withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: frozen)
+            let root = SourceRoot(agent: .claudeCode, url: alias), context = root.mappingContext
+            let capturedTarget = TraceFileIO.canonicalPath(parent.appendingPathComponent("former.txt").path)
+            var failure = DiscoveryFailure(agent: root.agent, root: alias, path: alias.appendingPathComponent(relative).path,
+                message: "Changed link")
+            failure.evidence = .changedLink(.init(capturedTarget: capturedTarget, currentTarget: nil, currentState: .unavailable))
+
+            try FileManager.default.removeItem(at: alias)
+            if repoint { try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: replacement) }
+            if retainedLeaf {
+                try FileManager.default.createDirectory(at: frozenLeaf.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(line(1).utf8).write(to: frozenLeaf)
+            }
+            let result = verifiedDiscoveryResult(.init(failures: [failure]), agent: root.agent, root: root,
+                capturedContext: context, currentContext: root.mappingContext, scopes: [root.rootScope(in: context)])
+            let checked = try XCTUnwrap(result.failures.first)
+            XCTAssertEqual(checked.relativeScope.path, relative)
+            guard case let .changedLink(evidence) = checked.failure.evidence else { return XCTFail("Missing link evidence") }
+            XCTAssertEqual(evidence.capturedTarget, capturedTarget)
+            XCTAssertEqual(evidence.currentState, retainedLeaf ? .unavailable : .missing)
+            XCTAssertEqual(evidence.currentTarget, retainedLeaf ? TraceFileIO.canonicalPath(frozenLeaf.path) : nil)
+        }
+    }
+
+    func testMissingNestedOwnerRetainsOuterOwnedRowsUntilRecovery() async throws {
+        for mode in ["failure", "wrapper", "candidate"] {
+            let parent = try directory(), outer = parent.appendingPathComponent("outer")
+            let inner = outer.appendingPathComponent("inner")
+            let fixture = try makeExternalAncestryFixture(in: inner, targetDirectory: parent)
+            let source = ProvenanceRaceSource(root: outer)
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let coordinator = IndexCoordinator(database: database, sources: [source])
+            await coordinator.indexAll(scope: .proseOnly)
+            let captured = TraceFileIO.canonicalPath(fixture.capturedTarget.path)
+            let unrelated = TraceFileIO.canonicalPath(fixture.unrelatedTarget.path)
+            let seed = try await database.sessions()
+            XCTAssertEqual(Set(seed.map(\.sourcePath)), [captured.path, unrelated.path])
+            let outerRoot = source.roots[0], innerRoot = SourceRoot(agent: source.agent, url: inner, isDefault: false)
+            let contexts = [outerRoot.id: outerRoot.mappingContext, innerRoot.id: innerRoot.mappingContext]
+            source.additionalRoots.withLock { $0 = [innerRoot] }
+            let unavailable = parent.appendingPathComponent("unmounted")
+            try FileManager.default.moveItem(at: inner, to: unavailable)
+            var failure = DiscoveryFailure(agent: source.agent, root: inner, path: fixture.nestedLink.path, message: "Changed link")
+            failure.evidence = .changedLink(.init(capturedTarget: captured, currentTarget: nil, currentState: .unavailable))
+            let missingRoot = DiscoveryFailure(agent: source.agent, root: inner, path: inner.path,
+                message: "Source root unavailable", kind: .missingRoot)
+            var result = DiscoveryResult(failures: [missingRoot])
+            if mode == "failure" {
+                result.failures.append(failure)
+            } else {
+                var candidate = DiscoveredSourceFile(agent: source.agent, root: inner, canonicalPath: captured,
+                    format: .claudeJSONL, discoveryPath: fixture.nestedLink.path)
+                if mode == "wrapper" { candidate.discoveryFailure = failure }
+                result.files = [candidate]
+            }
+            let context = try XCTUnwrap(contexts[outerRoot.id])
+            let checked = verifiedDiscoveryResult(result, agent: source.agent, root: outerRoot, capturedContext: context,
+                currentContext: outerRoot.mappingContext, configuredRoots: source.roots, configuredContexts: contexts,
+                scopes: [outerRoot.rootScope(in: context)])
+            XCTAssertEqual(checked.failures.count, 1)
+            let retainedFailure = try XCTUnwrap(checked.failures.first?.failure)
+            XCTAssertEqual(retainedFailure.root, inner)
+            guard case let .changedLink(evidence) = retainedFailure.evidence else { return XCTFail("Missing link evidence") }
+            XCTAssertEqual(evidence.currentState, .unavailable)
+
+            let rejected = result
+            source.fault.withLock { $0 = .result(rejected) }
+            await coordinator.indexAll(scope: .proseOnly)
+            let retained = try await database.sessions()
+            XCTAssertEqual(Set(retained.map(\.sourcePath)), Set(seed.map(\.sourcePath)), mode)
+            try FileManager.default.moveItem(at: unavailable, to: inner)
+            try FileManager.default.removeItem(at: fixture.siblingLink)
+            source.fault.withLock { $0 = .none }
+            await coordinator.indexAll(scope: .proseOnly)
+            let recovered = try await database.sessions()
+            XCTAssertEqual(recovered.map(\.sourcePath), [captured.path], mode)
+        }
+    }
+
+    func testFrozenFailureSpellingIsNotMappedThroughItsAliasAgain() throws {
+        let frozen = try directory(), alias = frozen.appendingPathComponent("configured")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: frozen)
+        let root = SourceRoot(agent: .claudeCode, url: alias), context = root.mappingContext
+        let relative = "configured/a.jsonl"
+        let raw = alias.appendingPathComponent(relative)
+        let captured = TraceFileIO.canonicalPath(frozen.appendingPathComponent("former.txt").path)
+        var failure = DiscoveryFailure(agent: root.agent, root: alias, path: raw.path, message: "Changed link")
+        failure.evidence = .changedLink(.init(capturedTarget: captured, currentTarget: nil, currentState: .unavailable))
+        try FileManager.default.removeItem(at: alias)
+        try FileManager.default.createDirectory(at: alias, withIntermediateDirectories: true)
+        let leaf = frozen.appendingPathComponent(relative)
+        try Data(line(1).utf8).write(to: leaf)
+
+        let result = verifiedDiscoveryResult(.init(failures: [failure]), agent: root.agent, root: root,
+            capturedContext: context, currentContext: root.mappingContext, scopes: [root.rootScope(in: context)])
+        let checked = try XCTUnwrap(result.failures.first)
+        XCTAssertEqual(checked.relativeScope.path, relative)
+        XCTAssertEqual(checked.scanPath, TraceFileIO.canonicalPath(leaf.path))
     }
 
     // An unmounted volume removes the source root itself. Its missing-root failure
@@ -10365,12 +10477,13 @@ private final class OrdinaryDiscoveryFailureSource: SessionSource {
 
 
 private final class ProvenanceRaceSource: SessionSource {
-    enum Fault: Sendable { case none, replaceWithLink(URL, URL), externalFailure(URL, URL), providedFailure(DiscoveryFailure), additionalFailure(DiscoveryFailure), declared([DiscoveredSourceFile]), mutation(@Sendable () throws -> Void) }
+    enum Fault: Sendable { case none, replaceWithLink(URL, URL), externalFailure(URL, URL), providedFailure(DiscoveryFailure), additionalFailure(DiscoveryFailure), declared([DiscoveredSourceFile]), result(DiscoveryResult), mutation(@Sendable () throws -> Void) }
     let base: ClaudeCodeSource
     let fault = OSAllocatedUnfairLock<Fault>(initialState: .none)
+    let additionalRoots = OSAllocatedUnfairLock<[SourceRoot]>(initialState: [])
     init(root: URL) { base = ClaudeCodeSource(roots: [root]) }
     var agent: AgentKind { base.agent }
-    var roots: [SourceRoot] { base.roots }
+    var roots: [SourceRoot] { base.roots + additionalRoots.withLock { $0 } }
     var supportsFileScopedDiscovery: Bool { base.supportsFileScopedDiscovery }
     func discover() throws -> [DiscoveredSourceFile] { try base.discover() }
     func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult {
@@ -10392,6 +10505,8 @@ private final class ProvenanceRaceSource: SessionSource {
             return .init(files: result.files, failures: result.failures + [failure])
         case let .declared(files):
             return .init(files: files)
+        case let .result(replacement):
+            return replacement
         case let .mutation(change):
             fault.withLock { $0 = .none }
             try change()
