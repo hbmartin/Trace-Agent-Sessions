@@ -1,0 +1,41 @@
+{
+  "policy": "Expected controls and development fixture/edit failures retained separately from final acceptance.",
+  "attempts": [
+    {
+      "attempt": "before-native-build-2",
+      "exitCode": 65,
+      "disposition": "Development fixture compile error: reconcileResult does not exist. Corrected to the actual reconcile API before the compiled control; not a production regression.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build-2.json"
+    },
+    {
+      "attempt": "before-native-build",
+      "exitCode": 65,
+      "disposition": "Development fixture compile error: refreshResult was called with unsupported reconciliationPaths argument. Corrected before the compiled control; not a production regression.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-build.json"
+    },
+    {
+      "attempt": "before-native-regressions",
+      "exitCode": 1,
+      "disposition": "Expected reviewed native failure: two methods, three assertions, zero unexpected. Known-history full reconciliation deletes an external row and claims coverage; higher dangling ancestry is classified missing. Incremental and cold-owner variants are retained regressions, not claimed as reproduced failures.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-native-regressions.json"
+    },
+    {
+      "attempt": "before-script-regressions",
+      "exitCode": 1,
+      "disposition": "Expected reviewed-script failures: initial 11 methods, eight assertion failures and three errors (two missing additive fields and the legacy raw handler-restoration exception type). The three later fault cases are not included in this control.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/before-script-regressions.json"
+    },
+    {
+      "attempt": "development-script-regressions",
+      "exitCode": 1,
+      "disposition": "An edit transform refused an ambiguous signature anchor before writing production. The subsequent command re-ran unchanged reviewed reporting and reproduced the earlier failures. Corrected unique anchors and development-script-regressions-2 pass.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/development-script-regressions.json"
+    },
+    {
+      "attempt": "negative-ancestry-regressions",
+      "exitCode": 1,
+      "disposition": "Expected negative-control failure: bypassing lexical ancestry qualification produces three assertions across the new methods. Exact source restoration is recorded before candidate freeze.",
+      "receipt": "/Volumes/Pro2T/TraceValidation/ancestry-signal-reporting-followup/negative-ancestry-regressions.json"
+    }
+  ]
+}
