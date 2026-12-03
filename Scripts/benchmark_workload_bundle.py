@@ -186,38 +186,33 @@ class PreparationError(Exception):
             self.exit_code = 128 + getattr(self.interruption, 'signum', signal.SIGINT) if self.interruption else 2
         if operation == 'verification':
             message = 'Verification failed: ' + repr(original)
-            if errors:
-                message += '; diagnostics: ' + '; '.join(map(str, errors))
-            message += '; evidence ' + str(journal)
         elif settlement_outcome is not None:
             label = (failed_phase + ' failure' if failed_phase else
                      'interrupted' if isinstance(original, (KeyboardInterrupt, SystemExit)) else
                      'original failure' if settlement_outcome == 'rolled-back' else
                      'post-publication failure' if publication_state == 'published' else 'publication failure')
             message = 'Preparation ' + settlement_outcome + '; ' + label + ': ' + repr(original)
-            if errors:
-                message += '; diagnostics: ' + '; '.join(map(str, errors))
-            message += '; evidence ' + str(journal)
         elif publication_state == 'not-started':
             message = 'Activation did not start; original failure: ' + repr(original)
-            if errors:
-                message += '; diagnostics: ' + '; '.join(map(str, errors))
-            message += '; evidence ' + str(journal)
         else:
             message = 'Preparation failed: ' + repr(original)
-            if errors:
-                message += '; diagnostics: ' + '; '.join(map(str, errors))
+        if errors:
+            message += '; diagnostics: ' + '; '.join(map(str, errors))
+        # Process-only failures, such as signal handler setup, have no on-disk evidence.
+        if journal is not None:
             message += '; evidence ' + str(journal)
         if failed_phase is not None:
             message += '; failed operation ' + failed_phase
         if interruption_phase is not None:
             message += '; interrupted during ' + interruption_phase
-        if publication_state is not None:
-            message += '; publication ' + publication_state
-        if sync_status is not None:
-            message += '; synchronization ' + sync_status + (' (' + sync_phase + ')' if sync_phase else '')
-        if publication_state == 'blocked':
-            message += '; export remains blocked; preserve retained evidence before you repair or replace it'
+        # Read-only verification never publishes or synchronizes.
+        if operation != 'verification':
+            if publication_state is not None:
+                message += '; publication ' + publication_state
+            if sync_status is not None:
+                message += '; synchronization ' + sync_status + (' (' + sync_phase + ')' if sync_phase else '')
+            if publication_state == 'blocked':
+                message += '; export remains blocked; preserve retained evidence before you repair or replace it'
         if settlement_durability == 'unconfirmed':
             message += '; power-loss persistence is not certified'
         super().__init__(message + ('; ' + str(self.interruption) if self.interruption else ''))
@@ -343,20 +338,27 @@ class _Signals(_ReportingOwner):
     def _change_handlers(self, install):
         if threading.current_thread() is not threading.main_thread():
             return
-        old, errors = None, []
+        old, errors, restored = None, [], False
         try:
             # Capture before mutation, including a blocking call that may raise.
             old = signal.pthread_sigmask(signal.SIG_BLOCK, [])
             signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
             if install:
-                for signum in [signal.SIGINT, signal.SIGTERM]:
-                    self.previous[signum] = signal.getsignal(signum)
+                previous = {signum: signal.getsignal(signum) for signum in [signal.SIGINT, signal.SIGTERM]}
+                # A handler installed outside Python reads as None and cannot be
+                # put back. Refuse before changing any handler or the export.
+                foreign = [signal.Signals(signum).name for signum, handler in previous.items() if handler is None]
+                if foreign:
+                    raise RuntimeError('Signal handlers not installed from Python cannot be restored: '
+                                       + ', '.join(foreign) + '; preparation not started')
+                self.previous.update(previous)
                 for signum in self.previous:
                     signal.signal(signum, self.collect)
         except BaseException as error:
             errors.append(error)
         finally:
             if not install or errors:
+                restored = True
                 errors.extend(self._restore_handlers())
             if old is not None:
                 try:
@@ -365,7 +367,7 @@ class _Signals(_ReportingOwner):
                     errors.append(error)
                     # Failed entry never leaves its successfully installed
                     # collectors behind, even when unmasking was the failure.
-                    if install:
+                    if install and not restored:
                         errors.extend(self._restore_handlers())
                     try:
                         signal.pthread_sigmask(signal.SIG_SETMASK, old)
@@ -375,8 +377,14 @@ class _Signals(_ReportingOwner):
             self.phase = 'signal handler installation' if install else 'signal handler restoration'
             for error in errors:
                 self.remember(error, phase=self.phase)
-            raise _extend_failure(errors[0], errors[1:], 'saved signal handlers', self.first,
-                                  **self.failure_context()) from errors[0]
+            faults = [error for error in errors if not isinstance(error, (KeyboardInterrupt, SystemExit))]
+            if not faults:
+                # An interruption alone stays an interruption: an `except Exception`
+                # caller must not swallow it. The caller re-raises the first one.
+                raise errors[0]
+            # Handler and mask failures are process state with no on-disk evidence.
+            raise _extend_failure(faults[0], faults[1:], None, self.first,
+                                  **self.failure_context()) from faults[0]
 
     def __enter__(self):
         self._change_handlers(True)
@@ -516,9 +524,11 @@ def _extend_failure(original, errors, journal, interruption=None, *, settlement_
     if interruption is None:
         interruption = next((error for error in [original, *errors]
                              if isinstance(error, (KeyboardInterrupt, SystemExit))), None)
+    if original is None:
+        # The first error becomes the primary failure; do not repeat it as a diagnostic.
+        original, errors = errors[0], errors[1:]
     descriptions = [repr(error) if isinstance(error, BaseException) else str(error) for error in errors]
-    primary = original if original is not None else errors[0]
-    return PreparationError(primary, [*previous, *descriptions], journal, interruption,
+    return PreparationError(original, [*previous, *descriptions], journal, interruption,
                             settlement_outcome=settlement_outcome, settlement_durability=settlement_durability,
                             publication_state=publication_state, sync_status=sync_status,
                             failed_phase=failed_phase, phase=phase, sync_phase=sync_phase, sync_steps=sync_steps,
@@ -746,6 +756,8 @@ def _locked_directories(root, *, shared=False, context=None):
         _lock_attached(directories)
         if os.pread(lock, 65537, 0) != snapshot.data:
             raise ValueError('Coordination state changed during initial verification: ' + str(root/_LOCK_NAME))
+        # Initial verification is complete; later failures belong to the caller's work.
+        context.phase = 'verification' if shared else 'preparation setup'
         yield directories
     except BaseException as error:
         original = error
@@ -761,8 +773,11 @@ def _locked_directories(root, *, shared=False, context=None):
         errors.extend(directories.close())
         if errors:
             context.phase = 'directory descriptor cleanup'
-            context.failed(original or errors[0])
-            evidence = original.journal if isinstance(original, PreparationError) else root / _LOCK_NAME
+            # Label the cleanup faults themselves: an earlier real failure keeps
+            # its first-wins label, and an interruption never claims one.
+            for error in errors:
+                context.failed(error)
+            evidence = (original.journal if isinstance(original, PreparationError) else None) or root / _LOCK_NAME
             raise _extend_failure(original, errors, evidence,
                                   **context.snapshot()) from original
 
@@ -1268,6 +1283,8 @@ class _Preparation(_ReportingOwner):
         _append_event(self.event_fd, {'settled': 'rolled-back', 'preInstall': True})
 
     def rollback(self):
+        # Rollback faults are not failures of the phase that was interrupted.
+        self.phase = 'rollback'
         errors = list(self.conflicts)
         for record in reversed(self.attempted):
             try:
