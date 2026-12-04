@@ -727,8 +727,10 @@ public actor IndexDatabase {
                     isDefault: row["is_default"])
                 return (row["id"], root, row["has_root_error"])
             }
-            let failedPaths = Dictionary(grouping: roots.filter { $0.2 }, by: { $0.1.agent })
-                .mapValues { $0.map { $0.1.mappingContext.scanPath } }
+            var failedPaths: [AgentKind: [TraceFileIO.CanonicalPath]] = [:]
+            for (_, root, hasRootError) in roots where hasRootError {
+                failedPaths[root.agent, default: []].append(root.mappingContext.scanPath)
+            }
             for (id, root, _) in roots {
                 guard let paths = failedPaths[root.agent] else { continue }
                 let context = root.mappingContext

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct GeminiSource: SessionSource {
+public struct GeminiSource: SessionSource, NestedRootTrackingSource {
     public var supportsFileScopedDiscovery: Bool { true }
     public let agent = AgentKind.gemini
     public let roots: [SourceRoot]
@@ -20,7 +20,11 @@ public struct GeminiSource: SessionSource {
     }
 
     public func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult {
-        try discoverFilesResult(extensions: ["json", "jsonl"], scopedTo: paths) {
+        try discoverResult(scopedTo: paths, tracking: nil)
+    }
+
+    func discoverResult(scopedTo paths: Set<String>?, tracking: NestedRootTracking?) throws -> DiscoveryResult {
+        try discoverFilesResult(extensions: ["json", "jsonl"], scopedTo: paths, tracking: tracking) {
             sourceFormat(for: $0, agent: agent)
         }
     }
