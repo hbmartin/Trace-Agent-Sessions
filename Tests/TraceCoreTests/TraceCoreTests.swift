@@ -951,7 +951,7 @@ extension TraceCoreTests {
         _ = try IndexDatabase(url: url)
         let raw = try DatabaseQueue(path: url.path)
         try await raw.write { db in
-            try db.execute(sql: "DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index'")
+            try db.execute(sql: "DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; ALTER TABLE source_root DROP COLUMN full_reconciliation_token; DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index'")
             try db.execute(sql: "ALTER TABLE source_file DROP COLUMN fallback_ts")
             try db.execute(sql: "ALTER TABLE source_file DROP COLUMN last_valid_ts")
             try db.execute(sql: "DROP INDEX idx_usage_session")

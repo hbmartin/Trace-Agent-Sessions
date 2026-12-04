@@ -723,8 +723,14 @@ is repointed, reads still start from the frozen scan path. The root's own
 missing-root discovery failure fences its own reconciliation and the matching
 subtree in an ancestor root for the same agent. The ancestor holds prior link
 targets and defers external-row cleanup until discovery can verify that subtree.
-The unavailable root owns the diagnostic. Conflicting observations of the same
-link preserve uncertainty and all observed targets for reconciliation. Link
+The coordinator checks nested roots against the final scopes after incremental
+widening, including roots supplied by separate adapters. A never-scanned,
+non-symlinked default root with only missing-root observations stays optional.
+Other missing roots own their diagnostics, and an affected ancestor remains
+queued for whole-root reconciliation until qualified cleanup completes, even
+across restarts. Incomplete link history cannot establish external absence.
+Conflicting observations of the same link preserve uncertainty and all observed
+targets for reconciliation. Equivalent observations share coverage work. Link
 history uses the verified lexical link location, even when a diagnostic refers
 to the target's scope.
 An unmounted interior mount point that leaves an empty directory behind can still

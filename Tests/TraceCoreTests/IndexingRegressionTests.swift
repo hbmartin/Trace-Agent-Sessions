@@ -322,6 +322,205 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
+    func testWidenedIncrementalPassChecksUnavailableNestedOwner() async throws {
+        for splitAdapters in [false, true] {
+            let parent = try directory(), outer = parent.appendingPathComponent("outer")
+            let inner = outer.appendingPathComponent("inner")
+            let fixture = try makeExternalAncestryFixture(in: inner, targetDirectory: parent)
+            let sibling = outer.appendingPathComponent("outside")
+            try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(
+                at: sibling.appendingPathComponent("live.jsonl"), withDestinationURL: fixture.unrelatedTarget)
+            let stale = outer.appendingPathComponent("stale.jsonl")
+            try Data(line(1).utf8).write(to: stale)
+
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let outerSource = ClaudeCodeSource(roots: [outer])
+            await IndexCoordinator(database: database, sources: [outerSource]).indexAll(scope: .proseOnly)
+            let captured = TraceFileIO.canonicalPath(fixture.capturedTarget.path).path
+            let initial = try await database.sessions()
+            let reference = try XCTUnwrap(initial.first { $0.sourcePath == captured }?.navigationReference)
+            XCTAssertEqual(reference.root, outer.path)
+            XCTAssertEqual(initial.count, 3)
+
+            let shared = ClaudeCodeSource(roots: [outer, inner])
+            let nestedSource = ProvenanceRaceSource(root: inner)
+            nestedSource.includesBaseRoot.withLock { $0 = false }
+            nestedSource.additionalRoots.withLock { $0 = [SourceRoot(agent: .claudeCode, url: inner, isDefault: false)] }
+            let sources: [any SessionSource] = splitAdapters ? [outerSource, nestedSource] : [shared]
+            let coordinator = IndexCoordinator(database: database, sources: sources)
+            _ = await coordinator.reconcile(paths: [sibling.path], scope: .proseOnly, activity: .fileChanges)
+            let parked = parent.appendingPathComponent("offline")
+            try FileManager.default.moveItem(at: inner, to: parked)
+            _ = await coordinator.reconcile(paths: [inner.path], scope: .proseOnly, activity: .fileChanges)
+            try FileManager.default.removeItem(at: stale)
+
+            // The sibling alone has no owner scope inside inner, but its known link
+            // widens the outer attempt. A shared adapter emits the foreign failure.
+            if !splitAdapters {
+                let discovery = try shared.discoverResult(scopedTo: [outer.path])
+                XCTAssertEqual(discovery.failures.map(\.kind), [.missingRoot])
+                XCTAssertEqual(discovery.failures.first?.root, inner)
+            }
+            let result = await coordinator.reconcile(paths: [sibling.path], scope: .proseOnly, activity: .fileChanges)
+            let final = try await database.sessions()
+            let health = try await database.sourceHealth()
+            XCTAssertEqual(Set(final.map(\.sourcePath)), [captured, TraceFileIO.canonicalPath(fixture.unrelatedTarget.path).path])
+            XCTAssertEqual(result.failedReconciliationPaths, [outer.path])
+            XCTAssertEqual(result.failedFiles, 1)
+            XCTAssertNotNil(health.first { $0.rootPath == inner.path }?.error)
+            XCTAssertNil(health.first { $0.rootPath == outer.path }?.error)
+            XCTAssertFalse(try XCTUnwrap(result.navigationCoverage).covers(reference))
+        }
+    }
+
+    func testNestedDefaultBlocksOuterCleanupOnlyAfterItHasBeenScanned() async throws {
+        for previouslyScanned in [false, true] {
+            let parent = try directory(), outer = parent.appendingPathComponent("outer")
+            let inner = outer.appendingPathComponent("optional")
+            let fixture = try makeExternalAncestryFixture(in: outer, targetDirectory: parent)
+            if previouslyScanned {
+                try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+            }
+            let source = ClaudeCodeSource(roots: [inner, outer])
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let coordinator = IndexCoordinator(database: database, sources: [source])
+            await coordinator.indexAll(scope: .proseOnly)
+            let initial = try await database.sessions()
+            let stale = TraceFileIO.canonicalPath(fixture.unrelatedTarget.path).path
+            let reference = try XCTUnwrap(initial.first { $0.sourcePath == stale }?.navigationReference)
+            if previouslyScanned { try FileManager.default.removeItem(at: inner) }
+            try FileManager.default.removeItem(at: fixture.siblingLink)
+
+            let result = await coordinator.indexAllResult(scope: .proseOnly)
+            let remaining = try await database.sessions()
+            let health = try await database.sourceHealth()
+            let retry = try await database.unresolvedRecoveryWork()
+            XCTAssertEqual(remaining.contains { $0.sourcePath == stale }, previouslyScanned)
+            XCTAssertEqual(try XCTUnwrap(result.navigationCoverage).covers(reference), !previouslyScanned)
+            XCTAssertEqual(result.failedFiles, previouslyScanned ? 1 : 0)
+            XCTAssertEqual(retry.reconciliationPaths.contains(outer.path), previouslyScanned)
+            XCTAssertEqual(health.first { $0.rootPath == inner.path }?.lastScanMilliseconds != nil, previouslyScanned)
+        }
+    }
+
+    func testNestedBlockedOuterCleanupSurvivesReopenNarrowRetryAndCancellation() async throws {
+        let parent = try directory(), outer = parent.appendingPathComponent("outer")
+        let inner = outer.appendingPathComponent("inner")
+        let fixture = try makeExternalAncestryFixture(in: inner, targetDirectory: parent)
+        let databaseURL = parent.appendingPathComponent("index.sqlite")
+        let source = ClaudeCodeSource(roots: [outer, inner])
+        let stale = TraceFileIO.canonicalPath(fixture.unrelatedTarget.path).path
+        let parked = parent.appendingPathComponent("offline")
+        do {
+            let database = try IndexDatabase(url: databaseURL)
+            await IndexCoordinator(database: database, sources: [ClaudeCodeSource(roots: [outer])]).indexAll(scope: .proseOnly)
+            let seed = try await database.sessions()
+            XCTAssertEqual(seed.count, 2)
+            XCTAssertTrue(seed.allSatisfy { $0.navigationReference?.root == outer.path })
+            let coordinator = IndexCoordinator(database: database, sources: [source])
+            _ = await coordinator.reconcile(paths: [fixture.subtree.path], scope: .proseOnly, activity: .fileChanges)
+            #if DEBUG
+            let history = await coordinator.linkMembershipStateForTesting(root: source.roots[0])
+            XCTAssertEqual(history.count, 1, "the second alias is absent from this coordinator's history")
+            #endif
+            try FileManager.default.moveItem(at: inner, to: parked)
+            let blocked = await coordinator.indexAllResult(scope: .proseOnly)
+            XCTAssertEqual(blocked.failedReconciliationPaths, [outer.path])
+            let retained = try await database.sessions()
+            XCTAssertEqual(retained.first { $0.sourcePath == stale }?.navigationReference?.root, outer.path)
+        }
+
+        try FileManager.default.moveItem(at: parked, to: inner)
+        try FileManager.default.removeItem(at: fixture.siblingLink)
+        let reopened = try IndexDatabase(url: databaseURL)
+        let saved = try await reopened.unresolvedRecoveryWork()
+        XCTAssertEqual(saved.reconciliationPaths, [inner.path, outer.path])
+        let cold = IndexCoordinator(database: reopened, sources: [source])
+        let narrow = await cold.reconcile(paths: [inner.path], scope: .proseOnly, activity: .subtreeRecovery)
+        XCTAssertEqual(narrow.failedFiles, 0)
+        let stillPending = try await reopened.unresolvedRecoveryWork()
+        XCTAssertEqual(stillPending.reconciliationPaths, [outer.path])
+
+        let canceled = await Task {
+            await cold.reconcile(paths: stillPending.reconciliationPaths, scope: .proseOnly, activity: .subtreeRecovery) {
+                if $0.phase == .reconciling {
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            }
+        }.value
+        XCTAssertEqual(canceled.phase, .cancelled)
+        let interrupted = try await reopened.unresolvedRecoveryWork()
+        XCTAssertEqual(interrupted.reconciliationPaths, [outer.path])
+        let beforeRetry = try await reopened.sessions()
+        XCTAssertTrue(beforeRetry.contains { $0.sourcePath == stale })
+
+        let result = await cold.reconcile(paths: interrupted.reconciliationPaths, scope: .proseOnly, activity: .subtreeRecovery)
+        XCTAssertEqual(result.phase, .complete)
+        let remaining = try await reopened.sessions()
+        XCTAssertFalse(remaining.contains { $0.sourcePath == stale })
+        let recovered = try await reopened.unresolvedRecoveryWork()
+        XCTAssertTrue(recovered.reconciliationPaths.isEmpty)
+    }
+
+    func testV20MigrationBackfillsNestedRecoveryAndIndexResetClearsIt() async throws {
+        let parent = try directory(), outer = parent.appendingPathComponent("outer"), inner = outer.appendingPathComponent("inner")
+        let databaseURL = parent.appendingPathComponent("index.sqlite")
+        try FileManager.default.createDirectory(at: outer, withIntermediateDirectories: true)
+        try Data(line(1).utf8).write(to: outer.appendingPathComponent("local.jsonl"))
+        let source = ClaudeCodeSource(roots: [outer, inner])
+        let database = try IndexDatabase(url: databaseURL)
+        _ = await IndexCoordinator(database: database, sources: [source]).indexAllResult(scope: .proseOnly)
+        let raw = try DatabaseQueue(path: databaseURL.path)
+        try await raw.write { db in
+            try db.execute(sql: """
+                ALTER TABLE source_root DROP COLUMN full_reconciliation_token;
+                DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation';
+                UPDATE trace_meta SET value='19' WHERE key='schema_version';
+                """)
+        }
+
+        let migrated = try IndexDatabase(url: databaseURL)
+        XCTAssertFalse(migrated.contentWasResetOnOpen)
+        let recovery = try await migrated.unresolvedRecoveryWork()
+        XCTAssertEqual(recovery.reconciliationPaths, [outer.path, inner.path])
+        let health = try await migrated.unresolvedSourceFailureCounts()
+        XCTAssertEqual(health.discoveryFailures, 1)
+        let rows = try await migrated.sessions()
+        XCTAssertEqual(rows.count, 1)
+        try await migrated.clearIndex()
+        let afterReset = try await migrated.unresolvedRecoveryWork()
+        XCTAssertTrue(afterReset.reconciliationPaths.isEmpty)
+    }
+
+    #if DEBUG
+    func testEquivalentCoverageObservationsWalkHistoryOnce() async throws {
+        let parent = try directory(), root = parent.appendingPathComponent("root")
+        let fixture = try makeExternalAncestryFixture(in: root, targetDirectory: parent)
+        for index in 0..<30 {
+            try FileManager.default.createSymbolicLink(
+                at: root.appendingPathComponent("alias-\(index).jsonl"), withDestinationURL: fixture.capturedTarget)
+        }
+        let source = ProvenanceRaceSource(root: root)
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: database, sources: [source])
+        await coordinator.indexAll(scope: .proseOnly)
+        let configured = try XCTUnwrap(source.roots.first)
+        let before = await coordinator.linkMembershipStateForTesting(root: configured)
+        XCTAssertEqual(before.count, 32)
+
+        let failures = (0..<5_000).map {
+            DiscoveryFailure(agent: source.agent, root: root, path: root.path, message: "Discovery diagnostic \($0)")
+        }
+        source.fault.withLock { $0 = .result(.init(failures: failures)) }
+        let result = await coordinator.indexAllResult(scope: .proseOnly)
+        let after = await coordinator.linkMembershipStateForTesting(root: configured)
+        XCTAssertEqual(result.failedFiles, 1)
+        XCTAssertEqual(after.coverageHistoryEntries - before.coverageHistoryEntries, before.count)
+        XCTAssertEqual(after.count, before.count)
+    }
+    #endif
+
     func testAliasRetargetAfterEarlyFrozenIdentityWithholdsAbsence() throws {
         let parent = try directory(), alias = parent.appendingPathComponent("alias")
         let frozen = parent.appendingPathComponent("frozen"), hop = frozen.appendingPathComponent("hop")
@@ -4806,7 +5005,7 @@ final class IndexingRegressionTests: XCTestCase {
         let original = try await database.sessions(), generation = database.contentGeneration
         let raw = try DatabaseQueue(path: url.path)
         try await raw.write { db in
-            try db.execute(sql: "DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; UPDATE trace_meta SET value='18' WHERE key='schema_version'")
+            try db.execute(sql: "DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; ALTER TABLE source_root DROP COLUMN full_reconciliation_token; DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; UPDATE trace_meta SET value='18' WHERE key='schema_version'")
         }
         let migrated = try IndexDatabase(url: url)
         XCTAssertFalse(migrated.contentWasResetOnOpen)
@@ -6696,7 +6895,7 @@ final class IndexingRegressionTests: XCTestCase {
             )
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v16-temporary-supported-agent-view'")
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v17-codex-name-provenance'")
-            try db.execute(sql: "DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index'")
+            try db.execute(sql: "DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; ALTER TABLE source_root DROP COLUMN full_reconciliation_token; DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index'")
             try db.execute(sql: "DROP VIEW IF EXISTS supported_agent")
             try db.execute(sql: "DROP TABLE source_scan_error")
             try db.execute(sql: "UPDATE trace_meta SET value='8' WHERE key='schema_version'")
@@ -6774,7 +6973,7 @@ final class IndexingRegressionTests: XCTestCase {
                     WHERE identifier='trace-v16-temporary-supported-agent-view';
                     DELETE FROM grdb_migrations
                     WHERE identifier='trace-v17-codex-name-provenance';
-                    DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index';
+                    DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; ALTER TABLE source_root DROP COLUMN full_reconciliation_token; DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index';
                     DROP VIEW IF EXISTS supported_agent;
                     UPDATE trace_meta SET value='5' WHERE key='index_format_version';
                     UPDATE trace_meta SET value='12' WHERE key='schema_version';
@@ -6869,7 +7068,7 @@ final class IndexingRegressionTests: XCTestCase {
                 WHERE identifier='trace-v16-temporary-supported-agent-view';
                 DELETE FROM grdb_migrations
                 WHERE identifier='trace-v17-codex-name-provenance';
-                    DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index';
+                    DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; ALTER TABLE source_root DROP COLUMN full_reconciliation_token; DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index';
                 DROP VIEW IF EXISTS supported_agent;
                 UPDATE trace_meta SET value='0' WHERE key='usage_rollups_dirty';
                 UPDATE trace_meta SET value='13' WHERE key='schema_version';
@@ -6925,7 +7124,7 @@ final class IndexingRegressionTests: XCTestCase {
                 WHERE identifier='trace-v16-temporary-supported-agent-view';
                 DELETE FROM grdb_migrations
                 WHERE identifier='trace-v17-codex-name-provenance';
-                    DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index';
+                    DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; ALTER TABLE source_root DROP COLUMN full_reconciliation_token; DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index';
                 UPDATE trace_meta SET value='14' WHERE key='schema_version';
                 """)
         }
@@ -6966,7 +7165,7 @@ final class IndexingRegressionTests: XCTestCase {
         try await raw.write { db in
             try db.execute(sql: "DROP VIEW main.supported_agent")
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v17-codex-name-provenance'")
-            try db.execute(sql: "DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index'")
+            try db.execute(sql: "DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; ALTER TABLE source_root DROP COLUMN full_reconciliation_token; DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index'")
             try db.execute(sql: "UPDATE trace_meta SET value='16' WHERE key='schema_version'")
         }
         _ = try IndexDatabase(url: url)
@@ -6999,7 +7198,7 @@ final class IndexingRegressionTests: XCTestCase {
             try db.execute(sql: "CREATE VIEW supported_agent(agent) AS SELECT 'claude_code'")
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v16-temporary-supported-agent-view'")
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v17-codex-name-provenance'")
-            try db.execute(sql: "DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index'")
+            try db.execute(sql: "DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; ALTER TABLE source_root DROP COLUMN full_reconciliation_token; DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index'")
             try db.execute(sql: "UPDATE trace_meta SET value='15' WHERE key='schema_version'")
             return (sessionID, messageID)
         }
@@ -7040,7 +7239,7 @@ final class IndexingRegressionTests: XCTestCase {
                     DELETE FROM grdb_migrations WHERE identifier='trace-v15-supported-agent-view';
                     DELETE FROM grdb_migrations WHERE identifier='trace-v16-temporary-supported-agent-view';
                     DELETE FROM grdb_migrations WHERE identifier='trace-v17-codex-name-provenance';
-                    DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index';
+                    DROP TABLE source_move_alias; ALTER TABLE fsevents_checkpoint DROP COLUMN epoch; ALTER TABLE source_root DROP COLUMN full_reconciliation_token; DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'; DELETE FROM grdb_migrations WHERE identifier='trace-v19-navigation-moves-and-checkpoint-epochs'; DELETE FROM grdb_migrations WHERE identifier='trace-v18-timestamps-and-usage-session-index';
                     UPDATE trace_meta SET value='14' WHERE key='schema_version';
                     """)
                 return .commit
@@ -7862,6 +8061,7 @@ final class IndexingRegressionTests: XCTestCase {
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v10-scoped-discovery-errors'")
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v11-remove-redundant-scan-error-index'")
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v12-relative-discovery-scopes'")
+            try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'")
             try db.execute(sql: "DROP TABLE source_scan_error")
             try db.execute(sql: "DROP TABLE fsevents_checkpoint")
             try db.execute(sql: "UPDATE trace_meta SET value='3' WHERE key='schema_version'")
@@ -7876,7 +8076,7 @@ final class IndexingRegressionTests: XCTestCase {
         let schema = try await raw.read { db in
             try String.fetchOne(db, sql: "SELECT value FROM trace_meta WHERE key='schema_version'")
         }
-        XCTAssertEqual(schema, "12")
+        XCTAssertEqual(schema, String(IndexDatabase.schemaVersion))
     }
 
     func testV7MigrationBackfillsPlaceholdersWithoutChangingIndexedIDs() async throws {
@@ -7905,6 +8105,7 @@ final class IndexingRegressionTests: XCTestCase {
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v10-scoped-discovery-errors'")
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v11-remove-redundant-scan-error-index'")
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v12-relative-discovery-scopes'")
+            try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier='trace-v20-nested-root-reconciliation'")
             try db.execute(sql: "DROP TABLE source_scan_error")
             try db.execute(sql: "DROP TABLE fsevents_checkpoint")
             try db.execute(sql: "UPDATE trace_meta SET value='6' WHERE key='schema_version'")
