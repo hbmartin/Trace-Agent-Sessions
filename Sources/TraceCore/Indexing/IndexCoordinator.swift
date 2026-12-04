@@ -287,7 +287,7 @@ public actor IndexCoordinator {
         let capturedScopes: [TraceFileIO.CanonicalPath]
         let failures: [NormalizedDiscoveryFailure]
         let uncoveredScopes: Set<RootRelativeScope>
-        let blockedByNestedRoot: Bool
+        let blockingNestedRoots: Set<TraceFileIO.CanonicalPath>
     }
 
     private struct PendingDiscovery {
@@ -879,6 +879,11 @@ public actor IndexCoordinator {
     struct ScheduledExecutionResult: Sendable {
         let progress: IndexProgress
         let performedFullScan: Bool
+        // Checkpoint proof retains every failed scope. Scheduling also needs the
+        // original retry paths and the nested directories that can unblock them.
+        let retryReconciliationPaths: Set<String>
+        let nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>]
+        let completedRootReconciliations: Set<TraceFileIO.CanonicalPath>
     }
 
     /// Scheduler execution shares one permit and one reset-commit observer for
@@ -918,6 +923,9 @@ public actor IndexCoordinator {
         })
         let reconciliationPaths = reconciliationPaths.union(directoryInputs)
         var performedFullScan = false
+        var retryReconciliationPaths: Set<String> = []
+        var nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>] = [:]
+        var completedRootReconciliations: Set<TraceFileIO.CanonicalPath> = []
         var status = IndexProgress(phase: .discovering)
         status.checkpointContentGeneration = database.contentGeneration
         status.activity = activity
@@ -1193,11 +1201,14 @@ public actor IndexCoordinator {
                 }
                 let prior = linkMembership(for: root, in: mappingContext)
                 let scannedScopes = Set(scopes.map(\.relativeScope))
-                let unavailableSubtrees = Set(unavailableRoots.compactMap { path -> RootRelativeScope? in
+                var unavailableSubtrees: Set<RootRelativeScope> = []
+                var blockingNestedRoots: Set<TraceFileIO.CanonicalPath> = []
+                for path in unavailableRoots {
                     guard let scope = root.scope(forScanPath: path, in: mappingContext)?.relativeScope,
-                          !scope.isRoot, scannedScopes.contains(where: { $0.intersects(scope) }) else { return nil }
-                    return scope
-                })
+                          !scope.isRoot, scannedScopes.contains(where: { $0.intersects(scope) }) else { continue }
+                    unavailableSubtrees.insert(scope)
+                    blockingNestedRoots.insert(path)
+                }
                 let observations = result.observations
                 let linkGroups = LinkFailureGroup.group(observations)
                 let exhaustiveMembership = unavailableSubtrees.isEmpty
@@ -1231,7 +1242,7 @@ public actor IndexCoordinator {
                     source: source, root: root, mappingContext: mappingContext,
                     scannedScopes: scannedScopes, capturedScopes: scopes.map(\.scanPath),
                     failures: result.failures, uncoveredScopes: uncovered,
-                    blockedByNestedRoot: !unavailableSubtrees.isEmpty
+                    blockingNestedRoots: blockingNestedRoots
                 ))
             }
 
@@ -1302,11 +1313,18 @@ public actor IndexCoordinator {
                 try Task.checkCancellation()
                 observeNestedOwner(owner, before: prior, after: owner.observe(), visit: nil)
             }
+            var scopedMissingOwners: Set<String> = []
             for attempt in pendingDiscovery {
                 let owner = attempt.root
                 if !attempt.result.files.isEmpty
                     || attempt.result.observations.contains(where: { $0.failure.kind != .missingRoot }) {
                     observedOwnerIDs.insert(owner.id)
+                }
+                if !attempt.result.observations.isEmpty, attempt.result.observations.allSatisfy({
+                    $0.failure.kind == .missingRoot && $0.failure.root.path == owner.url.path
+                        && $0.failure.origin == .unresolvedScope
+                }) {
+                    scopedMissingOwners.insert(owner.id)
                 }
                 for entry in attempt.result.observations where entry.relativeScope.isRoot {
                     let failure = entry.failure
@@ -1319,15 +1337,17 @@ public actor IndexCoordinator {
             }
             var absentOptionalRoots: Set<String> = []
             var unavailableRoots: [AgentKind: Set<TraceFileIO.CanonicalPath>] = [:]
-            for (ownerID, issue) in unavailableOwners {
+            for ownerID in Set(unavailableOwners.keys).union(scopedMissingOwners) {
                 try Task.checkCancellation()
                 guard let owner = rootsByID[ownerID], let rootID = rootIDs[ownerID],
                       let context = mappingContexts[ownerID] else { continue }
-                if issue.observation.failure.kind == .missingRoot,
-                   owner.isDefault, !owner.hasSymlinkedComponent, !observedOwnerIDs.contains(ownerID),
-                   !(try await database.rootHasBeenScanned(rootID: rootID)) {
+                let issue = unavailableOwners[ownerID]
+                let claimsAbsence = issue.map { $0.observation.failure.kind == .missingRoot } ?? true
+                if claimsAbsence, owner.isDefault, !owner.hasSymlinkedComponent,
+                   !observedOwnerIDs.contains(ownerID), !(try await database.rootHasBeenScanned(rootID: rootID)),
+                   issue != nil || NestedDirectoryStatus.observe(context.scanPath.path) == .missing {
                     absentOptionalRoots.insert(ownerID)
-                } else {
+                } else if issue != nil {
                     unavailableRoots[owner.agent, default: []].insert(context.scanPath)
                 }
             }
@@ -1351,7 +1371,7 @@ public actor IndexCoordinator {
                 // replacing narrower errors or claiming successful enumeration.
                 discoveryAttempts.append(.init(source: source, root: owner, mappingContext: context,
                     scannedScopes: [], capturedScopes: [], failures: [issue.observation],
-                    uncoveredScopes: [issue.observation.relativeScope], blockedByNestedRoot: false))
+                    uncoveredScopes: [issue.observation.relativeScope], blockingNestedRoots: []))
             }
 
             var discoveryErrorReplacements: [DiscoveryErrorReplacement] = []
@@ -1370,14 +1390,19 @@ public actor IndexCoordinator {
                 guard let rootID = rootIDs[attempt.root.id] else { continue }
                 let failures = attempt.failures
                 guard !absentOptionalRoots.contains(attempt.root.id) else { continue }
-                if attempt.blockedByNestedRoot {
+                let ancestor = attempt.mappingContext.scanPath
+                if !attempt.blockingNestedRoots.isEmpty {
                     requiringFullReconciliation.insert(rootID)
+                    nestedReconciliationBlockers[ancestor, default: []].formUnion(attempt.blockingNestedRoots)
                 }
                 let stillBlocked = existingReconciliationTokens[rootID] != nil
                     && attempt.scannedScopes.contains(where: \.isRoot)
                     && attempt.uncoveredScopes.contains(where: { $0.intersects(Self.externalScope) })
-                if attempt.blockedByNestedRoot || stillBlocked {
-                    status.failedReconciliationPaths.insert(attempt.mappingContext.scanPath.path)
+                if !attempt.blockingNestedRoots.isEmpty || stillBlocked {
+                    status.failedReconciliationPaths.insert(ancestor.path)
+                }
+                if attempt.blockingNestedRoots.isEmpty, stillBlocked {
+                    retryReconciliationPaths.insert(ancestor.path)
                 }
                 attemptsByRootID[rootID] = attempt
                 discoveryErrorReplacements.append(.init(
@@ -1390,6 +1415,7 @@ public actor IndexCoordinator {
                     let failedScope = entry.scanPath
                     status.failedFiles += 1
                     status.failedReconciliationPaths.insert(failedScope.path)
+                    retryReconciliationPaths.insert(failedScope.path)
                     if firstDiscoveryError == nil { firstDiscoveryError = failure.message }
                     status.error = firstFileError ?? firstDiscoveryError
                 }
@@ -1488,6 +1514,7 @@ public actor IndexCoordinator {
                         if acceptedRootsByFile[.init(agent: file.agent, comparisonPath: file.canonicalPath.comparisonKey)]?.contains(root.id) == true,
                            let context = mappingContexts[root.id], !context.scanPath.contains(file.canonicalPath) {
                             status.failedReconciliationPaths.insert(context.scanPath.path)
+                            retryReconciliationPaths.insert(context.scanPath.path)
                         }
                     }
                     failedSourceFiles.insert(.init(agent: file.agent, comparisonPath: file.canonicalPath.comparisonKey))
@@ -1581,6 +1608,7 @@ public actor IndexCoordinator {
                     if coversWholeRoot, !failedScopes.contains(where: { $0.intersects(Self.externalScope) }),
                        let token = existingReconciliationTokens[rootID] {
                         completedReconciliation[rootID] = token
+                        completedRootReconciliations.insert(context.scanPath)
                     }
                 }
                 try Task.checkCancellation()
@@ -1700,7 +1728,10 @@ public actor IndexCoordinator {
             }
         }
         await progress(status)
-        return .init(progress: status, performedFullScan: performedFullScan)
+        return .init(progress: status, performedFullScan: performedFullScan,
+            retryReconciliationPaths: retryReconciliationPaths,
+            nestedReconciliationBlockers: nestedReconciliationBlockers,
+            completedRootReconciliations: completedRootReconciliations)
     }
 
     private func safeIndexDescription(_ error: Error, operation: String, fallback: String) -> String {
