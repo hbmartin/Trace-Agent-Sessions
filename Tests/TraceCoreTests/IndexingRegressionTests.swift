@@ -5014,7 +5014,7 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(after.map(\.id), original.map(\.id))
         XCTAssertEqual(checkpoint, 42)
         let schema = try await raw.read { db in try String.fetchOne(db, sql: "SELECT value FROM trace_meta WHERE key='schema_version'") }
-        XCTAssertEqual(schema, "19")
+        XCTAssertEqual(schema, String(IndexDatabase.schemaVersion))
     }
 
     func testAnchorPreservationNeverCombinesTwoMessages() {
