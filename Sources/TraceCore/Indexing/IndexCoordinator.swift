@@ -346,7 +346,10 @@ public actor IndexCoordinator {
         before: NestedDirectoryStatus, after: NestedDirectoryStatus, visit: NestedRootVisit?
     ) -> (kind: DiscoveryFailure.Kind, message: String, pathIssue: DiscoveryPathIssue?)? {
         var statuses = [before, after]
-        if case let .observed(status) = visit { statuses.append(status) }
+        if case let .observed(observation) = visit {
+            if let status = observation.status { statuses.append(status) }
+            if observation.descriptorExhausted { statuses.append(.descriptorLimit) }
+        }
         if statuses.contains(.notDirectory) {
             return (.unreadable, "The configured source root is not a directory", nil)
         }
@@ -905,6 +908,8 @@ public actor IndexCoordinator {
         // original retry paths and the nested directories that can unblock them.
         let retryReconciliationPaths: Set<String>
         let nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>]
+        // A whole-root view can replace old blockers before cleanup can finish.
+        let wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath>
         let completedRootReconciliations: Set<TraceFileIO.CanonicalPath>
     }
 
@@ -947,6 +952,7 @@ public actor IndexCoordinator {
         var performedFullScan = false
         var retryReconciliationPaths: Set<String> = []
         var nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>] = [:]
+        var wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath> = []
         var completedRootReconciliations: Set<TraceFileIO.CanonicalPath> = []
         var status = IndexProgress(phase: .discovering)
         status.checkpointContentGeneration = database.contentGeneration
@@ -1136,7 +1142,7 @@ public actor IndexCoordinator {
                 let id = owner.root.id
                 if before.isDirectory || after.isDirectory {
                     observedOwnerIDs.insert(id)
-                } else if case let .observed(status) = visit, status.isDirectory {
+                } else if case let .observed(observation) = visit, observation.status?.isDirectory == true {
                     observedOwnerIDs.insert(id)
                 }
                 if let issue = Self.nestedAvailabilityIssue(before: before, after: after, visit: visit) {
@@ -1430,6 +1436,11 @@ public actor IndexCoordinator {
             var discoveryErrorReplacements: [DiscoveryErrorReplacement] = []
             var attemptsByRootID: [Int64: RootDiscoveryAttempt] = [:]
             var requiringFullReconciliation: Set<Int64> = []
+            var wholeRootObservationIDs: Set<String> = []
+            var activeRootsByPath: [TraceFileIO.CanonicalPath: Set<String>] = [:]
+            for (id, context) in mappingContexts where !absentOptionalRoots.contains(id) {
+                activeRootsByPath[context.scanPath, default: []].insert(id)
+            }
             discoveryAttempts.sort { lhs, rhs in
                 (
                     lhs.source.agent.rawValue, lhs.root.scanPath.comparisonKey,
@@ -1448,8 +1459,12 @@ public actor IndexCoordinator {
                     requiringFullReconciliation.insert(rootID)
                     nestedReconciliationBlockers[ancestor, default: []].formUnion(attempt.blockingNestedRoots)
                 }
+                let coversWholeRoot = attempt.scannedScopes.contains(where: \.isRoot)
+                if coversWholeRoot, !attempt.uncoveredScopes.contains(where: \.isRoot) {
+                    wholeRootObservationIDs.insert(attempt.root.id)
+                }
                 let stillBlocked = existingReconciliationTokens[rootID] != nil
-                    && attempt.scannedScopes.contains(where: \.isRoot)
+                    && coversWholeRoot
                     && attempt.uncoveredScopes.contains(where: { $0.intersects(Self.externalScope) })
                 if !attempt.blockingNestedRoots.isEmpty || stillBlocked {
                     status.failedReconciliationPaths.insert(ancestor.path)
@@ -1476,6 +1491,9 @@ public actor IndexCoordinator {
                     status.error = firstFileError ?? firstDiscoveryError
                 }
             }
+            wholeRootBlockerViews = Set(activeRootsByPath.compactMap { path, ids in
+                ids.isSubset(of: wholeRootObservationIDs) ? path : nil
+            })
             try await database.replaceDiscoveryErrors(discoveryErrorReplacements,
                 requiringFullReconciliation: requiringFullReconciliation,
                 expectedGeneration: status.checkpointContentGeneration)
@@ -1643,6 +1661,7 @@ public actor IndexCoordinator {
                     ReconciliationLivePaths(files.map(\.canonicalPath))
                 }
                 var completedReconciliation: [Int64: String] = [:]
+                var completedRootIDs: Set<String> = []
                 for (rootID, attempt) in attemptsByRootID.sorted(by: { $0.key < $1.key }) {
                     let failedScopes = attempt.uncoveredScopes
                     let coversWholeRoot = attempt.scannedScopes.contains(where: \.isRoot)
@@ -1663,13 +1682,16 @@ public actor IndexCoordinator {
                     }
                     if coversWholeRoot, !failedScopes.contains(where: { $0.intersects(Self.externalScope) }) {
                         if let token = existingReconciliationTokens[rootID] { completedReconciliation[rootID] = token }
-                        completedRootReconciliations.insert(context.scanPath)
+                        completedRootIDs.insert(attempt.root.id)
                     }
                 }
                 try Task.checkCancellation()
                 if let generation = status.checkpointContentGeneration {
                     try await database.completeRootReconciliation(completedReconciliation, generation: generation)
                 }
+                completedRootReconciliations = Set(activeRootsByPath.compactMap { path, ids in
+                    ids.isSubset(of: completedRootIDs) ? path : nil
+                })
                 updateFailureCounts(&status, try? await database.unresolvedSourceFailureCounts())
             }
             for source in sources where source.agent == .codex && refreshCodexNames {
@@ -1786,6 +1808,7 @@ public actor IndexCoordinator {
         return .init(progress: status, performedFullScan: performedFullScan,
             retryReconciliationPaths: retryReconciliationPaths,
             nestedReconciliationBlockers: nestedReconciliationBlockers,
+            wholeRootBlockerViews: wholeRootBlockerViews,
             completedRootReconciliations: completedRootReconciliations)
     }
 

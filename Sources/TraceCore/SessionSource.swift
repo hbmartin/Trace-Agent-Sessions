@@ -84,8 +84,23 @@ func discoveryHitDescriptorLimit(_ error: Error) -> Bool {
 }
 
 enum NestedRootVisit: Sendable {
-    case observed(NestedDirectoryStatus)
+    case observed(NestedRootObservation)
     case excluded, unvisited
+}
+
+struct NestedRootObservation: Sendable {
+    private(set) var status: NestedDirectoryStatus?
+    private(set) var descriptorExhausted = false
+
+    mutating func record(_ observation: NestedDirectoryStatus) {
+        if observation == .descriptorLimit {
+            descriptorExhausted = true
+        } else if let status, status != observation {
+            self.status = .unreadable
+        } else {
+            status = observation
+        }
+    }
 }
 
 enum FileLinkTargetState: Hashable, Sendable { case missing, nonRegular, unavailable }
@@ -764,6 +779,7 @@ public extension SessionSource {
         extensions allowedExtensions: Set<String>,
         scopedTo paths: Set<String>?,
         tracking: NestedRootTracking?,
+        observeNestedDirectory: (String) -> NestedDirectoryStatus = NestedDirectoryStatus.observe,
         classify: (URL) -> SourceFormat?
     ) throws -> DiscoveryResult {
         let manager = FileManager.default
@@ -869,17 +885,16 @@ public extension SessionSource {
             }
 
             func recordVisit(_ id: String, status: NestedDirectoryStatus) {
-                if case let .observed(prior) = nestedRootVisits[id], prior != status {
-                    nestedRootVisits[id] = .observed(.unreadable)
-                } else {
-                    nestedRootVisits[id] = .observed(status)
-                }
+                var observation = NestedRootObservation()
+                if case let .observed(prior) = nestedRootVisits[id] { observation = prior }
+                observation.record(status)
+                nestedRootVisits[id] = .observed(observation)
             }
 
             func observeTrackedPath(_ url: URL) {
                 let key = TraceFileIO.comparisonKey(url.path, caseSensitive: caseSensitive)
                 guard let tracked = trackedPaths[key], let first = tracked.first else { return }
-                let status = NestedDirectoryStatus.observe(first.scope.scanPath.path)
+                let status = observeNestedDirectory(first.scope.scanPath.path)
                 for entry in tracked {
                     recordVisit(entry.id, status: status)
                 }
@@ -957,7 +972,7 @@ public extension SessionSource {
                 // A narrow walk starts inside these directories and never yields
                 // their boundary entries through the enumerator.
                 for entry in enclosingDirectories where entry.scope.relativeScope.contains(startScope.relativeScope) {
-                    recordVisit(entry.id, status: .observe(entry.scope.scanPath.path))
+                    recordVisit(entry.id, status: observeNestedDirectory(entry.scope.scanPath.path))
                 }
                 let itemType: FileAttributeType?
                 do {
