@@ -51,6 +51,14 @@ enum DiscoveryFailureEvidence: Hashable, Sendable {
     var isLink: Bool {
         switch self { case .fileLink, .changedLink: true; case .unknown: false }
     }
+
+    var observedTargets: [String] {
+        switch self {
+        case .unknown: []
+        case let .fileLink(target, _): target.map { [$0.path] } ?? []
+        case let .changedLink(evidence): [evidence.capturedTarget.path] + (evidence.currentTarget.map { [$0.path] } ?? [])
+        }
+    }
 }
 
 private func fileLinkEvidence(at path: String) -> DiscoveryFailureEvidence {
@@ -111,7 +119,10 @@ private func changedLinkEvidence(
     guard let scope else { return unavailable() }
     let path = scope.scanPath.path
     guard case let .fileLink(target, state) = fileLinkEvidence(at: path) else { preconditionFailure() }
-    if let target { return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: target, currentState: state)) }
+    if let target {
+        if let currentIdentity, TraceFileIO.canonicalPath(path) != currentIdentity { return unavailable() }
+        return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: target, currentState: state))
+    }
     // A regular leaf may be reached through a changed ancestor rather than a
     // leaf link. Keep its qualified current identity without admitting the file.
     let status = discoveryAdmissionStatus(at: path)
@@ -201,21 +212,25 @@ public struct DiscoveryFailure: Hashable, Sendable {
     }
 }
 
-struct NormalizedDiscoveryFailure: Sendable {
+struct NormalizedDiscoveryFailure: Hashable, Sendable {
     let failure: DiscoveryFailure
     let scanPath: TraceFileIO.CanonicalPath
     let relativeScope: RootRelativeScope
+    let linkLocation: SourceRootScope?
 
-    init(failure: DiscoveryFailure, scope: SourceRootScope) {
+    init(failure: DiscoveryFailure, scope: SourceRootScope, linkLocation: SourceRootScope? = nil) {
         self.failure = failure
         scanPath = scope.scanPath
         relativeScope = scope.relativeScope
+        self.linkLocation = linkLocation
     }
 }
 
 struct VerifiedDiscoveryResult: Sendable {
     let files: [DiscoveredSourceFile]
-    let failures: [NormalizedDiscoveryFailure]
+    let observations: [NormalizedDiscoveryFailure]
+
+    var failures: [NormalizedDiscoveryFailure] { deduplicatedNormalizedDiscoveryFailures(observations) }
 }
 
 // Immutable scope lookup: one normalization per file and policy, then ancestor
@@ -283,14 +298,15 @@ func verifiedDiscoveryResult(
     capturedContext: SourceRootPathContext, currentContext: SourceRootPathContext,
     configuredRoots: [SourceRoot] = [], configuredContexts: [String: SourceRootPathContext]? = nil,
     scopes: [SourceRootScope],
-    failedAdmissionProbe: FailedDiscoveryAdmissionProbe? = nil
+    failedAdmissionProbe: FailedDiscoveryAdmissionProbe? = nil,
+    frozenIdentityProbe: FailedDiscoveryAdmissionProbe? = nil
 ) -> VerifiedDiscoveryResult {
     let scannedScopes = Set(scopes.map(\.relativeScope))
     guard capturedContext == currentContext else {
-        return .init(files: [], failures: deduplicatedNormalizedDiscoveryFailures(scopes.map { scope in
+        return .init(files: [], observations: scopes.map { scope in
             .init(failure: .init(agent: agent, root: root.url, path: scope.scanPath.path,
                 message: "The configured source path changed while Trace was running"), scope: scope)
-        }))
+        })
     }
     let matcher = DiscoveryScopeMatcher(scopes)
     let contexts = configuredContexts ?? Dictionary(
@@ -325,7 +341,10 @@ func verifiedDiscoveryResult(
         if let origin { return root.scope(forScanPath: origin.scanPath, in: capturedContext) }
         return root.lexicalDiscoveryScope(path, in: capturedContext)
     }
-    let failures = result.failures.compactMap { failure -> DiscoveryFailure? in
+    func verifiedLinkLocation(_ origin: SourceRootScope?) -> SourceRootScope? {
+        origin.flatMap { root.scope(forScanPath: $0.scanPath, in: capturedContext) }
+    }
+    var qualifiedFailures = result.failures.compactMap { failure -> NormalizedDiscoveryFailure? in
         guard failure.agent == agent else { return nil }
         let origin = originatingScope(rootURL: failure.root, path: failure.path)
         if !sameRoot(failure.root) {
@@ -348,10 +367,10 @@ func verifiedDiscoveryResult(
         }
         rebased.evidence = checked.evidence
         rebased.origin = checked.origin
-        return rebased
-    }
-    var qualifiedFailures = normalizedDiscoveryFailures(failures, for: root, in: capturedContext).filter { failure in
-        scannedScopes.contains { $0.intersects(failure.relativeScope) }
+        let location = failure.origin == .link ? verifiedLinkLocation(origin) : nil
+        guard let normalized = normalizedDiscoveryFailure(rebased, for: root, in: capturedContext, linkLocation: location),
+              scannedScopes.contains(where: { $0.intersects(normalized.relativeScope) }) else { return nil }
+        return normalized
     }
     var files: [DiscoveredSourceFile] = []
     for file in result.files {
@@ -364,7 +383,8 @@ func verifiedDiscoveryResult(
                let lexical = receivingLinkScope(origin, path: file.discoveryPath),
                scannedScopes.contains(where: { $0.intersects(lexical.relativeScope) }) {
                 let revalidated = revalidatedLinkFailure(failure, at: origin)
-                qualifiedFailures.append(.init(failure: revalidated, scope: lexical))
+                qualifiedFailures.append(.init(failure: revalidated, scope: lexical,
+                    linkLocation: revalidated.origin == .link ? verifiedLinkLocation(origin) : nil))
             } else if file.agent == agent, sameRoot(file.root),
                       scopes.contains(where: { $0.relativeScope.isRoot }) {
                 // A wrapper can lose lexical origin as well as failure metadata.
@@ -394,6 +414,17 @@ func verifiedDiscoveryResult(
         let identityAccepted = file.agent == agent && acceptsRoot(file.root, path: file.discoveryPath)
         let targetStatus = canonicalMember ? nil : discoveryAdmissionStatus(at: file.url.path)
         let currentIdentity = TraceFileIO.canonicalPath(file.discoveryPath)
+        // Physical discovery already observed the right spelling. Resolve an
+        // alias-spelled candidate now, before the later failure qualification.
+        let needsOriginMapping = file.root.path != root.url.path || root.url.path != capturedContext.scanPath.path
+        let capturedOrigin = needsOriginMapping ? originatingScope(rootURL: file.root, path: file.discoveryPath) : lexical
+        let frozenIdentity: TraceFileIO.CanonicalPath
+        if let capturedOrigin, capturedOrigin.scanPath.path != file.discoveryPath {
+            frozenIdentity = TraceFileIO.canonicalPath(capturedOrigin.scanPath.path)
+            frozenIdentityProbe?(file.discoveryPath, frozenIdentity)
+        } else {
+            frozenIdentity = currentIdentity
+        }
         let identityMatches = TraceFileIO.comparisonKey(currentIdentity.path,
             caseSensitive: file.canonicalPath.isCaseSensitive) == file.canonicalPath.comparisonKey
         guard identityAccepted else {
@@ -412,7 +443,7 @@ func verifiedDiscoveryResult(
         let currentType = currentStatus.type
         let regular = currentType == .typeRegular
         guard regular && identityMatches else {
-            let origin = originatingScope(rootURL: file.root, path: file.discoveryPath)
+            let origin = capturedOrigin ?? originatingScope(rootURL: file.root, path: file.discoveryPath)
             let mappedDiscovery = receivingLinkScope(origin, path: file.discoveryPath)
             let capturedLinkIdentity = mappedDiscovery.map {
                 TraceFileIO.comparisonKey($0.scanPath.path, caseSensitive: file.canonicalPath.isCaseSensitive)
@@ -445,14 +476,12 @@ func verifiedDiscoveryResult(
                 if capturedLinkIdentity || !identityMatches || currentType == .typeSymbolicLink {
                     // A regular leaf can still be reached through a retargeted
                     // ancestor. Keep both captured and current target identities.
-                    let observedIdentity = origin.map {
-                        $0.scanPath.path == file.discoveryPath ? currentIdentity : TraceFileIO.canonicalPath($0.scanPath.path)
-                    }
-                    if let observedIdentity { failedAdmissionProbe?(file.discoveryPath, observedIdentity) }
+                    if origin != nil { failedAdmissionProbe?(file.discoveryPath, frozenIdentity) }
                     failure.evidence = changedLinkEvidence(capturedTarget: file.canonicalPath, at: origin,
-                        currentIdentity: observedIdentity)
+                        currentIdentity: frozenIdentity)
                 }
-                qualifiedFailures.append(.init(failure: failure, scope: fileScope))
+                qualifiedFailures.append(.init(failure: failure, scope: fileScope,
+                    linkLocation: failure.origin == .link ? verifiedLinkLocation(origin) : nil))
                 continue
             }
             // Public reconstruction can erase lexical origin. Validate identity
@@ -465,7 +494,8 @@ func verifiedDiscoveryResult(
         files.append(.init(agent: agent, root: root.url, canonicalPath: file.canonicalPath,
             format: file.format, discoveryPath: file.discoveryPath))
     }
-    return .init(files: files, failures: deduplicatedNormalizedDiscoveryFailures(qualifiedFailures))
+    var seen: Set<NormalizedDiscoveryFailure> = []
+    return .init(files: files, observations: qualifiedFailures.filter { seen.insert($0).inserted })
 }
 
 func sourceFormat(for url: URL, agent: AgentKind) -> SourceFormat? {
@@ -489,25 +519,27 @@ func normalizedDiscoveryFailures(
     in capturedContext: SourceRootPathContext? = nil
 ) -> [NormalizedDiscoveryFailure] {
     let context = capturedContext ?? root.mappingContext
-    return deduplicatedNormalizedDiscoveryFailures(failures.compactMap { failure in
-        let mapped = root.scope(forRawPath: failure.path, in: context)
-        let scope: SourceRootScope?
-        let requested = failure.requestedScope
-            ?? failure.requestedScopePath.flatMap { root.scope(forRawPath: $0, in: context) }
-        if failure.evidence.isLink, let requested {
-            // The failed input is the lexical link, not the directory or file
-            // spelling to which its unavailable target happens to resolve.
-            scope = requested
-        } else if let requested,
-           let mapped,
-           !requested.relativeScope.intersects(mapped.relativeScope) {
-            scope = requested
-        } else {
-            scope = mapped ?? requested
-        }
-        guard let scope else { return nil }
-        return NormalizedDiscoveryFailure(failure: failure, scope: scope)
+    return deduplicatedNormalizedDiscoveryFailures(failures.compactMap {
+        normalizedDiscoveryFailure($0, for: root, in: context)
     })
+}
+
+private func normalizedDiscoveryFailure(
+    _ failure: DiscoveryFailure, for root: SourceRoot, in context: SourceRootPathContext,
+    linkLocation: SourceRootScope? = nil
+) -> NormalizedDiscoveryFailure? {
+    let mapped = root.scope(forRawPath: failure.path, in: context)
+    let requested = failure.requestedScope
+        ?? failure.requestedScopePath.flatMap { root.scope(forRawPath: $0, in: context) }
+    let scope: SourceRootScope?
+    if failure.evidence.isLink, let requested {
+        scope = requested
+    } else if let requested, let mapped, !requested.relativeScope.intersects(mapped.relativeScope) {
+        scope = requested
+    } else {
+        scope = mapped ?? requested
+    }
+    return scope.map { .init(failure: failure, scope: $0, linkLocation: linkLocation) }
 }
 
 func deduplicatedNormalizedDiscoveryFailures(
