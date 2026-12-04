@@ -726,18 +726,27 @@ cleanup until discovery can verify that subtree.
 The coordinator checks relevant nested directories around each attempt using the
 final scopes after incremental widening. Built-in adapters also record whether
 the walk encountered each expected directory. A later availability check cannot
-clear a failure observed during the earlier walk. A never-scanned, non-symlinked
-default root that stayed absent throughout the attempt stays optional. If an
+clear a failure observed during the earlier walk. If an ancestor traversal
+fails above a readable nested directory, the failure stays with the ancestor
+and the nested directory can still be reconciled through its own configured
+root. A missing nested root under a hidden or package directory can report its
+own error without blocking an ancestor scan that excludes that directory.
+A never-scanned, non-symlinked default root that stayed absent throughout the
+attempt stays optional. This includes a default path whose parent is a file. If an
 adapter reports only that its own root is missing from a narrower scope, the
 coordinator confirms that the captured root path is absent before suppressing the
-error and leaving the root unscanned. A root that is unreadable or has become a
-non-directory owns its diagnostic, as does a previously scanned root that is
-absent. An affected ancestor remains queued for whole-root reconciliation until
-qualified cleanup completes, even across restarts. Automatic recovery checks
-whether the blocking nested directories can be opened before scanning the
-ancestor. Checks start after five seconds and back off to one minute. Matching
-filesystem events can bring a check forward, with at least five seconds between
-checks. Unrelated failures keep their usual retry schedule.
+error and leaving the root unscanned. An unreadable root, a file at the root
+path, and a previously scanned root that is absent still receive diagnostics.
+Descriptor exhaustion withholds coverage while leaving the affected scan
+history available for a retry. An affected ancestor remains queued for
+whole-root reconciliation until qualified cleanup completes, even across
+restarts. Automatic recovery checks
+whether the blocking nested directories can be opened on a filesystem queue.
+Checks start after five seconds and back off to one minute. Matching filesystem
+events can bring a check forward, with at least five seconds between checks.
+If the directory opens and a whole-ancestor scan still cannot establish coverage,
+the next automatic scan keeps the increased delay. Unrelated failures keep
+their usual retry schedule.
 Incomplete link history cannot establish external absence.
 Conflicting observations of the same link preserve uncertainty and all observed
 targets for reconciliation. Equivalent observations share coverage work. Link

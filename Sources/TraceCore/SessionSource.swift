@@ -35,19 +35,30 @@ struct NestedRootTracking: Sendable {
 
 enum NestedDirectoryStatus: Equatable, Sendable {
     case directory(device: dev_t, inode: ino_t)
-    case missing, notDirectory, unreadable
+    case missing, ancestorNotDirectory, notDirectory, unreadable, descriptorLimit
 
     var isDirectory: Bool {
         if case .directory = self { return true }
         return false
     }
 
+    var isAbsent: Bool { self == .missing || self == .ancestorNotDirectory }
+
+    private static func lookupFailure(_ code: Int32, directoryWasObserved: Bool = false) -> Self {
+        switch code {
+        case ENOENT: .missing
+        case ENOTDIR where !directoryWasObserved: .ancestorNotDirectory
+        case EMFILE, ENFILE: .descriptorLimit
+        default: .unreadable
+        }
+    }
+
     static func observe(_ path: String) -> Self {
         var info = stat()
-        guard lstat(path, &info) == 0 else { return errno == ENOENT ? .missing : .unreadable }
+        guard lstat(path, &info) == 0 else { return lookupFailure(errno) }
         guard info.st_mode & S_IFMT == S_IFDIR else { return .notDirectory }
         let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { return errno == ENOENT ? .missing : .unreadable }
+        guard fd >= 0 else { return lookupFailure(errno, directoryWasObserved: true) }
         defer { close(fd) }
         var opened = stat()
         guard fstat(fd, &opened) == 0, opened.st_dev == info.st_dev, opened.st_ino == info.st_ino else {
@@ -55,6 +66,21 @@ enum NestedDirectoryStatus: Equatable, Sendable {
         }
         return .directory(device: opened.st_dev, inode: opened.st_ino)
     }
+}
+
+private func discoveryPOSIXCode(_ error: Error) -> Int? {
+    var current = error as NSError
+    for _ in 0..<4 {
+        if current.domain == NSPOSIXErrorDomain { return current.code }
+        guard let underlying = current.userInfo[NSUnderlyingErrorKey] as? NSError else { break }
+        current = underlying
+    }
+    return nil
+}
+
+func discoveryHitDescriptorLimit(_ error: Error) -> Bool {
+    let code = discoveryPOSIXCode(error)
+    return code == Int(EMFILE) || code == Int(ENFILE)
 }
 
 enum NestedRootVisit: Sendable {
@@ -205,6 +231,7 @@ private func revalidatedLinkFailure(_ failure: DiscoveryFailure, at scope: Sourc
 // Provenance survives evidence revalidation; an ordinary-file failure does not
 // imply an unknown external alias merely because no link history exists.
 enum DiscoveryFailureOrigin: Hashable, Sendable { case unresolvedScope, ordinaryFile, link }
+enum DiscoveryPathIssue: Hashable, Sendable { case rejectedStart, ancestorNotDirectory, descriptorLimit }
 
 public struct DiscoveryFailure: Hashable, Sendable {
     public enum Kind: String, Sendable {
@@ -220,9 +247,11 @@ public struct DiscoveryFailure: Hashable, Sendable {
     public let requestedScopePath: String?
     let requestedScope: SourceRootScope?
     var origin: DiscoveryFailureOrigin = .unresolvedScope
+    var pathIssue: DiscoveryPathIssue?
     var evidence: DiscoveryFailureEvidence = .unknown {
         didSet { if evidence.isLink { origin = .link } }
     }
+    var reportsRootAbsence: Bool { kind == .missingRoot || pathIssue == .ancestorNotDirectory }
 
     public init(
         agent: AgentKind, root: URL, path: String, message: String,
@@ -406,6 +435,7 @@ func verifiedDiscoveryResult(
         }
         rebased.evidence = checked.evidence
         rebased.origin = checked.origin
+        rebased.pathIssue = checked.pathIssue
         let location = failure.origin == .link ? verifiedLinkLocation(origin) : nil
         guard let normalized = normalizedDiscoveryFailure(rebased, for: root, in: capturedContext, linkLocation: location),
               scannedScopes.contains(where: { $0.intersects(normalized.relativeScope) }) else { return nil }
@@ -599,7 +629,8 @@ func deduplicatedNormalizedDiscoveryFailures(
     let ordered = failures.sorted { lhs, rhs in
         let left = (
             lhs.relativeScope.comparisonKey,
-            provenancePriority(lhs.failure) * 2 + (lhs.failure.kind == .unreadable ? 0 : 1),
+            (lhs.failure.pathIssue == .descriptorLimit ? 16 : 0)
+                + provenancePriority(lhs.failure) * 2 + (lhs.failure.kind == .unreadable ? 0 : 1),
             lhs.failure.message,
             lhs.failure.path,
             lhs.failure.agent.rawValue,
@@ -607,7 +638,8 @@ func deduplicatedNormalizedDiscoveryFailures(
         )
         let right = (
             rhs.relativeScope.comparisonKey,
-            provenancePriority(rhs.failure) * 2 + (rhs.failure.kind == .unreadable ? 0 : 1),
+            (rhs.failure.pathIssue == .descriptorLimit ? 16 : 0)
+                + provenancePriority(rhs.failure) * 2 + (rhs.failure.kind == .unreadable ? 0 : 1),
             rhs.failure.message,
             rhs.failure.path,
             rhs.failure.agent.rawValue,
@@ -752,19 +784,36 @@ public extension SessionSource {
             return false
         }
 
+        func hasNonDirectoryAncestor(_ path: String, code: Int?) -> Bool {
+            if let code { return code == Int(ENOTDIR) }
+            // Foundation can wrap the lookup failure in an opaque Cocoa error.
+            var info = stat()
+            return lstat(path, &info) != 0 && errno == ENOTDIR
+        }
+
         func itemTypeIfPresent(for url: URL) throws -> FileAttributeType? {
             do {
                 return try manager.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
             } catch {
                 let fileError = error as NSError
-                let isMissing = (fileError.domain == NSCocoaErrorDomain
+                let code = discoveryPOSIXCode(error)
+                let isMissing = code == Int(ENOENT) || (code == nil && fileError.domain == NSCocoaErrorDomain
                     && fileError.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
-                    || (fileError.domain == NSPOSIXErrorDomain && fileError.code == Int(ENOENT))
                 if isMissing { return nil }
-                throw SessionSourceError.unreadableDirectory(
-                    url.path, fileError.localizedDescription
-                )
+                throw error
             }
+        }
+
+        func pathFailure(_ error: Error, root: SourceRoot, path: String, scope: SourceRootScope,
+                         enumerating: Bool = false) -> DiscoveryFailure {
+            let code = discoveryPOSIXCode(error)
+            let message = enumerating ? error.localizedDescription
+                : SessionSourceError.unreadableDirectory(path, error.localizedDescription).localizedDescription
+            var failure = DiscoveryFailure(agent: agent, root: root.url, path: path, message: message,
+                requestedScope: scope)
+            if code == Int(EMFILE) || code == Int(ENFILE) { failure.pathIssue = .descriptorLimit }
+            else if !enumerating, hasNonDirectoryAncestor(path, code: code) { failure.pathIssue = .ancestorNotDirectory }
+            return failure
         }
 
         for root in roots {
@@ -793,8 +842,11 @@ public extension SessionSource {
             var trackedPaths: [String: [(id: String, scope: SourceRootScope)]] = [:]
             var expectedDirectories: [(id: String, scope: SourceRootScope)] = []
             var enclosingDirectories: [(id: String, scope: SourceRootScope)] = []
+            var relevantDirectories: [String: SourceRootScope] = [:]
             if let tracking, root.id == tracking.scannerID {
                 for (id, scope) in tracking.directories {
+                    guard starts.contains(where: { $0.scope.relativeScope.intersects(scope.relativeScope) }) else { continue }
+                    relevantDirectories[id] = scope
                     if starts.contains(where: { $0.scope.relativeScope.contains(scope.relativeScope) }) {
                         // A root walk uses scanURL, while narrower starts use
                         // scanPath. The two can spell a macOS system alias differently.
@@ -837,10 +889,7 @@ public extension SessionSource {
             do { rootItemType = try itemTypeIfPresent(for: root.scanURL) }
             catch is CancellationError { throw CancellationError() }
             catch {
-                failures.append(.init(
-                    agent: agent, root: root.url, path: root.scanURL.path,
-                    message: error.localizedDescription, requestedScope: rootScope
-                ))
+                failures.append(pathFailure(error, root: root, path: root.scanURL.path, scope: rootScope))
                 continue
             }
             guard let rootItemType else {
@@ -887,11 +936,13 @@ public extension SessionSource {
                 let startPath = TraceFileIO.canonicalPath(start.url.path)
                 guard let mappedScope = root.scope(forScanPath: startPath, in: context),
                       mappedScope.relativeScope == start.scope.relativeScope else {
-                    failures.append(.init(
-                        agent: agent, root: root.url, path: rootScope.scanPath.path,
+                    var failure = DiscoveryFailure(
+                        agent: agent, root: root.url, path: start.scope.scanPath.path,
                         message: "The configured source path changed while Trace was running",
-                        requestedScope: rootScope
-                    ))
+                        requestedScope: start.scope
+                    )
+                    failure.pathIssue = .rejectedStart
+                    failures.append(failure)
                     continue
                 }
                 let startScope = start.scope
@@ -916,10 +967,7 @@ public extension SessionSource {
                 }
                 catch is CancellationError { throw CancellationError() }
                 catch {
-                    failures.append(.init(
-                        agent: agent, root: root.url, path: start.url.path,
-                        message: error.localizedDescription, requestedScope: startScope
-                    ))
+                    failures.append(pathFailure(error, root: root, path: start.url.path, scope: startScope))
                     continue
                 }
                 guard let itemType else {
@@ -939,10 +987,7 @@ public extension SessionSource {
                     includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
                     options: [.skipsHiddenFiles, .skipsPackageDescendants],
                     errorHandler: { url, error in
-                        failures.append(.init(
-                            agent: agent, root: root.url, path: url.path,
-                            message: error.localizedDescription, requestedScope: startScope
-                        ))
+                        failures.append(pathFailure(error, root: root, path: url.path, scope: startScope, enumerating: true))
                         return true
                     }
                 ) else {
@@ -954,20 +999,38 @@ public extension SessionSource {
                     continue
                 }
 
+                // Include every entry type at a candidate depth. A tracked
+                // directory can have been replaced by a file or symlink.
+                var trackedNames: [Int: Set<String>] = [:]
+                for entry in expectedDirectories where startScope.relativeScope.contains(entry.scope.relativeScope) {
+                    let parts = entry.scope.relativeScope.components
+                    let depth = parts.count - startScope.relativeScope.components.count
+                    if depth > 0, let name = parts.last {
+                        trackedNames[depth, default: []].insert(TraceFileIO.comparisonKey(name, caseSensitive: caseSensitive))
+                    }
+                }
                 for case let url as URL in enumerator {
                     try Task.checkCancellation()
-                    if !trackedPaths.isEmpty { observeTrackedPath(url) }
+                    if !trackedNames.isEmpty, let names = trackedNames[enumerator.level],
+                       names.contains(TraceFileIO.comparisonKey(url.lastPathComponent, caseSensitive: caseSensitive)) {
+                        observeTrackedPath(url)
+                    }
                     guard allowedExtensions.contains(url.pathExtension.lowercased()),
                           let format = classify(url)
                     else { continue }
                     appendFile(url, format: format)
                 }
             }
-            for tracked in expectedDirectories {
-                guard case .unvisited = nestedRootVisits[tracked.id],
-                      excludedByAncestor(URL(fileURLWithPath: tracked.scope.scanPath.path),
-                                         depth: tracked.scope.relativeScope.components.count) else { continue }
-                nestedRootVisits[tracked.id] = .excluded
+            for (id, scope) in relevantDirectories {
+                if case .observed = nestedRootVisits[id] { continue }
+                let intersecting = starts.filter { $0.scope.relativeScope.intersects(scope.relativeScope) }
+                if intersecting.allSatisfy({ start in
+                    let intersection = scope.relativeScope.contains(start.scope.relativeScope) ? start.scope : scope
+                    return excludedByAncestor(URL(fileURLWithPath: intersection.scanPath.path),
+                                              depth: intersection.relativeScope.components.count)
+                }) {
+                    nestedRootVisits[id] = .excluded
+                }
             }
         }
 

@@ -296,6 +296,7 @@ public actor IndexCoordinator {
         let root: SourceRoot
         let context: SourceRootPathContext
         let scopes: [SourceRootScope]
+        var excludedNestedRoots: Set<TraceFileIO.CanonicalPath> = []
     }
 
     private struct RootAvailabilityFailure {
@@ -303,7 +304,9 @@ public actor IndexCoordinator {
         let reported: Bool
 
         var priority: Int {
-            (observation.failure.kind == .missingRoot ? 0 : 2) + (reported ? 1 : 0)
+            let failure = observation.failure
+            let kind = failure.pathIssue == .descriptorLimit ? 2 : failure.reportsRootAbsence ? 0 : 4
+            return kind + (reported ? 1 : 0)
         }
     }
 
@@ -322,30 +325,49 @@ public actor IndexCoordinator {
                       root.lexicalDiscoveryScope(failure.path, in: context)?.relativeScope.isRoot == true
                 else { return false }
                 return failure.root.path == root.url.path
-                    || (failure.kind == .unreadable && failure.root.path == scanner.url.path)
+                    || (failure.kind == .unreadable && failure.root.path == scanner.url.path
+                        && failure.pathIssue != .rejectedStart)
+            }
+        }
+
+        func traversalWasBlocked(_ observations: [NormalizedDiscoveryFailure], scanner: SourceRoot) -> Bool {
+            let scope = scopeInAncestor.relativeScope
+            return observations.contains { entry in
+                let failure = entry.failure
+                return failure.agent == scanner.agent && failure.root.path == scanner.url.path
+                    && failure.kind == .unreadable && failure.origin == .unresolvedScope
+                    && entry.relativeScope.contains(scope)
+                    && (entry.relativeScope != scope || failure.pathIssue == .rejectedStart)
             }
         }
     }
 
     private static func nestedAvailabilityIssue(
         before: NestedDirectoryStatus, after: NestedDirectoryStatus, visit: NestedRootVisit?
-    ) -> (kind: DiscoveryFailure.Kind, message: String)? {
+    ) -> (kind: DiscoveryFailure.Kind, message: String, pathIssue: DiscoveryPathIssue?)? {
         var statuses = [before, after]
         if case let .observed(status) = visit { statuses.append(status) }
         if statuses.contains(.notDirectory) {
-            return (.unreadable, "The configured source root is not a directory")
+            return (.unreadable, "The configured source root is not a directory", nil)
         }
         if statuses.contains(.unreadable) {
-            return (.unreadable, "The configured source root could not be read during discovery")
+            return (.unreadable, "The configured source root could not be read during discovery", nil)
+        }
+        let directories = statuses.filter(\.isDirectory)
+        if let first = directories.first, directories.contains(where: { $0 != first }) {
+            return (.unreadable, "The configured source root changed during discovery", nil)
+        }
+        if statuses.contains(.descriptorLimit), directories.isEmpty || !statuses.contains(where: \.isAbsent) {
+            return (.unreadable, "The system could not open another file during discovery", .descriptorLimit)
+        }
+        if statuses.contains(.ancestorNotDirectory) {
+            return (.missingRoot, "A parent of the configured source root is not a directory", .ancestorNotDirectory)
         }
         if statuses.contains(.missing) {
-            return (.missingRoot, "The configured source root is not currently available")
-        }
-        if statuses.contains(where: { $0 != before }) {
-            return (.unreadable, "The configured source root changed during discovery")
+            return (.missingRoot, "The configured source root is not currently available", nil)
         }
         if case .unvisited = visit {
-            return (.unreadable, "The configured source root could not be verified during discovery")
+            return (.unreadable, "The configured source root could not be verified during discovery", nil)
         }
         return nil
     }
@@ -1095,11 +1117,12 @@ public actor IndexCoordinator {
 
             func recordUnavailable(
                 root: SourceRoot, context: SourceRootPathContext,
-                kind: DiscoveryFailure.Kind, message: String, reported: Bool
+                kind: DiscoveryFailure.Kind, message: String, reported: Bool, pathIssue: DiscoveryPathIssue? = nil
             ) {
                 let scope = root.rootScope(in: context)
-                let failure = DiscoveryFailure(agent: root.agent, root: root.url, path: scope.scanPath.path,
+                var failure = DiscoveryFailure(agent: root.agent, root: root.url, path: scope.scanPath.path,
                     message: message, kind: kind, requestedScope: scope)
+                failure.pathIssue = pathIssue
                 let issue = RootAvailabilityFailure(observation: .init(failure: failure, scope: scope), reported: reported)
                 if unavailableOwners[root.id].map({ $0.priority >= issue.priority }) != true {
                     unavailableOwners[root.id] = issue
@@ -1118,30 +1141,35 @@ public actor IndexCoordinator {
                 }
                 if let issue = Self.nestedAvailabilityIssue(before: before, after: after, visit: visit) {
                     recordUnavailable(root: owner.root, context: owner.context,
-                        kind: issue.kind, message: issue.message, reported: false)
+                        kind: issue.kind, message: issue.message, reported: false, pathIssue: issue.pathIssue)
                 }
             }
 
             func recordNestedChecks(
-                _ owners: [NestedOwner], before: [NestedDirectoryStatus],
-                scanner: SourceRoot, result: DiscoveryResult?
-            ) -> Set<DiscoveryFailure> {
-                var projectedFailures: Set<DiscoveryFailure> = []
-                for (owner, prior) in zip(owners, before) {
+                _ owners: [NestedOwner], before: [NestedDirectoryStatus], after: [NestedDirectoryStatus],
+                scanner: SourceRoot, visits: [String: NestedRootVisit] = [:],
+                projected: [String: [DiscoveryFailure]] = [:], observations: [NormalizedDiscoveryFailure] = []
+            ) {
+                for ((owner, prior), current) in zip(zip(owners, before), after) {
                     let id = owner.root.id
-                    let after = owner.observe()
                     if let previous = lastNestedChecks[id]?.status, previous != prior {
                         observeNestedOwner(owner, before: previous, after: prior, visit: nil)
                     }
-                    for failure in owner.availabilityFailures(result?.failures ?? [], scanner: scanner) {
-                        projectedFailures.insert(failure)
+                    for failure in projected[id] ?? [] {
                         recordUnavailable(root: owner.root, context: owner.context,
-                            kind: failure.kind, message: failure.message, reported: failure.root.path == owner.root.url.path)
+                            kind: failure.kind, message: failure.message, reported: failure.root.path == owner.root.url.path,
+                            pathIssue: failure.pathIssue)
                     }
-                    observeNestedOwner(owner, before: prior, after: after, visit: result?.nestedRootVisits[id])
-                    lastNestedChecks[id] = (owner, after)
+                    var visit = visits[id]
+                    // A stable directory behind a failed ancestor traversal can
+                    // still be scanned through its own configured entry point.
+                    if case .unvisited = visit, prior.isDirectory, prior == current,
+                       owner.traversalWasBlocked(observations, scanner: scanner) {
+                        visit = nil
+                    }
+                    observeNestedOwner(owner, before: prior, after: current, visit: visit)
+                    lastNestedChecks[id] = (owner, current)
                 }
-                return projectedFailures
             }
 
             func discover(
@@ -1169,21 +1197,36 @@ public actor IndexCoordinator {
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
-                    _ = recordNestedChecks(owners, before: before, scanner: root, result: nil)
+                    recordNestedChecks(owners, before: before, after: owners.map { $0.observe() }, scanner: root)
                     recordDiscoveryFailure(error, source: source, root: root, mappingContext: context, scopes: scopes)
                     return
                 }
-                let projected = recordNestedChecks(owners, before: before, scanner: root, result: result)
+                let after = owners.map { $0.observe() }
+                var projected: [String: [DiscoveryFailure]] = [:]
+                if !result.failures.isEmpty {
+                    for owner in owners {
+                        let failures = owner.availabilityFailures(result.failures, scanner: root)
+                        if !failures.isEmpty { projected[owner.root.id] = failures }
+                    }
+                }
                 if !projected.isEmpty {
                     // The nested owner reports availability. The ancestor receives
                     // only the coverage fence, alongside its own file diagnostics.
-                    result.failures.removeAll(where: projected.contains)
+                    let failures = Set(projected.values.flatMap { $0 })
+                    result.failures.removeAll(where: failures.contains)
                 }
                 let checked = verifiedDiscoveryResult(result, agent: source.agent, root: root,
                     capturedContext: context, currentContext: root.mappingContext,
                     configuredRoots: source.roots, configuredContexts: mappingContexts,
                     scopes: scopes, failedAdmissionProbe: failedAdmissionProbe)
-                pendingDiscovery.append(.init(result: checked, source: source, root: root, context: context, scopes: scopes))
+                recordNestedChecks(owners, before: before, after: after, scanner: root,
+                    visits: result.nestedRootVisits, projected: projected, observations: checked.observations)
+                let excluded = owners.compactMap { owner -> TraceFileIO.CanonicalPath? in
+                    if case .excluded = result.nestedRootVisits[owner.root.id] { return owner.context.scanPath }
+                    return nil
+                }
+                pendingDiscovery.append(.init(result: checked, source: source, root: root, context: context, scopes: scopes,
+                    excludedNestedRoots: Set(excluded)))
             }
 
             func absorbDiscoveryResult(
@@ -1252,13 +1295,10 @@ public actor IndexCoordinator {
             ) {
                 let message = safeIndexDescription(error, operation: "Discovery", fallback: "Could not update the index. Try again.")
                 let failures = scopes.map { scope in
-                    NormalizedDiscoveryFailure(
-                        failure: DiscoveryFailure(
-                            agent: source.agent, root: root.url,
-                            path: scope.scanPath.path, message: message
-                        ),
-                        scope: scope
-                    )
+                    var failure = DiscoveryFailure(agent: source.agent, root: root.url,
+                        path: scope.scanPath.path, message: message)
+                    if discoveryHitDescriptorLimit(error) { failure.pathIssue = .descriptorLimit }
+                    return NormalizedDiscoveryFailure(failure: failure, scope: scope)
                 }
                 pendingDiscovery.append(.init(result: .init(files: [], observations: failures),
                     source: source, root: root, context: mappingContext, scopes: scopes))
@@ -1317,11 +1357,11 @@ public actor IndexCoordinator {
             for attempt in pendingDiscovery {
                 let owner = attempt.root
                 if !attempt.result.files.isEmpty
-                    || attempt.result.observations.contains(where: { $0.failure.kind != .missingRoot }) {
+                    || attempt.result.observations.contains(where: { !$0.failure.reportsRootAbsence }) {
                     observedOwnerIDs.insert(owner.id)
                 }
                 if !attempt.result.observations.isEmpty, attempt.result.observations.allSatisfy({
-                    $0.failure.kind == .missingRoot && $0.failure.root.path == owner.url.path
+                    $0.failure.reportsRootAbsence && $0.failure.root.path == owner.url.path
                         && $0.failure.origin == .unresolvedScope
                 }) {
                     scopedMissingOwners.insert(owner.id)
@@ -1332,21 +1372,25 @@ public actor IndexCoordinator {
                           owner.lexicalDiscoveryScope(failure.path, in: attempt.context)?.relativeScope.isRoot == true
                     else { continue }
                     recordUnavailable(root: owner, context: attempt.context,
-                        kind: failure.kind, message: failure.message, reported: true)
+                        kind: failure.kind, message: failure.message, reported: true, pathIssue: failure.pathIssue)
                 }
             }
             var absentOptionalRoots: Set<String> = []
+            var absentOptionalPaths: [AgentKind: Set<TraceFileIO.CanonicalPath>] = [:]
             var unavailableRoots: [AgentKind: Set<TraceFileIO.CanonicalPath>] = [:]
             for ownerID in Set(unavailableOwners.keys).union(scopedMissingOwners) {
                 try Task.checkCancellation()
                 guard let owner = rootsByID[ownerID], let rootID = rootIDs[ownerID],
                       let context = mappingContexts[ownerID] else { continue }
                 let issue = unavailableOwners[ownerID]
-                let claimsAbsence = issue.map { $0.observation.failure.kind == .missingRoot } ?? true
+                let failure = issue?.observation.failure
+                let claimsAbsence = failure?.reportsRootAbsence ?? true
                 if claimsAbsence, owner.isDefault, !owner.hasSymlinkedComponent,
                    !observedOwnerIDs.contains(ownerID), !(try await database.rootHasBeenScanned(rootID: rootID)),
-                   issue != nil || NestedDirectoryStatus.observe(context.scanPath.path) == .missing {
+                   (failure?.kind == .missingRoot && failure?.pathIssue != .ancestorNotDirectory)
+                       || NestedDirectoryStatus.observe(context.scanPath.path).isAbsent {
                     absentOptionalRoots.insert(ownerID)
+                    absentOptionalPaths[owner.agent, default: []].insert(context.scanPath)
                 } else if issue != nil {
                     unavailableRoots[owner.agent, default: []].insert(context.scanPath)
                 }
@@ -1356,12 +1400,21 @@ public actor IndexCoordinator {
             while let attempt = pendingDiscovery.popLast() {
                 try Task.checkCancellation()
                 var result = attempt.result
+                if let optionalPaths = absentOptionalPaths[attempt.root.agent] {
+                    // A shared adapter can also report the failed lookup from
+                    // an ancestor's scoped start. The optional owner decision
+                    // applies to that same lookup, within the captured scope.
+                    result = .init(files: result.files, observations: result.observations.filter { entry in
+                        entry.failure.pathIssue != .ancestorNotDirectory
+                            || !optionalPaths.contains { $0.contains(entry.scanPath) }
+                    })
+                }
                 if let issue = unavailableOwners[attempt.root.id], !result.observations.contains(issue.observation) {
                     result = .init(files: result.files, observations: result.observations + [issue.observation])
                 }
                 absorbDiscoveryResult(result, source: attempt.source, root: attempt.root,
                     mappingContext: attempt.context, scopes: attempt.scopes,
-                    unavailableRoots: unavailableRoots[attempt.root.agent] ?? [])
+                    unavailableRoots: (unavailableRoots[attempt.root.agent] ?? []).subtracting(attempt.excludedNestedRoots))
             }
             for (ownerID, issue) in unavailableOwners where !attemptedOwnerIDs.contains(ownerID)
                 && !absentOptionalRoots.contains(ownerID) {
@@ -1405,10 +1458,13 @@ public actor IndexCoordinator {
                     retryReconciliationPaths.insert(ancestor.path)
                 }
                 attemptsByRootID[rootID] = attempt
+                let temporaryScopes = Set(failures.lazy.filter { $0.failure.pathIssue == .descriptorLimit }.map(\.relativeScope))
                 discoveryErrorReplacements.append(.init(
                     rootID: rootID,
-                    scannedScopes: attempt.scannedScopes,
-                    failures: failures
+                    scannedScopes: attempt.scannedScopes.filter { scope in
+                        !temporaryScopes.contains { $0.intersects(scope) }
+                    },
+                    failures: failures.filter { $0.failure.pathIssue != .descriptorLimit }
                 ))
                 for entry in attempt.failures {
                     let failure = entry.failure
@@ -1605,9 +1661,8 @@ public actor IndexCoordinator {
                         try await database.deleteSource(id: stored.id)
                         await mutations.markChanged()
                     }
-                    if coversWholeRoot, !failedScopes.contains(where: { $0.intersects(Self.externalScope) }),
-                       let token = existingReconciliationTokens[rootID] {
-                        completedReconciliation[rootID] = token
+                    if coversWholeRoot, !failedScopes.contains(where: { $0.intersects(Self.externalScope) }) {
+                        if let token = existingReconciliationTokens[rootID] { completedReconciliation[rootID] = token }
                         completedRootReconciliations.insert(context.scanPath)
                     }
                 }

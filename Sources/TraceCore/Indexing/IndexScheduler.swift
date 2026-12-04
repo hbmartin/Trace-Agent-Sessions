@@ -1147,16 +1147,38 @@ public actor IndexScheduler {
         let deadline: AnyClock<Duration>.Instant
     }
     private struct DeferredNestedRetry {
+        enum State { case waiting, probing, ready, reconciling }
         var batch: Batch
         var owners: Set<TraceFileIO.CanonicalPath>
         var delay: Duration
         var deadline: AnyClock<Duration>.Instant
         var nextEventProbe: AnyClock<Duration>.Instant
+        var state: State = .waiting
+        var reconciliationFailed = false
+
+        mutating func postpone(from now: AnyClock<Duration>.Instant) {
+            delay = min(delay * 2, IndexScheduler.maximumNestedProbeInterval)
+            deadline = now.advanced(by: delay)
+            nextEventProbe = now.advanced(by: IndexScheduler.nestedProbeInterval)
+            state = .waiting
+        }
     }
+    private struct NestedProbeRound {
+        let id: UUID
+        let operation: BlockOperation
+    }
+    private static let nestedProbeQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "Trace.nested-root-probes"
+        queue.qualityOfService = .utility
+        queue.maxConcurrentOperationCount = 2
+        return queue
+    }()
     private static let nestedProbeInterval: Duration = .seconds(5)
     private static let maximumNestedProbeInterval: Duration = .seconds(60)
     private var waitingRetries: [WaitingRetry] = []
     private var deferredNestedRetries: [TraceFileIO.CanonicalPath: DeferredNestedRetry] = [:]
+    private var nestedProbeRound: NestedProbeRound?
     private var ordinaryRecovery: Batch?
     private var dormantBatch: Batch?
     private var retryTask: Task<Void, Never>?
@@ -1167,6 +1189,10 @@ public actor IndexScheduler {
     private var pendingUsesCommittedScope = false
     #if DEBUG
     private(set) var nestedAvailabilityProbeCountForTesting = 0
+    private var nestedDirectoryProbeForTesting: (@Sendable (String) -> Bool)?
+    func setNestedDirectoryProbeForTesting(_ probe: @escaping @Sendable (String) -> Bool) {
+        nestedDirectoryProbeForTesting = probe
+    }
     private var checkpointPermitEnrollmentHookForTesting: (@Sendable () async -> Void)?
     func setCheckpointPermitEnrollmentHookForTesting(_ hook: (@Sendable () async -> Void)?) { checkpointPermitEnrollmentHookForTesting = hook }
     private var checkpointPublicationHookForTesting: (@Sendable () async -> Void)?
@@ -1191,6 +1217,7 @@ public actor IndexScheduler {
     var stoppingForTesting: Bool { stopping }
     var retainedOrdinaryReceiptCountForTesting: Int {
         waitingRetries.reduce(0) { $0 + $1.batch.ordinaryReceipts.count }
+            + deferredNestedRetries.values.reduce(0) { $0 + $1.batch.ordinaryReceipts.count }
             + (ordinaryRecovery?.ordinaryReceipts.count ?? 0) + (dormantBatch?.ordinaryReceipts.count ?? 0)
             + pendingOrdinaryReceipts.count
     }
@@ -1285,6 +1312,7 @@ public actor IndexScheduler {
         checkpointLedger.releaseReset(installationID)
         readinessTask.withLock { $0?.cancel() }
         retryTask?.cancel()
+        nestedProbeRound?.operation.cancel()
     }
 
     private var hasPendingPausedCheckpointNotice: Bool {
@@ -1522,6 +1550,7 @@ public actor IndexScheduler {
             ordinaryRecovery = nil
             waitingRetries.removeAll()
             deferredNestedRetries.removeAll()
+            cancelNestedProbeRound()
             dormantBatch = nil
             cancelScheduledRetry()
             configurationGeneration &+= 1
@@ -1552,7 +1581,7 @@ public actor IndexScheduler {
     private func drain() async {
         defer { worker = nil }
         while !stopping && (hasPendingWork || !pendingOrdinaryReceipts.isEmpty || (checkpointLedger.isDrainOwner(installationID) && checkpointLedger.needsInitialization) || ordinaryRecovery != nil || readyRetryIndex != nil
-            || hasDueNestedRetry
+            || hasRunnableNestedRetry
             || (checkpointLedger.isDrainOwner(installationID) && (checkpointLedger.hasReadyProofs || hasPendingPausedCheckpointNotice))) {
             await drainCheckpointProofs()
             guard !stopping else { return }
@@ -1583,7 +1612,7 @@ public actor IndexScheduler {
             // Fresh work always wins over a delayed retry, so a bad source cannot
             // starve later filesystem events.
             let retrying = !hasPendingIndexWork && ordinaryRecovery == nil && readyRetryIndex != nil
-            let nestedRetry = !hasPendingIndexWork && ordinaryRecovery == nil && !retrying && hasDueNestedRetry
+            let nestedRetry = !hasPendingIndexWork && ordinaryRecovery == nil && !retrying
                 ? takeReadyNestedRetry() : nil
             if !retrying, nestedRetry == nil, ordinaryRecovery == nil, !fullScan, pendingResets.isEmpty, pendingPaths.isEmpty, pendingReconciliationPaths.isEmpty,
                pendingActivity == nil {
@@ -1604,7 +1633,7 @@ public actor IndexScheduler {
                 batch = waitingRetries.remove(at: index).batch
                 scheduleRetry()
             } else if let nestedRetry {
-                batch = nestedRetry
+                batch = nestedRetry.batch
             } else if !hasPendingIndexWork, let recovery = ordinaryRecovery {
                 batch = recovery
                 ordinaryRecovery = nil
@@ -1643,7 +1672,8 @@ public actor IndexScheduler {
             // Deferred receipts require reconciliation coverage. A plain path
             // can cause directory discovery without supplying that proof.
             let coveredDeferredRoots = deferredNestedRetries.keys.filter { ancestor in
-                batch.fullScan || canonicalReconciliation.contains { $0.contains(ancestor) }
+                nestedRetry?.ancestors.contains(ancestor) == true
+                    || batch.fullScan || canonicalReconciliation.contains { $0.contains(ancestor) }
             }
             for ancestor in coveredDeferredRoots {
                 guard let deferred = deferredNestedRetries[ancestor] else { continue }
@@ -1719,8 +1749,9 @@ public actor IndexScheduler {
             }
             if result.phase == .complete {
                 let completedDeferred = coveredDeferredRoots.filter { ancestor in
-                    executionResult.completedRootReconciliations.contains(ancestor)
-                        && executionResult.nestedReconciliationBlockers[ancestor] == nil
+                    executionResult.nestedReconciliationBlockers[ancestor] == nil
+                        && (executionResult.completedRootReconciliations.contains(ancestor)
+                            || nestedRetry?.ancestors.contains(ancestor) == true)
                 }
                 for ancestor in completedDeferred {
                     deferredNestedRetries.removeValue(forKey: ancestor)
@@ -1737,6 +1768,7 @@ public actor IndexScheduler {
                     await didSatisfySafetyReconciliation()
                 }
             } else if result.phase == .failed {
+                discardExecutedNestedRetries(nestedRetry?.ancestors)
                 if batch.rebuild {
                     if batch.resetRetryAttempt == 0 && batch.permitsResetRetry {
                         retainForRetry(batch, reset: true)
@@ -1749,6 +1781,7 @@ public actor IndexScheduler {
                     parkDormant(batch)
                 }
             } else if result.phase == .cancelled, !stopping {
+                discardExecutedNestedRetries(nestedRetry?.ancestors)
                 if batch.rebuild && !batch.permitsResetRetry { deferResetAndRecoverOrdinary(batch) }
                 else { retainForRetry(batch, reset: batch.rebuild) }
             }
@@ -1834,21 +1867,32 @@ public actor IndexScheduler {
                 generation: configurationGeneration, ordinaryReceipts: batch.ordinaryReceipts,
                 checkpointReceipts: batch.checkpointReceipts, navigationWork: batch.navigationWork)
         }
-        var addedDeferredRetry = false
+        var changedDeadline = false
         for (ancestor, owners) in blockers {
             let work = recovery(paths: [], reconciliation: [ancestor.path], retryAttempt: 1)
             if var deferred = deferredNestedRetries[ancestor] {
                 deferred.batch = merged(deferred.batch, work, retryAttempt: 1)
-                deferred.owners.formUnion(owners)
+                if deferred.state == .reconciling {
+                    deferred.owners = owners
+                    deferred.reconciliationFailed = true
+                    deferred.postpone(from: clock.now)
+                    changedDeadline = true
+                } else if !owners.isSubset(of: deferred.owners) {
+                    deferred.owners.formUnion(owners)
+                    if deferred.state == .ready {
+                        deferred.state = .waiting
+                        changedDeadline = true
+                    }
+                }
                 deferredNestedRetries[ancestor] = deferred
             } else {
                 let firstProbe = clock.now.advanced(by: Self.nestedProbeInterval)
                 deferredNestedRetries[ancestor] = .init(batch: work, owners: owners, delay: Self.nestedProbeInterval,
                     deadline: firstProbe, nextEventProbe: firstProbe)
-                addedDeferredRetry = true
+                changedDeadline = true
             }
         }
-        if addedDeferredRetry { scheduleRetry() }
+        if changedDeadline { scheduleRetry() }
 
         var paths = result.failedPaths
         var scopes = result.failedReconciliationPaths
@@ -2114,9 +2158,14 @@ public actor IndexScheduler {
             .min { waitingRetries[$0].deadline < waitingRetries[$1].deadline }
     }
 
-    private var hasDueNestedRetry: Bool {
-        let now = clock.now
-        return deferredNestedRetries.values.contains { $0.deadline <= now }
+    private var nestedProbeDeadline: AnyClock<Duration>.Instant? {
+        guard nestedProbeRound == nil else { return nil }
+        return deferredNestedRetries.values.lazy.filter { $0.state == .waiting }.map(\.deadline).min()
+    }
+
+    private var hasRunnableNestedRetry: Bool {
+        deferredNestedRetries.values.contains { $0.state == .ready }
+            || nestedProbeDeadline.map { $0 <= clock.now } == true
     }
 
     private func advanceNestedRetryProbes(for events: Set<TraceFileIO.CanonicalPath>) {
@@ -2125,7 +2174,7 @@ public actor IndexScheduler {
         var changed = false
         for (ancestor, retry) in deferredNestedRetries {
             let earliest = max(now, retry.nextEventProbe)
-            guard earliest < retry.deadline,
+            guard retry.state == .waiting, !retry.reconciliationFailed, earliest < retry.deadline,
                   retry.owners.contains(where: { owner in events.contains { $0.intersects(owner) } })
             else { continue }
             deferredNestedRetries[ancestor]?.deadline = earliest
@@ -2134,38 +2183,83 @@ public actor IndexScheduler {
         if changed { scheduleRetry() }
     }
 
-    private func takeReadyNestedRetry() -> Batch? {
-        let now = clock.now
+    private func takeReadyNestedRetry() -> (batch: Batch, ancestors: Set<TraceFileIO.CanonicalPath>)? {
+        startDueNestedProbes()
         var ready: Batch?
-        var availability: [TraceFileIO.CanonicalPath: Bool] = [:]
-        for (ancestor, var retry) in deferredNestedRetries where retry.deadline <= now {
+        var ancestors: Set<TraceFileIO.CanonicalPath> = []
+        for (ancestor, retry) in deferredNestedRetries where retry.state == .ready {
+            deferredNestedRetries[ancestor]?.state = .reconciling
+            ancestors.insert(ancestor)
+            ready = merged(ready, retry.batch, retryAttempt: 1)
+        }
+        return ready.map { ($0, ancestors) }
+    }
+
+    private func startDueNestedProbes() {
+        guard nestedProbeRound == nil else { return }
+        let now = clock.now
+        let due = deferredNestedRetries.filter { $0.value.state == .waiting && $0.value.deadline <= now }
+        guard !due.isEmpty else { return }
+        let scopes = due.mapValues(\.owners)
+        let owners = Set(scopes.values.flatMap { $0 })
+        let id = UUID(), generation = configurationGeneration
+        let observe: @Sendable (String) -> Bool
+        #if DEBUG
+        if let probe = nestedDirectoryProbeForTesting { observe = probe }
+        else { observe = { NestedDirectoryStatus.observe($0).isDirectory } }
+        #else
+        observe = { NestedDirectoryStatus.observe($0).isDirectory }
+        #endif
+        for ancestor in scopes.keys { deferredNestedRetries[ancestor]?.state = .probing }
+        let operation = BlockOperation { [weak self] in
+            let available = owners.filter { observe($0.path) }
+            Task { [weak self] in
+                await self?.finishNestedProbes(id: id, generation: generation, scopes: scopes, available: available)
+            }
+        }
+        nestedProbeRound = .init(id: id, operation: operation)
+        Self.nestedProbeQueue.addOperation(operation)
+        scheduleRetry()
+    }
+
+    private func finishNestedProbes(id: UUID, generation: UInt64,
+                                    scopes: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>],
+                                    available: Set<TraceFileIO.CanonicalPath>) {
+        guard !stopping, generation == configurationGeneration, nestedProbeRound?.id == id else { return }
+        nestedProbeRound = nil
+        let now = clock.now
+        for (ancestor, owners) in scopes {
+            guard var retry = deferredNestedRetries[ancestor], retry.state == .probing else { continue }
             #if DEBUG
             nestedAvailabilityProbeCountForTesting += 1
             #endif
-            let usable = retry.owners.allSatisfy { owner in
-                if let observed = availability[owner] { return observed }
-                let observed = NestedDirectoryStatus.observe(owner.path).isDirectory
-                availability[owner] = observed
-                return observed
-            }
-            if usable {
-                deferredNestedRetries.removeValue(forKey: ancestor)
-                ready = merged(ready, retry.batch, retryAttempt: 1)
+            if owners != retry.owners {
+                retry.state = .waiting
+            } else if owners.isSubset(of: available) {
+                retry.state = .ready
             } else {
-                retry.delay = min(retry.delay * 2, Self.maximumNestedProbeInterval)
-                retry.deadline = now.advanced(by: retry.delay)
-                retry.nextEventProbe = now.advanced(by: Self.nestedProbeInterval)
-                deferredNestedRetries[ancestor] = retry
+                retry.postpone(from: now)
             }
+            deferredNestedRetries[ancestor] = retry
         }
         scheduleRetry()
-        return ready
+        if hasRunnableNestedRetry, worker == nil { worker = Task { await drain() } }
+    }
+
+    private func discardExecutedNestedRetries(_ ancestors: Set<TraceFileIO.CanonicalPath>?) {
+        guard let ancestors else { return }
+        for ancestor in ancestors { deferredNestedRetries.removeValue(forKey: ancestor) }
+    }
+
+    private func cancelNestedProbeRound() {
+        nestedProbeRound?.operation.cancel()
+        nestedProbeRound = nil
     }
 
     private func scheduleRetry() {
         cancelScheduledRetry()
         guard !stopping, let deadline = (waitingRetries.map(\.deadline)
-            + deferredNestedRetries.values.map(\.deadline)).min() else { return }
+            + [nestedProbeDeadline].compactMap { $0 }).min() else { return }
         let id = UUID()
         retryTaskID = id
         let clock = clock
@@ -2180,7 +2274,7 @@ public actor IndexScheduler {
         guard retryTaskID == id else { return }
         retryTask = nil
         retryTaskID = nil
-        guard !stopping, readyRetryIndex != nil || hasDueNestedRetry else { return }
+        guard !stopping, readyRetryIndex != nil || hasRunnableNestedRetry else { return }
         if worker == nil { worker = Task { await drain() } }
     }
 
@@ -2231,6 +2325,7 @@ public actor IndexScheduler {
         pendingSatisfiesSafetyReconciliation = false
         waitingRetries.removeAll()
         deferredNestedRetries.removeAll()
+        cancelNestedProbeRound()
         dormantBatch = nil
         ordinaryRecovery = nil
         cancelScheduledRetry()
