@@ -719,16 +719,19 @@ the volume's case policy. A receiving root can share the failure, but its
 ancestors cannot establish absence on behalf of a missing nested root. The walk
 is bounded by lexical membership. Checking an interior symlink can inspect a
 target directory outside that boundary. If the configured alias disappears or
-is repointed, reads still start from the frozen scan path. The root's own
-missing-root discovery failure fences its own reconciliation and the matching
-subtree in an ancestor root for the same agent. The ancestor holds prior link
-targets and defers external-row cleanup until discovery can verify that subtree.
-The coordinator checks nested roots against the final scopes after incremental
-widening, including roots supplied by separate adapters. A never-scanned,
-non-symlinked default root with only missing-root observations stays optional.
-Other missing roots own their diagnostics, and an affected ancestor remains
-queued for whole-root reconciliation until qualified cleanup completes, even
-across restarts. Incomplete link history cannot establish external absence.
+is repointed, reads still start from the frozen scan path. An unavailable nested
+root fences its own reconciliation and the matching subtree in an ancestor root
+for the same agent. The ancestor holds prior link targets and defers external-row
+cleanup until discovery can verify that subtree.
+The coordinator checks relevant nested directories around each attempt using the
+final scopes after incremental widening. Built-in adapters also record whether
+the walk encountered each expected directory. A later availability check cannot
+clear a failure observed during the earlier walk. A never-scanned, non-symlinked
+default root that stayed absent throughout the attempt stays optional. A root
+that is unreadable or has become a non-directory owns its diagnostic, as does a
+previously scanned root that is absent. An affected ancestor remains queued for
+whole-root reconciliation until qualified cleanup completes, even across restarts.
+Incomplete link history cannot establish external absence.
 Conflicting observations of the same link preserve uncertainty and all observed
 targets for reconciliation. Equivalent observations share coverage work. Link
 history uses the verified lexical link location, even when a diagnostic refers

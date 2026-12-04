@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ClaudeCodeSource: SessionSource {
+public struct ClaudeCodeSource: SessionSource, NestedRootTrackingSource {
     public var supportsFileScopedDiscovery: Bool { true }
     public let agent = AgentKind.claudeCode
     public let roots: [SourceRoot]
@@ -22,7 +22,11 @@ public struct ClaudeCodeSource: SessionSource {
     }
 
     public func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult {
-        try discoverFilesResult(extensions: ["jsonl"], scopedTo: paths) {
+        try discoverResult(scopedTo: paths, tracking: nil)
+    }
+
+    func discoverResult(scopedTo paths: Set<String>?, tracking: NestedRootTracking?) throws -> DiscoveryResult {
+        try discoverFilesResult(extensions: ["jsonl"], scopedTo: paths, tracking: tracking) {
             sourceFormat(for: $0, agent: agent)
         }
     }

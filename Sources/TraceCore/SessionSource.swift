@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public protocol SessionSource: Sendable {
@@ -21,6 +22,44 @@ public protocol SessionSource: Sendable {
     /// wrappers must implement this overload to preserve durable timestamp context.
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialContext: SourceReadContext) -> AsyncThrowingStream<ParsedRecord, Error>
     func hydrate(fileURL: URL, format: SourceFormat, locator: RecordLocator) throws -> HydratedMessage
+}
+
+protocol NestedRootTrackingSource: SessionSource {
+    func discoverResult(scopedTo paths: Set<String>?, tracking: NestedRootTracking?) throws -> DiscoveryResult
+}
+
+struct NestedRootTracking: Sendable {
+    let scannerID: String
+    let directories: [String: SourceRootScope]
+}
+
+enum NestedDirectoryStatus: Equatable, Sendable {
+    case directory(device: dev_t, inode: ino_t)
+    case missing, notDirectory, unreadable
+
+    var isDirectory: Bool {
+        if case .directory = self { return true }
+        return false
+    }
+
+    static func observe(_ path: String) -> Self {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return errno == ENOENT ? .missing : .unreadable }
+        guard info.st_mode & S_IFMT == S_IFDIR else { return .notDirectory }
+        let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return errno == ENOENT ? .missing : .unreadable }
+        defer { close(fd) }
+        var opened = stat()
+        guard fstat(fd, &opened) == 0, opened.st_dev == info.st_dev, opened.st_ino == info.st_ino else {
+            return .unreadable
+        }
+        return .directory(device: opened.st_dev, inode: opened.st_ino)
+    }
+}
+
+enum NestedRootVisit: Sendable {
+    case observed(NestedDirectoryStatus)
+    case excluded, unvisited
 }
 
 enum FileLinkTargetState: Hashable, Sendable { case missing, nonRegular, unavailable }
@@ -583,6 +622,7 @@ func deduplicatedNormalizedDiscoveryFailures(
 public struct DiscoveryResult: Sendable {
     public var files: [DiscoveredSourceFile]
     public var failures: [DiscoveryFailure]
+    var nestedRootVisits: [String: NestedRootVisit] = [:]
 
     // Legacy array discovery defers these candidates to individual reads.
     struct RejectedFileLink: Sendable {
@@ -685,10 +725,32 @@ public extension SessionSource {
         scopedTo paths: Set<String>? = nil,
         classify: (URL) -> SourceFormat?
     ) throws -> DiscoveryResult {
+        try discoverFilesResult(extensions: allowedExtensions, scopedTo: paths, tracking: nil, classify: classify)
+    }
+
+    internal func discoverFilesResult(
+        extensions allowedExtensions: Set<String>,
+        scopedTo paths: Set<String>?,
+        tracking: NestedRootTracking?,
+        classify: (URL) -> SourceFormat?
+    ) throws -> DiscoveryResult {
         let manager = FileManager.default
         var files: [DiscoveredSourceFile] = []
         var rejectedFileLinks: [DiscoveryResult.RejectedFileLink] = []
         var failures: [DiscoveryFailure] = []
+        var nestedRootVisits: [String: NestedRootVisit] = [:]
+
+        func excludedByAncestor(_ url: URL, depth: Int) -> Bool {
+            var ancestor = url.standardizedFileURL
+            for _ in 0..<depth {
+                let properties = try? ancestor.resourceValues(forKeys: [.isHiddenKey, .isPackageKey])
+                if ancestor.lastPathComponent.hasPrefix(".") || properties?.isHidden == true || properties?.isPackage == true {
+                    return true
+                }
+                ancestor = ancestor.deletingLastPathComponent()
+            }
+            return false
+        }
 
         func itemTypeIfPresent(for url: URL) throws -> FileAttributeType? {
             do {
@@ -726,6 +788,50 @@ public extension SessionSource {
 
             // Do not touch roots that cannot contribute to this scoped request.
             guard !starts.isEmpty else { continue }
+
+            let caseSensitive = context.scanPath.isCaseSensitive
+            var trackedPaths: [String: [(id: String, scope: SourceRootScope)]] = [:]
+            var expectedDirectories: [(id: String, scope: SourceRootScope)] = []
+            var enclosingDirectories: [(id: String, scope: SourceRootScope)] = []
+            if let tracking, root.id == tracking.scannerID {
+                for (id, scope) in tracking.directories {
+                    if starts.contains(where: { $0.scope.relativeScope.contains(scope.relativeScope) }) {
+                        // A root walk uses scanURL, while narrower starts use
+                        // scanPath. The two can spell a macOS system alias differently.
+                        let walkPath = scope.relativeScope.components.reduce(root.scanURL) {
+                            $0.appendingPathComponent($1, isDirectory: true)
+                        }.path
+                        let keys = Set([scope.scanPath.path, walkPath].map {
+                            TraceFileIO.comparisonKey($0, caseSensitive: caseSensitive)
+                        })
+                        for key in keys { trackedPaths[key, default: []].append((id, scope)) }
+                        expectedDirectories.append((id, scope))
+                        nestedRootVisits[id] = .unvisited
+                    }
+                    if starts.contains(where: {
+                        scope.relativeScope != $0.scope.relativeScope && scope.relativeScope.contains($0.scope.relativeScope)
+                    }) {
+                        enclosingDirectories.append((id, scope))
+                    }
+                }
+            }
+
+            func recordVisit(_ id: String, status: NestedDirectoryStatus) {
+                if case let .observed(prior) = nestedRootVisits[id], prior != status {
+                    nestedRootVisits[id] = .observed(.unreadable)
+                } else {
+                    nestedRootVisits[id] = .observed(status)
+                }
+            }
+
+            func observeTrackedPath(_ url: URL) {
+                let key = TraceFileIO.comparisonKey(url.path, caseSensitive: caseSensitive)
+                guard let tracked = trackedPaths[key], let first = tracked.first else { return }
+                let status = NestedDirectoryStatus.observe(first.scope.scanPath.path)
+                for entry in tracked {
+                    recordVisit(entry.id, status: status)
+                }
+            }
 
             let rootItemType: FileAttributeType?
             do { rootItemType = try itemTypeIfPresent(for: root.scanURL) }
@@ -795,19 +901,12 @@ public extension SessionSource {
                 let startsAtRoot = startScope.relativeScope.isRoot
                 // Starting below an excluded ancestor must agree with a full
                 // enumeration. The explicitly configured root itself is allowed.
-                if !startsAtRoot {
-                    var ancestor = start.url.standardizedFileURL
-                    var excluded = false
-                    // The captured relative depth bounds this walk without
-                    // resolving the configured root again for every ancestor.
-                    for _ in startScope.relativeScope.components {
-                        let properties = try? ancestor.resourceValues(forKeys: [.isHiddenKey, .isPackageKey])
-                        if ancestor.lastPathComponent.hasPrefix(".") || properties?.isHidden == true || properties?.isPackage == true {
-                            excluded = true; break
-                        }
-                        ancestor = ancestor.deletingLastPathComponent()
-                    }
-                    if excluded { continue }
+                if !startsAtRoot, excludedByAncestor(start.url, depth: startScope.relativeScope.components.count) { continue }
+                if !trackedPaths.isEmpty { observeTrackedPath(start.url) }
+                // A narrow walk starts inside these directories and never yields
+                // their boundary entries through the enumerator.
+                for entry in enclosingDirectories where entry.scope.relativeScope.contains(startScope.relativeScope) {
+                    recordVisit(entry.id, status: .observe(entry.scope.scanPath.path))
                 }
                 let itemType: FileAttributeType?
                 do {
@@ -857,16 +956,24 @@ public extension SessionSource {
 
                 for case let url as URL in enumerator {
                     try Task.checkCancellation()
+                    if !trackedPaths.isEmpty { observeTrackedPath(url) }
                     guard allowedExtensions.contains(url.pathExtension.lowercased()),
                           let format = classify(url)
                     else { continue }
                     appendFile(url, format: format)
                 }
             }
+            for tracked in expectedDirectories {
+                guard case .unvisited = nestedRootVisits[tracked.id],
+                      excludedByAncestor(URL(fileURLWithPath: tracked.scope.scanPath.path),
+                                         depth: tracked.scope.relativeScope.components.count) else { continue }
+                nestedRootVisits[tracked.id] = .excluded
+            }
         }
 
         var result = DiscoveryResult(files: files, failures: failures)
         result.rejectedFileLinks = rejectedFileLinks
+        result.nestedRootVisits = nestedRootVisits
         return result
     }
 }
