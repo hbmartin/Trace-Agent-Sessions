@@ -567,6 +567,93 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
+    func testFailedAncestorTraversalDoesNotInvalidateReadableNestedOwner() async throws {
+        for rejectedStart in [false, true] {
+            let parent = try directory()
+            let outer = parent.appendingPathComponent("outer")
+            let intermediate = outer.appendingPathComponent("search-only")
+            let inner = intermediate.appendingPathComponent("inner")
+            let outerRow = inner.appendingPathComponent("outer-owned.jsonl")
+            let innerRow = inner.appendingPathComponent("inner-owned.jsonl")
+            let manager = FileManager.default
+            try manager.createDirectory(at: inner, withIntermediateDirectories: true)
+            try Data(line(1, project: "/tmp/OuterOwned").utf8).write(to: outerRow)
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let scanner = ProvenanceRaceSource(root: outer)
+            let owner = ClaudeCodeSource(roots: [inner])
+            await IndexCoordinator(database: database, sources: [scanner]).indexAll(scope: .proseOnly)
+            try manager.removeItem(at: outerRow)
+            try Data(line(2, project: "/tmp/InnerOwned").utf8).write(to: innerRow)
+            await IndexCoordinator(database: database, sources: [owner]).indexAll(scope: .proseOnly)
+            let seeded = try await database.sessions()
+            XCTAssertEqual(seeded.count, 2)
+            try manager.removeItem(at: innerRow)
+
+            if rejectedStart {
+                let scope = try XCTUnwrap(scanner.roots[0].scope(forScanPath: owner.roots[0].scanPath,
+                    in: scanner.roots[0].mappingContext))
+                var failure = DiscoveryFailure(agent: scanner.agent, root: outer, path: scope.scanPath.path,
+                    message: "The configured source path changed while Trace was running", requestedScope: scope)
+                failure.pathIssue = .rejectedStart
+                var result = DiscoveryResult(failures: [failure])
+                result.nestedRootVisits[owner.roots[0].id] = .unvisited
+                let captured = result
+                scanner.fault.withLock { $0 = .result(captured) }
+            } else {
+                try manager.setAttributes([.posixPermissions: 0o111], ofItemAtPath: intermediate.path)
+            }
+            defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: intermediate.path) }
+
+            let coordinator = IndexCoordinator(database: database, sources: [scanner, owner])
+            let pass = await coordinator.indexAllResult(scope: .proseOnly)
+            let health = try await database.sourceHealth()
+            let remaining = try await database.sessions()
+            XCTAssertEqual(pass.failedFiles, 1, "rejected start: \(rejectedStart)")
+            XCTAssertNotNil(health.first { $0.rootPath == outer.path }?.error)
+            XCTAssertNil(health.first { $0.rootPath == inner.path }?.error)
+            XCTAssertEqual(remaining.map(\.sourcePath), [TraceFileIO.canonicalPath(outerRow.path).path])
+            let recovery = try await database.unresolvedRecoveryWork()
+            let failedScope = rejectedStart ? inner : intermediate
+            XCTAssertEqual(recovery.reconciliationPaths, [TraceFileIO.canonicalPath(failedScope.path).path])
+        }
+    }
+
+    func testMissingOwnerUnderExcludedDirectoryDoesNotBlockAncestorCleanup() async throws {
+        for excludedName in [".hidden", "Excluded.app"] {
+            let parent = try directory()
+            let outer = parent.appendingPathComponent("outer")
+            let excluded = outer.appendingPathComponent(excludedName, isDirectory: true)
+            let inner = excluded.appendingPathComponent("inner")
+            let fixture = try makeExternalAncestryFixture(in: outer, targetDirectory: parent)
+            try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let source = ClaudeCodeSource(roots: [outer, inner])
+            await IndexCoordinator(database: database, sources: [source]).indexAll(scope: .proseOnly)
+            try FileManager.default.removeItem(at: inner)
+            try FileManager.default.removeItem(at: fixture.siblingLink)
+
+            let scanner = source.roots[0], owner = source.roots[1]
+            let scope = try XCTUnwrap(scanner.scope(forScanPath: owner.scanPath, in: scanner.mappingContext))
+            let narrow = try source.discoverResult(scopedTo: [inner.path],
+                tracking: .init(scannerID: scanner.id, directories: [owner.id: scope]))
+            guard case .excluded = narrow.nestedRootVisits[owner.id] else {
+                XCTFail("A narrow start under \(excludedName) must honor the same exclusion as a full walk")
+                continue
+            }
+
+            let cold = IndexCoordinator(database: database, sources: [source])
+            let pass = await cold.indexAllResult(scope: .proseOnly)
+            let health = try await database.sourceHealth()
+            let remaining = try await database.sessions()
+            let recovery = try await database.unresolvedRecoveryWork()
+            XCTAssertEqual(pass.failedFiles, 1, excludedName)
+            XCTAssertNotNil(health.first { $0.rootPath == inner.path }?.error, excludedName)
+            XCTAssertNil(health.first { $0.rootPath == outer.path }?.error, excludedName)
+            XCTAssertEqual(remaining.map(\.sourcePath), [TraceFileIO.canonicalPath(fixture.capturedTarget.path).path], excludedName)
+            XCTAssertEqual(recovery.reconciliationPaths, [TraceFileIO.canonicalPath(inner.path).path], excludedName)
+        }
+    }
+
     func testNestedDefaultBlocksOuterCleanupOnlyAfterItHasBeenScanned() async throws {
         for previouslyScanned in [false, true] {
             let parent = try directory()
@@ -703,7 +790,246 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
+    func testNonDirectoryAncestorIsOptionalOnlyForNeverScannedDefault() async throws {
+        enum Mode: CaseIterable { case neverScannedDefault, scannedDefault, explicitRoot }
+        for mode in Mode.allCases {
+            let parent = try directory()
+            let outer = parent.appendingPathComponent("outer")
+            let component = outer.appendingPathComponent("component")
+            let inner = component.appendingPathComponent("inner")
+            try FileManager.default.createDirectory(at: outer, withIntermediateDirectories: true)
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let source = ClaudeCodeSource(roots: mode == .explicitRoot ? [outer, inner] : [inner, outer])
+            let coordinator = IndexCoordinator(database: database, sources: [source])
+            if mode == .scannedDefault {
+                try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+                await coordinator.indexAll(scope: .proseOnly)
+                try FileManager.default.removeItem(at: component)
+            }
+            try Data("file at the parent path".utf8).write(to: component)
+            if mode == .neverScannedDefault {
+                let narrow = await coordinator.reconcile(paths: [inner.path], scope: .proseOnly, activity: .subtreeRecovery)
+                XCTAssertEqual(narrow.failedFiles, 0)
+                XCTAssertTrue(narrow.failedReconciliationPaths.isEmpty)
+            }
+            let pass = await coordinator.indexAllResult(scope: .proseOnly)
+            let health = try await database.sourceHealth()
+            let nestedHealth = try XCTUnwrap(health.first { $0.rootPath == inner.path })
+            let optional = mode == .neverScannedDefault
+            XCTAssertEqual(nestedHealth.error == nil, optional, "\(mode)")
+            XCTAssertEqual(nestedHealth.lastScanMilliseconds == nil, optional, "\(mode)")
+            XCTAssertEqual(pass.failedReconciliationPaths.isEmpty, optional, "\(mode)")
+            let recovery = try await database.unresolvedRecoveryWork()
+            XCTAssertEqual(recovery.reconciliationPaths.contains(TraceFileIO.canonicalPath(outer.path).path), !optional, "\(mode)")
+        }
+    }
+
+    func testDescriptorExhaustionWithholdsCoverageWithoutStampingRootHealth() async throws {
+        let parent = try directory()
+        let outer = parent.appendingPathComponent("outer")
+        let inner = outer.appendingPathComponent("inner")
+        try FileManager.default.createDirectory(at: outer, withIntermediateDirectories: true)
+        let fixture = try makeExternalAncestryFixture(in: outer, targetDirectory: parent)
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let scanner = ClaudeCodeSource(roots: [outer])
+        let owner = ProvenanceRaceSource(root: inner)
+        await IndexCoordinator(database: database, sources: [scanner]).indexAll(scope: .proseOnly)
+        try FileManager.default.removeItem(at: fixture.siblingLink)
+        let coordinator = IndexCoordinator(database: database, sources: [scanner, owner])
+        for code in [POSIXErrorCode.EMFILE, .ENFILE] {
+            owner.fault.withLock { $0 = .throwing(code) }
+            let pass = await coordinator.indexAllResult(scope: .proseOnly)
+            let health = try await database.sourceHealth()
+            let nestedHealth = try XCTUnwrap(health.first { $0.rootPath == inner.path })
+            let remaining = try await database.sessions()
+            XCTAssertEqual(pass.failedFiles, 1)
+            XCTAssertEqual(pass.failedReconciliationPaths, [TraceFileIO.canonicalPath(outer.path).path])
+            XCTAssertNil(nestedHealth.error)
+            XCTAssertNil(nestedHealth.lastScanMilliseconds)
+            XCTAssertEqual(remaining.count, 2)
+        }
+        owner.fault.withLock { $0 = .none }
+        let recovered = await coordinator.indexAllResult(scope: .proseOnly)
+        let final = try await database.sessions()
+        XCTAssertEqual(recovered.failedFiles, 0)
+        XCTAssertEqual(final.map(\.sourcePath), [TraceFileIO.canonicalPath(fixture.capturedTarget.path).path])
+    }
+
+    func testNestedVisitTrackingAcrossDepthsAndNarrowStarts() throws {
+        let parent = try directory()
+        let outer = parent.appendingPathComponent("outer")
+        let start = outer.appendingPathComponent("start")
+        let shallow = start.appendingPathComponent("Shallow")
+        let deep = start.appendingPathComponent("other/level/Deep")
+        let manager = FileManager.default
+        for root in [shallow, deep] { try manager.createDirectory(at: root, withIntermediateDirectories: true) }
+        let source = ClaudeCodeSource(roots: [outer])
+        let scanner = source.roots[0], context = scanner.mappingContext
+        let deepSpelling = context.scanPath.isCaseSensitive ? deep : deep.deletingLastPathComponent().appendingPathComponent("deep")
+        func tracking(_ paths: [URL]) throws -> NestedRootTracking {
+            let owners = try paths.map { url in
+                let scope = try XCTUnwrap(scanner.lexicalDiscoveryScope(url.path, in: context))
+                return (String(url.lastPathComponent.lowercased()), scope)
+            }
+            return .init(scannerID: scanner.id, directories: Dictionary(uniqueKeysWithValues: owners))
+        }
+        let tracked = try tracking([shallow, deepSpelling])
+        for paths in [Set([outer.path]), Set([start.path]), Set([deep.path])] {
+            let result = try source.discoverResult(scopedTo: paths, tracking: tracked)
+            guard case let .observed(status) = result.nestedRootVisits["deep"] else {
+                XCTFail("Deep root was not observed for \(paths)")
+                continue
+            }
+            XCTAssertTrue(status.isDirectory)
+            if !paths.contains(deep.path) {
+                guard case let .observed(status) = result.nestedRootVisits["shallow"] else {
+                    XCTFail("Shallow root was not observed for \(paths)")
+                    continue
+                }
+                XCTAssertTrue(status.isDirectory)
+            }
+        }
+        try manager.removeItem(at: deep)
+        try Data().write(to: deep)
+        let result = try source.discoverResult(scopedTo: [start.path], tracking: tracked)
+        guard case .observed(.notDirectory) = result.nestedRootVisits["deep"] else {
+            return XCTFail("The file replacing the nested directory was not observed")
+        }
+    }
+
     #if DEBUG
+    func testReadableNestedFailurePreservesBackoffUntilQualifiedRecovery() async throws {
+        let parent = try directory()
+        let outer = parent.appendingPathComponent("outer")
+        let inner = outer.appendingPathComponent("inner")
+        let marker = outer.appendingPathComponent("whole-scan.jsonl")
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try Data(line(1).utf8).write(to: marker)
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let clock = TestClock<Duration>()
+        let owner = ProvenanceRaceSource(root: inner)
+        let coordinator = IndexCoordinator(database: database, sources: [ClaudeCodeSource(roots: [outer]), owner], clock: clock)
+        owner.fault.withLock { $0 = .throwing(.EACCES) }
+        let wholeScans = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
+        let checkpoints = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+        let acknowledgements = OSAllocatedUnfairLock(initialState: 0)
+        let markerPath = TraceFileIO.canonicalPath(marker.path).path
+        let ledger = IndexCheckpointLedger()
+        ledger.seed(stream: "nested", checkpoint: nil)
+        let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { update in
+            if update.phase == .indexing, update.currentPath == markerPath {
+                wholeScans.withLock { _ = $0.insert(update.passID) }
+            }
+        }, clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+            if let checkpoint = updates["nested"] { checkpoints.withLock { $0.append(checkpoint.value) } }
+        })
+        let reservation = ledger.reserve(watermarks: ["nested": 42], streamRoots: ["nested": [outer.path]],
+            hasIndexWork: true, reconciliationPaths: [inner.path])
+        await scheduler.request(reconciliationPaths: [inner.path], onRebuildReset: {}, onRebuildDeferred: {},
+            onOrdinaryWorkCompleted: { acknowledgements.withLock { $0 += 1 } }, checkpointReservations: [reservation])
+        await scheduler.waitUntilIdle()
+        let initiallyRetained = await scheduler.retainedOrdinaryReceiptCountForTesting
+        XCTAssertEqual(initiallyRetained, 1)
+
+        for (index, delay) in [5, 10, 20, 40, 60, 60].enumerated() {
+            await clock.advance(by: .seconds(delay - 1))
+            await scheduler.request(reconciliationPaths: [inner.path])
+            await scheduler.waitUntilIdle()
+            XCTAssertEqual(wholeScans.withLock { $0.count }, index, "retry ran before the \(delay)s deadline")
+            await clock.advance(by: .seconds(1))
+            try await waitForCondition { wholeScans.withLock { $0.count == index + 1 } }
+            await scheduler.waitUntilIdle()
+            XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
+            XCTAssertEqual(acknowledgements.withLock { $0 }, 0)
+        }
+        owner.fault.withLock { $0 = .none }
+        await clock.advance(by: .seconds(5))
+        await scheduler.request(reconciliationPaths: [inner.path])
+        await scheduler.waitUntilIdle()
+        XCTAssertEqual(wholeScans.withLock { $0.count }, 6)
+        let pending = try await database.unresolvedRecoveryWork()
+        XCTAssertTrue(pending.reconciliationPaths.contains(TraceFileIO.canonicalPath(outer.path).path))
+        await clock.advance(by: .seconds(55))
+        try await waitForCondition { checkpoints.withLock { $0 == [42] } }
+        await scheduler.waitUntilIdle()
+        XCTAssertEqual(wholeScans.withLock { $0.count }, 7)
+        XCTAssertEqual(acknowledgements.withLock { $0 }, 1)
+        let finalRetained = await scheduler.retainedOrdinaryReceiptCountForTesting
+        XCTAssertEqual(finalRetained, 0)
+        let recovered = try await database.unresolvedRecoveryWork()
+        XCTAssertTrue(recovered.reconciliationPaths.isEmpty)
+        await scheduler.stop()
+        try await clock.checkSuspension()
+    }
+
+    func testBlockedNestedProbeLeavesSchedulerResponsiveAndCannotOutliveConfiguration() async throws {
+        for replaceScope in [false, true] {
+            let parent = try directory()
+            let outer = parent.appendingPathComponent("outer")
+            let inner = outer.appendingPathComponent("inner")
+            let independent = parent.appendingPathComponent("independent")
+            let file = independent.appendingPathComponent("session.jsonl")
+            for root in [outer, independent] {
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            }
+            let clock = TestClock<Duration>()
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let coordinator = IndexCoordinator(database: database,
+                sources: [ClaudeCodeSource(roots: [outer, inner, independent])], clock: clock)
+            let entered = OSAllocatedUnfairLock(initialState: false)
+            let returned = OSAllocatedUnfairLock(initialState: false)
+            let released = DispatchSemaphore(value: 0)
+            defer { released.signal() }
+            let checkpoints = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+            let ledger = IndexCheckpointLedger()
+            ledger.seed(stream: "independent", checkpoint: nil)
+            let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { _ in },
+                clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+                    if let value = updates["independent"] { checkpoints.withLock { $0.append(value.value) } }
+                })
+            await scheduler.setNestedDirectoryProbeForTesting { _ in
+                entered.withLock { $0 = true }
+                _ = released.wait(timeout: .now() + 10)
+                returned.withLock { $0 = true }
+                return true
+            }
+            await scheduler.request(reconciliationPaths: [inner.path])
+            await scheduler.waitUntilIdle()
+            await clock.advance(by: .seconds(5))
+            try await waitForCondition { entered.withLock { $0 } }
+            try Data(line(1).utf8).write(to: file)
+            let independentWork = Task {
+                await scheduler.request(paths: [file.path], watermarks: ["independent": 1],
+                    streamRoots: ["independent": [independent.path]])
+            }
+            try await waitForCondition { checkpoints.withLock { $0 == [1] } }
+            await independentWork.value
+            XCTAssertFalse(returned.withLock { $0 })
+
+            let finished = OSAllocatedUnfairLock(initialState: false)
+            if replaceScope { try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true) }
+            let transition = Task {
+                if replaceScope {
+                    await scheduler.request(scope: .proseAndToolInvocations)
+                    await scheduler.waitUntilIdle()
+                } else {
+                    await scheduler.stop()
+                }
+                finished.withLock { $0 = true }
+            }
+            try await waitForCondition { finished.withLock { $0 } }
+            XCTAssertFalse(returned.withLock { $0 })
+            released.signal()
+            await transition.value
+            try await waitForCondition { returned.withLock { $0 } }
+            await scheduler.waitUntilIdle()
+            let acceptedProbes = await scheduler.nestedAvailabilityProbeCountForTesting
+            XCTAssertEqual(acceptedProbes, 0)
+            await scheduler.stop()
+            try await clock.checkSuspension()
+        }
+    }
+
     func testNestedReconciliationWaitsForAvailabilityAndKeepsIndependentRetry() async throws {
         let parent = try directory()
         let outer = parent.appendingPathComponent("outer")
@@ -11188,6 +11514,7 @@ private final class ProvenanceRaceSource: SessionSource, NestedRootTrackingSourc
         case none, replaceWithLink(URL, URL), externalFailure(URL, URL), providedFailure(DiscoveryFailure)
         case additionalFailure(DiscoveryFailure), declared([DiscoveredSourceFile]), result(DiscoveryResult)
         case mutation(@Sendable () throws -> Void)
+        case throwing(POSIXErrorCode)
         case aroundDiscovery(before: @Sendable () throws -> Void, after: @Sendable (DiscoveryResult) throws -> Void)
     }
     let base: ClaudeCodeSource
@@ -11218,6 +11545,7 @@ private final class ProvenanceRaceSource: SessionSource, NestedRootTrackingSourc
         let result = try base.discoverResult(scopedTo: paths, tracking: tracking)
         switch fault.withLock({ $0 }) {
         case .none, .aroundDiscovery: return result
+        case let .throwing(code): throw POSIXError(code)
         case let .replaceWithLink(path, target):
             try FileManager.default.removeItem(at: path)
             try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target)
