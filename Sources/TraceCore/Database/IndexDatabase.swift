@@ -269,7 +269,7 @@ public actor IndexDatabase {
     func codexNameWriteTransactionCountForTesting() -> Int {
         codexNameWriteTransactionCount
     }
-    public static let schemaVersion = 19
+    public static let schemaVersion = 20
     public static let indexFormatVersion = 7
     private static let sourceStateSelection = """
         sf.*,
@@ -711,6 +711,34 @@ public actor IndexDatabase {
                 UPDATE trace_meta SET value='19' WHERE key='schema_version';
                 """)
         }
+        migrator.registerMigration("trace-v20-nested-root-reconciliation", foreignKeyChecks: .immediate) { db in
+            try db.execute(sql: "ALTER TABLE source_root ADD COLUMN full_reconciliation_token TEXT")
+            // Older discovery errors have no kind. Conservatively recover strict
+            // ancestors of root-level errors once when opening an existing index.
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT r.id, r.agent, r.path, r.is_default, EXISTS(
+                    SELECT 1 FROM source_scan_error e WHERE e.root_id=r.id AND e.relative_scope=''
+                ) AS has_root_error
+                FROM source_root r WHERE r.enabled=1
+                """)
+            let roots = rows.compactMap { row -> (Int64, SourceRoot, Bool)? in
+                guard let agent = AgentKind(rawValue: row["agent"]) else { return nil }
+                let root = SourceRoot(agent: agent, url: URL(fileURLWithPath: row["path"]),
+                    isDefault: row["is_default"])
+                return (row["id"], root, row["has_root_error"])
+            }
+            let failedPaths = Dictionary(grouping: roots.filter { $0.2 }, by: { $0.1.agent })
+                .mapValues { $0.map { $0.1.mappingContext.scanPath } }
+            for (id, root, _) in roots {
+                guard let paths = failedPaths[root.agent] else { continue }
+                let context = root.mappingContext
+                if paths.contains(where: { root.scope(forScanPath: $0, in: context)?.relativeScope.isRoot == false }) {
+                    try db.execute(sql: "UPDATE source_root SET full_reconciliation_token=? WHERE id=?",
+                        arguments: [UUID().uuidString, id])
+                }
+            }
+            try db.execute(sql: "UPDATE trace_meta SET value='20' WHERE key='schema_version'")
+        }
         try migrator.migrate(pool)
     }
 
@@ -908,7 +936,11 @@ public actor IndexDatabase {
                 try db.execute(sql: "DELETE FROM project")
                 try db.execute(sql: "DELETE FROM fsevents_checkpoint")
                 try Self.markRollupsDirty(db)
-                if !keepingRoots { try db.execute(sql: "DELETE FROM source_root") }
+                if keepingRoots {
+                    try db.execute(sql: "UPDATE source_root SET full_reconciliation_token=NULL WHERE full_reconciliation_token IS NOT NULL")
+                } else {
+                    try db.execute(sql: "DELETE FROM source_root")
+                }
                 if let scope { try Self.storeIndexScope(scope, in: db) }
                 #if DEBUG
                 if fault == .rollback { throw DatabaseError(resultCode: .SQLITE_BUSY) }
@@ -1017,6 +1049,10 @@ public actor IndexDatabase {
     }
 
     func register(root: SourceRoot) throws -> Int64 {
+        try registerRootForDiscovery(root).id
+    }
+
+    func registerRootForDiscovery(_ root: SourceRoot) throws -> (id: Int64, reconciliationToken: String?) {
         try pool.write { db in
             try db.execute(
                 sql: """
@@ -1027,10 +1063,11 @@ public actor IndexDatabase {
                     """,
                 arguments: [root.agent.rawValue, root.url.path, root.isDefault]
             )
-            return try Int64.fetchOne(
-                db, sql: "SELECT id FROM source_root WHERE agent=? AND path=?",
+            let row = try Row.fetchOne(
+                db, sql: "SELECT id, full_reconciliation_token FROM source_root WHERE agent=? AND path=?",
                 arguments: [root.agent.rawValue, root.url.path]
             )!
+            return (row["id"], row["full_reconciliation_token"])
         }
     }
 
@@ -1750,6 +1787,11 @@ public actor IndexDatabase {
                 FROM source_scan_error e
                 JOIN source_root r ON r.id=e.root_id
                 WHERE r.agent IN (SELECT agent FROM supported_agent)
+                UNION
+                SELECT r.id AS root_id, '' AS relative_scope, r.agent, r.path, r.is_default
+                FROM source_root r
+                WHERE r.enabled=1 AND r.full_reconciliation_token IS NOT NULL
+                    AND r.agent IN (SELECT agent FROM supported_agent)
                 """).map { row in
                 StoredRecoveryRow(
                     rootID: row["root_id"], relativeScope: row["relative_scope"],
@@ -1787,35 +1829,40 @@ public actor IndexDatabase {
     }
 
     func replaceDiscoveryErrors(
-        _ replacements: [DiscoveryErrorReplacement]
+        _ replacements: [DiscoveryErrorReplacement], requiringFullReconciliation: Set<Int64> = [],
+        expectedGeneration: IndexContentGeneration? = nil
     ) throws {
-        guard !replacements.isEmpty else { return }
+        guard !replacements.isEmpty || !requiringFullReconciliation.isEmpty else { return }
         try pool.write { db in
+            if let expectedGeneration, try Self.readContentGeneration(db) != expectedGeneration {
+                throw CancellationError()
+            }
             let now = Int64(Date().timeIntervalSince1970 * 1_000)
             for replacement in replacements {
-                guard let referenceScope = replacement.scannedScopes.first else { continue }
-                let existing = try Row.fetchAll(
-                    db, sql: "SELECT id, relative_scope FROM source_scan_error WHERE root_id=?",
-                    arguments: [replacement.rootID]
-                )
-                for row in existing {
-                    let scopePath: String = row["relative_scope"]
-                    let errorID: Int64 = row["id"]
-                    guard let errorScope = RootRelativeScope(
-                        persistedPath: scopePath,
-                        caseSensitive: referenceScope.isCaseSensitive
-                    ) else {
-                        try db.execute(
-                            sql: "DELETE FROM source_scan_error WHERE id=?",
-                            arguments: [errorID]
-                        )
-                        continue
-                    }
-                    if replacement.scannedScopes.contains(where: { $0.contains(errorScope) }) {
-                        try db.execute(
-                            sql: "DELETE FROM source_scan_error WHERE id=?",
-                            arguments: [errorID]
-                        )
+                if let referenceScope = replacement.scannedScopes.first {
+                    let existing = try Row.fetchAll(
+                        db, sql: "SELECT id, relative_scope FROM source_scan_error WHERE root_id=?",
+                        arguments: [replacement.rootID]
+                    )
+                    for row in existing {
+                        let scopePath: String = row["relative_scope"]
+                        let errorID: Int64 = row["id"]
+                        guard let errorScope = RootRelativeScope(
+                            persistedPath: scopePath,
+                            caseSensitive: referenceScope.isCaseSensitive
+                        ) else {
+                            try db.execute(
+                                sql: "DELETE FROM source_scan_error WHERE id=?",
+                                arguments: [errorID]
+                            )
+                            continue
+                        }
+                        if replacement.scannedScopes.contains(where: { $0.contains(errorScope) }) {
+                            try db.execute(
+                                sql: "DELETE FROM source_scan_error WHERE id=?",
+                                arguments: [errorID]
+                            )
+                        }
                     }
                 }
                 for entry in replacement.failures {
@@ -1829,10 +1876,28 @@ public actor IndexDatabase {
                             entry.failure.message, now,
                         ])
                 }
-                try db.execute(
-                    sql: "UPDATE source_root SET last_scan_ms=?, last_error=NULL WHERE id=?",
-                    arguments: [now, replacement.rootID]
-                )
+                if !replacement.scannedScopes.isEmpty {
+                    try db.execute(
+                        sql: "UPDATE source_root SET last_scan_ms=?, last_error=NULL WHERE id=?",
+                        arguments: [now, replacement.rootID]
+                    )
+                }
+            }
+            for rootID in requiringFullReconciliation {
+                try db.execute(sql: "UPDATE source_root SET full_reconciliation_token=? WHERE id=?",
+                    arguments: [UUID().uuidString, rootID])
+            }
+        }
+    }
+
+    func completeRootReconciliation(_ completed: [Int64: String], generation: IndexContentGeneration) throws {
+        guard !completed.isEmpty else { return }
+        try pool.write { db in
+            guard try Self.readContentGeneration(db) == generation else { throw CancellationError() }
+            for (rootID, token) in completed {
+                // A different pass may have recorded a new failure during this scan.
+                try db.execute(sql: "UPDATE source_root SET full_reconciliation_token=NULL WHERE id=? AND full_reconciliation_token=?",
+                    arguments: [rootID, token])
             }
         }
     }

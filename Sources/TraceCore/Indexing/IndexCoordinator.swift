@@ -161,6 +161,7 @@ public actor IndexCoordinator {
         private let tree = Node()
         #if DEBUG
         var maintenanceVisits = 0
+        var coverageHistoryEntries = 0
         #endif
         var count: Int { tree.count }
         init(root: SourceRoot, context: SourceRootPathContext) { self.root = root; self.context = context }
@@ -268,9 +269,9 @@ public actor IndexCoordinator {
         return refreshed
     }
     #if DEBUG
-    func linkMembershipStateForTesting(root: SourceRoot) -> (count: Int, visits: Int) {
+    func linkMembershipStateForTesting(root: SourceRoot) -> (count: Int, visits: Int, coverageHistoryEntries: Int) {
         let value = linkMembership(for: root, in: root.mappingContext)
-        return (value.count, value.maintenanceVisits)
+        return (value.count, value.maintenanceVisits, value.coverageHistoryEntries)
     }
     #endif
     private struct SourceFileKey: Hashable {
@@ -286,6 +287,7 @@ public actor IndexCoordinator {
         let capturedScopes: [TraceFileIO.CanonicalPath]
         let failures: [NormalizedDiscoveryFailure]
         let uncoveredScopes: Set<RootRelativeScope>
+        let blockedByNestedRoot: Bool
     }
 
     private struct PendingDiscovery {
@@ -311,6 +313,26 @@ public actor IndexCoordinator {
         }
     }
 
+    private struct CoverageFailure: Hashable {
+        let scope: RootRelativeScope
+        let linkSite: RootRelativeScope?
+        let evidence: DiscoveryFailureEvidence
+        let origin: DiscoveryFailureOrigin
+        let path: String?
+
+        init(_ observation: NormalizedDiscoveryFailure) {
+            scope = observation.relativeScope
+            linkSite = observation.linkLocation?.relativeScope
+            evidence = observation.failure.evidence
+            origin = observation.failure.origin
+            path = evidence == .unknown ? observation.failure.path : nil
+        }
+
+        var historyScope: RootRelativeScope? { origin == .link ? linkSite : scope }
+    }
+
+    private static let externalScope = RootRelativeScope(components: ["\0external"], caseSensitive: true)
+
     private static func hasExhaustiveLinkMembership(
         _ failures: [NormalizedDiscoveryFailure], scanned: Set<RootRelativeScope>
     ) -> Bool {
@@ -328,16 +350,9 @@ public actor IndexCoordinator {
         exhaustiveMembership: Bool
     ) -> Set<RootRelativeScope> {
         var uncovered = Set(failures.map(\.relativeScope))
-        let external = RootRelativeScope(components: ["\0external"], caseSensitive: true)
+        let external = Self.externalScope
         func withholdTarget(_ target: String) {
             uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
-        }
-        for subtree in missingSubtrees {
-            uncovered.insert(subtree)
-            uncovered.insert(external)
-            for entry in links.entries(in: subtree) {
-                if let target = entry.target { withholdTarget(target) }
-            }
         }
         func provenInternalDeletion(_ target: String, missing: Bool) -> Bool {
             missing && root.relativeScope(forStoredPath: target, in: context).map { path in
@@ -346,99 +361,113 @@ public actor IndexCoordinator {
         }
         // Only exhaustive discovery with no uncertain memberships can prove
         // that an unknown former external target is no longer reachable.
-        var handledConflicts: Set<RootRelativeScope> = []
-        for failure in failures {
-            let site = failure.linkLocation?.relativeScope
-            let historyScope = failure.failure.origin == .link ? site : failure.relativeScope
+        let conflicts = linkGroups.filter { $0.value.evidence.count > 1 }
+        let unique = Set(failures.lazy.map(CoverageFailure.init).filter { failure in
+            failure.linkSite.flatMap { conflicts[$0] } == nil
+        })
+        let byHistoryScope = Dictionary(grouping: unique, by: \.historyScope)
+        let historyScopes = Set(byHistoryScope.keys)
+            .union(missingSubtrees.map(Optional.some)).union(conflicts.keys.map(Optional.some))
+        for historyScope in historyScopes {
             let priorEntries = historyScope.map { links.entries(in: $0) } ?? []
+            #if DEBUG
+            links.coverageHistoryEntries += priorEntries.count
+            #endif
             let priorTargets = priorEntries.compactMap(\.target)
-            if let site, let group = linkGroups[site], group.evidence.count > 1 {
-                guard handledConflicts.insert(site).inserted else { continue }
-                uncovered.insert(site)
+            if let historyScope, missingSubtrees.contains(historyScope) {
+                uncovered.insert(historyScope)
                 uncovered.insert(external)
-                for target in priorTargets { withholdTarget(target) }
-                for evidence in group.evidence {
-                    for target in evidence.observedTargets { withholdTarget(target) }
-                }
-                continue
+                priorTargets.forEach(withholdTarget)
             }
+            if let historyScope, let conflict = conflicts[historyScope] {
+                uncovered.insert(historyScope)
+                uncovered.insert(external)
+                priorTargets.forEach(withholdTarget)
+                for evidence in conflict.evidence {
+                    evidence.observedTargets.forEach(withholdTarget)
+                }
+            }
+            guard let scopeFailures = byHistoryScope[historyScope] else { continue }
             let unknownOwnership = priorEntries.isEmpty || priorEntries.contains(where: \.unknownOwnership)
-            switch failure.failure.evidence {
-            case let .fileLink(target, state):
-                if state == .nonRegular {
-                    // A narrow scan cannot identify unknown former ownership.
-                    // Exhaustive qualified discovery accounts for all live aliases.
-                    if !exhaustiveMembership && (unknownOwnership || !priorEntries.contains(where: { $0.target != nil || $0.retiredKnownTarget })) {
+            for failure in scopeFailures {
+                switch failure.evidence {
+                case let .fileLink(target, state):
+                    if state == .nonRegular {
+                        // A narrow scan cannot identify unknown former ownership.
+                        // Exhaustive qualified discovery accounts for all live aliases.
+                        if !exhaustiveMembership && (unknownOwnership || !priorEntries.contains(where: { $0.target != nil || $0.retiredKnownTarget })) {
+                            uncovered.insert(external)
+                        }
+                        continue
+                    }
+                    if let target,
+                       !provenInternalDeletion(target.path, missing: state == .missing) {
+                        uncovered.insert(root.navigationScope(forStoredPath: target.path, in: context))
+                    }
+                    for prior in priorTargets {
+                        // A missing internal former target can settle only under its
+                        // own successful discovery scope. Unavailable intermediates
+                        // must not convert a prior identity into a guessed new one.
+                        var missing = false
+                        do { _ = try FileManager.default.attributesOfItem(atPath: prior) }
+                        catch {
+                            let error = error as NSError
+                            missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
+                                || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
+                        }
+                        if !provenInternalDeletion(prior, missing: missing) {
+                            uncovered.insert(root.navigationScope(forStoredPath: prior, in: context))
+                        }
+                    }
+                    if target == nil || priorTargets.isEmpty || unknownOwnership {
                         uncovered.insert(external)
                     }
-                    continue
-                }
-                if let target,
-                   !provenInternalDeletion(target.path, missing: state == .missing) {
-                    uncovered.insert(root.navigationScope(forStoredPath: target.path, in: context))
-                }
-                for prior in priorTargets {
-                    // A missing internal former target can settle only under its
-                    // own successful discovery scope. Unavailable intermediates
-                    // must not convert a prior identity into a guessed new one.
-                    var missing = false
-                    do { _ = try FileManager.default.attributesOfItem(atPath: prior) }
-                    catch {
-                        let error = error as NSError
-                        missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
-                            || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
+                case let .changedLink(evidence):
+                    // A failed admission is not exhaustive discovery, even when the
+                    // current alias now names a directory. Preserve the listed target
+                    // on cold coordinators as well as the last successfully read one.
+                    var targets = Set(priorTargets)
+                    targets.insert(evidence.capturedTarget.path)
+                    if evidence.currentState != .nonRegular, let current = evidence.currentTarget {
+                        targets.insert(current.path)
                     }
-                    if !provenInternalDeletion(prior, missing: missing) {
-                        uncovered.insert(root.navigationScope(forStoredPath: prior, in: context))
+                    for target in targets {
+                        var missing = false
+                        do { _ = try FileManager.default.attributesOfItem(atPath: target) }
+                        catch {
+                            let error = error as NSError
+                            missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
+                                || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
+                        }
+                        if !provenInternalDeletion(target, missing: missing) {
+                            uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
+                        }
                     }
-                }
-                if target == nil || priorTargets.isEmpty || unknownOwnership {
-                    uncovered.insert(external)
-                }
-            case let .changedLink(evidence):
-                // A failed admission is not exhaustive discovery, even when the
-                // current alias now names a directory. Preserve the listed target
-                // on cold coordinators as well as the last successfully read one.
-                var targets = Set(priorTargets)
-                targets.insert(evidence.capturedTarget.path)
-                if evidence.currentState != .nonRegular, let current = evidence.currentTarget {
-                    targets.insert(current.path)
-                }
-                for target in targets {
-                    var missing = false
-                    do { _ = try FileManager.default.attributesOfItem(atPath: target) }
-                    catch {
-                        let error = error as NSError
-                        missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
-                            || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
+                    if unknownOwnership || (evidence.currentTarget == nil && evidence.currentState == .unavailable) {
+                        uncovered.insert(external)
                     }
-                    if !provenInternalDeletion(target, missing: missing) {
+                case .unknown:
+                    for target in priorTargets {
                         uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
                     }
-                }
-                if unknownOwnership || (evidence.currentTarget == nil && evidence.currentState == .unavailable) {
-                    uncovered.insert(external)
-                }
-            case .unknown:
-                for target in priorTargets {
-                    uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
-                }
-                let type = discoveryAdmissionStatus(at: failure.failure.path).type
-                let uncertainLink = failure.failure.origin == .link || priorEntries.contains(where: \.unknownOwnership)
-                var unknownExternal = false
-                if failure.failure.origin == .unresolvedScope,
-                   root.relativeScope(forStoredPath: failure.failure.path, in: context) == nil {
-                    let failedTarget = TraceFileIO.canonicalPath(failure.failure.path)
-                    // Sibling history cannot establish ownership for this target.
-                    // Captured targets are already canonical: compare their keys
-                    // without resolving every retained link again.
-                    unknownExternal = !priorTargets.contains { target in
-                        TraceFileIO.comparisonKey(target, caseSensitive: failedTarget.isCaseSensitive)
-                            == failedTarget.comparisonKey
+                    guard let path = failure.path else { continue }
+                    let type = discoveryAdmissionStatus(at: path).type
+                    let uncertainLink = failure.origin == .link || priorEntries.contains(where: \.unknownOwnership)
+                    var unknownExternal = false
+                    if failure.origin == .unresolvedScope,
+                       root.relativeScope(forStoredPath: path, in: context) == nil {
+                        let failedTarget = TraceFileIO.canonicalPath(path)
+                        // Sibling history cannot establish ownership for this target.
+                        // Captured targets are already canonical: compare their keys
+                        // without resolving every retained link again.
+                        unknownExternal = !priorTargets.contains { target in
+                            TraceFileIO.comparisonKey(target, caseSensitive: failedTarget.isCaseSensitive)
+                                == failedTarget.comparisonKey
+                        }
                     }
+                    let uncertainScope = failure.origin == .unresolvedScope && (type != .typeRegular || unknownExternal)
+                    if uncertainLink || uncertainScope { uncovered.insert(external) }
                 }
-                let uncertainScope = failure.failure.origin == .unresolvedScope && (type != .typeRegular || unknownExternal)
-                if uncertainLink || uncertainScope { uncovered.insert(external) }
             }
         }
         return uncovered
@@ -923,12 +952,15 @@ public actor IndexCoordinator {
                 )
             }
             var rootIDs: [String: Int64] = [:]
+            var existingReconciliationTokens: [Int64: String] = [:]
             var rootsByID: [String: SourceRoot] = [:]
             var sourcesByRootID: [String: any SessionSource] = [:]
             var mappingContexts: [String: SourceRootPathContext] = [:]
             for source in sources {
                 for root in source.roots {
-                    rootIDs[root.id] = try await database.register(root: root)
+                    let registered = try await database.registerRootForDiscovery(root)
+                    rootIDs[root.id] = registered.id
+                    existingReconciliationTokens[registered.id] = registered.reconciliationToken
                     rootsByID[root.id] = root
                     if sourcesByRootID[root.id] == nil { sourcesByRootID[root.id] = source }
                     mappingContexts[root.id] = root.mappingContext
@@ -1047,7 +1079,8 @@ public actor IndexCoordinator {
                 discoveryAttempts.append(.init(
                     source: source, root: root, mappingContext: mappingContext,
                     scannedScopes: scannedScopes, capturedScopes: scopes.map(\.scanPath),
-                    failures: result.failures, uncoveredScopes: uncovered
+                    failures: result.failures, uncoveredScopes: uncovered,
+                    blockedByNestedRoot: !missingSubtrees.isEmpty
                 ))
             }
 
@@ -1145,24 +1178,79 @@ public actor IndexCoordinator {
                 }
             }
 
-            // Collect availability from every verifier before pruning any history.
+            // Match nested owners against the final accepted scope, including
+            // scope widened by an event elsewhere in the ancestor.
+            let rootsByAgent = Dictionary(grouping: rootsByID.values, by: \.agent)
+            var missingOwnerIDs: Set<String> = []
+            var observedOwnerIDs: Set<String> = []
+            for attempt in pendingDiscovery {
+                if attempt.result.observations.contains(where: {
+                    $0.failure.kind == .missingRoot && $0.relativeScope.isRoot
+                }) {
+                    missingOwnerIDs.insert(attempt.root.id)
+                }
+                if !attempt.result.files.isEmpty
+                    || attempt.result.observations.contains(where: { $0.failure.kind != .missingRoot }) {
+                    observedOwnerIDs.insert(attempt.root.id)
+                }
+            }
+            var probedOwnerIDs = missingOwnerIDs
+            var probeFailures: [String: NormalizedDiscoveryFailure] = [:]
+            for attempt in pendingDiscovery {
+                try Task.checkCancellation()
+                for owner in rootsByAgent[attempt.root.agent] ?? [] {
+                    guard !probedOwnerIDs.contains(owner.id), let context = mappingContexts[owner.id],
+                          let nested = attempt.root.scope(forScanPath: context.scanPath, in: attempt.context),
+                          !nested.relativeScope.isRoot,
+                          attempt.scopes.contains(where: { $0.relativeScope.intersects(nested.relativeScope) })
+                    else { continue }
+                    probedOwnerIDs.insert(owner.id)
+                    guard discoveryAdmissionStatus(at: context.scanPath.path) == .missing else { continue }
+                    let scope = owner.rootScope(in: context)
+                    let failure = DiscoveryFailure(agent: owner.agent, root: owner.url, path: context.scanPath.path,
+                        message: "The configured source root is not currently available",
+                        kind: .missingRoot, requestedScope: scope)
+                    probeFailures[owner.id] = .init(failure: failure, scope: scope)
+                    missingOwnerIDs.insert(owner.id)
+                }
+            }
+            var absentOptionalRoots: Set<String> = []
             var missingRoots: [AgentKind: Set<TraceFileIO.CanonicalPath>] = [:]
-            for attempt in pendingDiscovery where attempt.result.observations.contains(where: {
-                $0.failure.kind == .missingRoot && $0.relativeScope.isRoot
-            }) {
-                missingRoots[attempt.root.agent, default: []].insert(attempt.context.scanPath)
+            for ownerID in missingOwnerIDs {
+                try Task.checkCancellation()
+                guard let owner = rootsByID[ownerID], let rootID = rootIDs[ownerID],
+                      let context = mappingContexts[ownerID] else { continue }
+                if owner.isDefault, !owner.hasSymlinkedComponent, !observedOwnerIDs.contains(ownerID),
+                   !(try await database.rootHasBeenScanned(rootID: rootID)) {
+                    absentOptionalRoots.insert(ownerID)
+                } else {
+                    missingRoots[owner.agent, default: []].insert(context.scanPath)
+                }
             }
             pendingDiscovery.reverse()
             while let attempt = pendingDiscovery.popLast() {
                 try Task.checkCancellation()
-                absorbDiscoveryResult(attempt.result, source: attempt.source, root: attempt.root,
+                var result = attempt.result
+                if let failure = probeFailures.removeValue(forKey: attempt.root.id) {
+                    result = .init(files: result.files, observations: result.observations + [failure])
+                }
+                absorbDiscoveryResult(result, source: attempt.source, root: attempt.root,
                     mappingContext: attempt.context, scopes: attempt.scopes,
                     missingRoots: missingRoots[attempt.root.agent] ?? [])
+            }
+            for (ownerID, failure) in probeFailures where !absentOptionalRoots.contains(ownerID) {
+                guard let owner = rootsByID[ownerID], let source = sourcesByRootID[ownerID],
+                      let context = mappingContexts[ownerID] else { continue }
+                // This probe can withhold coverage without replacing narrower errors
+                // or marking any portion of the owner as successfully scanned.
+                discoveryAttempts.append(.init(source: source, root: owner, mappingContext: context,
+                    scannedScopes: [], capturedScopes: [], failures: [failure],
+                    uncoveredScopes: [failure.relativeScope], blockedByNestedRoot: false))
             }
 
             var discoveryErrorReplacements: [DiscoveryErrorReplacement] = []
             var attemptsByRootID: [Int64: RootDiscoveryAttempt] = [:]
-            var absentOptionalRoots: Set<String> = []
+            var requiringFullReconciliation: Set<Int64> = []
             discoveryAttempts.sort { lhs, rhs in
                 (
                     lhs.source.agent.rawValue, lhs.root.scanPath.comparisonKey,
@@ -1175,16 +1263,15 @@ public actor IndexCoordinator {
             for attempt in discoveryAttempts {
                 guard let rootID = rootIDs[attempt.root.id] else { continue }
                 let failures = attempt.failures
-                var suppressNeverSeenDefault = false
-                if attempt.root.isDefault, !attempt.root.hasSymlinkedComponent, !failures.isEmpty,
-                   failures.allSatisfy({ $0.failure.kind == .missingRoot }) {
-                    suppressNeverSeenDefault = !(try await database.rootHasBeenScanned(rootID: rootID))
+                guard !absentOptionalRoots.contains(attempt.root.id) else { continue }
+                if attempt.blockedByNestedRoot {
+                    requiringFullReconciliation.insert(rootID)
                 }
-                if suppressNeverSeenDefault {
-                    // The same authoritative optional absence which suppresses
-                    // diagnostics must discharge navigation requirements.
-                    absentOptionalRoots.insert(attempt.root.id)
-                    continue
+                let stillBlocked = existingReconciliationTokens[rootID] != nil
+                    && attempt.scannedScopes.contains(where: \.isRoot)
+                    && attempt.uncoveredScopes.contains(where: { $0.intersects(Self.externalScope) })
+                if attempt.blockedByNestedRoot || stillBlocked {
+                    status.failedReconciliationPaths.insert(attempt.mappingContext.scanPath.path)
                 }
                 attemptsByRootID[rootID] = attempt
                 discoveryErrorReplacements.append(.init(
@@ -1201,7 +1288,9 @@ public actor IndexCoordinator {
                     status.error = firstFileError ?? firstDiscoveryError
                 }
             }
-            try await database.replaceDiscoveryErrors(discoveryErrorReplacements)
+            try await database.replaceDiscoveryErrors(discoveryErrorReplacements,
+                requiringFullReconciliation: requiringFullReconciliation,
+                expectedGeneration: status.checkpointContentGeneration)
             status.failedReconciliationPaths = Self.minimalScopes(
                 status.failedReconciliationPaths
             )
@@ -1364,6 +1453,7 @@ public actor IndexCoordinator {
                 let liveByAgent = Dictionary(grouping: allFiles, by: \.agent).mapValues { files in
                     ReconciliationLivePaths(files.map(\.canonicalPath))
                 }
+                var completedReconciliation: [Int64: String] = [:]
                 for (rootID, attempt) in attemptsByRootID.sorted(by: { $0.key < $1.key }) {
                     let failedScopes = attempt.uncoveredScopes
                     let coversWholeRoot = attempt.scannedScopes.contains(where: \.isRoot)
@@ -1382,6 +1472,14 @@ public actor IndexCoordinator {
                         try await database.deleteSource(id: stored.id)
                         await mutations.markChanged()
                     }
+                    if coversWholeRoot, !failedScopes.contains(where: { $0.intersects(Self.externalScope) }),
+                       let token = existingReconciliationTokens[rootID] {
+                        completedReconciliation[rootID] = token
+                    }
+                }
+                try Task.checkCancellation()
+                if let generation = status.checkpointContentGeneration {
+                    try await database.completeRootReconciliation(completedReconciliation, generation: generation)
                 }
                 updateFailureCounts(&status, try? await database.unresolvedSourceFailureCounts())
             }
