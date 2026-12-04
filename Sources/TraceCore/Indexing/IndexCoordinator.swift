@@ -288,6 +288,29 @@ public actor IndexCoordinator {
         let uncoveredScopes: Set<RootRelativeScope>
     }
 
+    private struct PendingDiscovery {
+        let result: VerifiedDiscoveryResult
+        let source: any SessionSource
+        let root: SourceRoot
+        let context: SourceRootPathContext
+        let scopes: [SourceRootScope]
+    }
+
+    private struct LinkFailureGroup {
+        let location: SourceRootScope
+        var evidence: Set<DiscoveryFailureEvidence>
+
+        static func group(_ observations: [NormalizedDiscoveryFailure]) -> [RootRelativeScope: Self] {
+            var groups: [RootRelativeScope: Self] = [:]
+            for observation in observations {
+                guard let location = observation.linkLocation else { continue }
+                groups[location.relativeScope, default: .init(location: location, evidence: [])]
+                    .evidence.insert(observation.failure.evidence)
+            }
+            return groups
+        }
+    }
+
     private static func hasExhaustiveLinkMembership(
         _ failures: [NormalizedDiscoveryFailure], scanned: Set<RootRelativeScope>
     ) -> Bool {
@@ -301,9 +324,21 @@ public actor IndexCoordinator {
     private static func uncoveredDiscoveryScopes(
         _ failures: [NormalizedDiscoveryFailure], root: SourceRoot,
         context: SourceRootPathContext, scanned: Set<RootRelativeScope>, links: DiscoveredLinks,
+        missingSubtrees: Set<RootRelativeScope>, linkGroups: [RootRelativeScope: LinkFailureGroup],
         exhaustiveMembership: Bool
     ) -> Set<RootRelativeScope> {
         var uncovered = Set(failures.map(\.relativeScope))
+        let external = RootRelativeScope(components: ["\0external"], caseSensitive: true)
+        func withholdTarget(_ target: String) {
+            uncovered.insert(root.navigationScope(forStoredPath: target, in: context))
+        }
+        for subtree in missingSubtrees {
+            uncovered.insert(subtree)
+            uncovered.insert(external)
+            for entry in links.entries(in: subtree) {
+                if let target = entry.target { withholdTarget(target) }
+            }
+        }
         func provenInternalDeletion(_ target: String, missing: Bool) -> Bool {
             missing && root.relativeScope(forStoredPath: target, in: context).map { path in
                 scanned.contains { $0.contains(path) }
@@ -311,9 +346,22 @@ public actor IndexCoordinator {
         }
         // Only exhaustive discovery with no uncertain memberships can prove
         // that an unknown former external target is no longer reachable.
+        var handledConflicts: Set<RootRelativeScope> = []
         for failure in failures {
-            let priorEntries = links.entries(in: failure.relativeScope)
+            let site = failure.linkLocation?.relativeScope
+            let historyScope = failure.failure.origin == .link ? site : failure.relativeScope
+            let priorEntries = historyScope.map { links.entries(in: $0) } ?? []
             let priorTargets = priorEntries.compactMap(\.target)
+            if let site, let group = linkGroups[site], group.evidence.count > 1 {
+                guard handledConflicts.insert(site).inserted else { continue }
+                uncovered.insert(site)
+                uncovered.insert(external)
+                for target in priorTargets { withholdTarget(target) }
+                for evidence in group.evidence {
+                    for target in evidence.observedTargets { withholdTarget(target) }
+                }
+                continue
+            }
             let unknownOwnership = priorEntries.isEmpty || priorEntries.contains(where: \.unknownOwnership)
             switch failure.failure.evidence {
             case let .fileLink(target, state):
@@ -321,7 +369,7 @@ public actor IndexCoordinator {
                     // A narrow scan cannot identify unknown former ownership.
                     // Exhaustive qualified discovery accounts for all live aliases.
                     if !exhaustiveMembership && (unknownOwnership || !priorEntries.contains(where: { $0.target != nil || $0.retiredKnownTarget })) {
-                        uncovered.insert(.init(components: ["\0external"], caseSensitive: true))
+                        uncovered.insert(external)
                     }
                     continue
                 }
@@ -345,7 +393,7 @@ public actor IndexCoordinator {
                     }
                 }
                 if target == nil || priorTargets.isEmpty || unknownOwnership {
-                    uncovered.insert(.init(components: ["\0external"], caseSensitive: true))
+                    uncovered.insert(external)
                 }
             case let .changedLink(evidence):
                 // A failed admission is not exhaustive discovery, even when the
@@ -369,7 +417,7 @@ public actor IndexCoordinator {
                     }
                 }
                 if unknownOwnership || (evidence.currentTarget == nil && evidence.currentState == .unavailable) {
-                    uncovered.insert(.init(components: ["\0external"], caseSensitive: true))
+                    uncovered.insert(external)
                 }
             case .unknown:
                 for target in priorTargets {
@@ -390,7 +438,7 @@ public actor IndexCoordinator {
                     }
                 }
                 let uncertainScope = failure.failure.origin == .unresolvedScope && (type != .typeRegular || unknownExternal)
-                if uncertainLink || uncertainScope { uncovered.insert(.init(components: ["\0external"], caseSensitive: true)) }
+                if uncertainLink || uncertainScope { uncovered.insert(external) }
             }
         }
         return uncovered
@@ -943,13 +991,14 @@ public actor IndexCoordinator {
             for directory in invalidatedMetadataDirectories {
                 codexNameCache.removeValue(forKey: directory)
             }
+            var pendingDiscovery: [PendingDiscovery] = []
             var discoveryAttempts: [RootDiscoveryAttempt] = []
             var acceptedRootsByFile: [SourceFileKey: Set<String>] = [:]
 
             func absorbDiscoveryResult(
                 _ result: VerifiedDiscoveryResult, source: any SessionSource,
                 root: SourceRoot, mappingContext: SourceRootPathContext,
-                scopes: [SourceRootScope]
+                scopes: [SourceRootScope], missingRoots: Set<TraceFileIO.CanonicalPath>
             ) {
                 allFiles += result.files
                 var links: [String: String] = [:]
@@ -961,22 +1010,39 @@ public actor IndexCoordinator {
                 }
                 let prior = linkMembership(for: root, in: mappingContext)
                 let scannedScopes = Set(scopes.map(\.relativeScope))
-                let exhaustiveMembership = Self.hasExhaustiveLinkMembership(result.failures, scanned: scannedScopes)
-                let uncovered = Self.uncoveredDiscoveryScopes(result.failures, root: root,
+                let missingSubtrees = Set(missingRoots.compactMap { path -> RootRelativeScope? in
+                    guard let scope = root.scope(forScanPath: path, in: mappingContext)?.relativeScope,
+                          !scope.isRoot, scannedScopes.contains(where: { $0.intersects(scope) }) else { return nil }
+                    return scope
+                })
+                let observations = result.observations
+                let linkGroups = LinkFailureGroup.group(observations)
+                let exhaustiveMembership = missingSubtrees.isEmpty
+                    && !linkGroups.values.contains(where: { $0.evidence.count > 1 })
+                    && Self.hasExhaustiveLinkMembership(observations, scanned: scannedScopes)
+                let uncovered = Self.uncoveredDiscoveryScopes(observations, root: root,
                     context: mappingContext, scanned: scannedScopes, links: prior,
+                    missingSubtrees: missingSubtrees, linkGroups: linkGroups,
                     exhaustiveMembership: exhaustiveMembership)
-                prior.prune(scanned: scannedScopes, failed: Set(result.failures.map(\.relativeScope)))
+                let preserved = Set(observations.map(\.relativeScope)).union(missingSubtrees).union(linkGroups.keys)
+                prior.prune(scanned: scannedScopes, failed: preserved)
                 for (location, target) in links { prior.record(location: location, observation: .file(target)) }
-                for failure in result.failures {
-                    switch failure.failure.evidence {
-                    case let .fileLink(_, state):
-                        prior.record(location: failure.scanPath.path, relativeScope: failure.relativeScope,
-                            observation: state == .nonRegular ? .nonRegular(authoritative: exhaustiveMembership) : .unavailable)
-                    case let .changedLink(evidence):
-                        prior.record(location: failure.scanPath.path, relativeScope: failure.relativeScope,
-                            observation: .changed(evidence.capturedTarget.path))
-                    case .unknown: break
+                for group in linkGroups.values {
+                    let location = group.location
+                    if missingSubtrees.contains(where: { $0.contains(location.relativeScope) }) { continue }
+                    let observation: DiscoveredLinks.Observation
+                    if group.evidence.count != 1 {
+                        observation = .unavailable
+                    } else {
+                        switch group.evidence.first {
+                        case let .fileLink(_, state):
+                            observation = state == .nonRegular ? .nonRegular(authoritative: exhaustiveMembership) : .unavailable
+                        case let .changedLink(evidence):
+                            observation = .changed(evidence.capturedTarget.path)
+                        default: continue
+                        }
                     }
+                    prior.record(location: location.scanPath.path, relativeScope: location.relativeScope, observation: observation)
                 }
                 discoveryAttempts.append(.init(
                     source: source, root: root, mappingContext: mappingContext,
@@ -999,15 +1065,8 @@ public actor IndexCoordinator {
                         scope: scope
                     )
                 }
-                discoveryAttempts.append(.init(
-                    source: source, root: root, mappingContext: mappingContext,
-                    scannedScopes: Set(scopes.map(\.relativeScope)),
-                    capturedScopes: scopes.map(\.scanPath),
-                    failures: deduplicatedNormalizedDiscoveryFailures(failures),
-                    uncoveredScopes: Self.uncoveredDiscoveryScopes(failures, root: root, context: mappingContext,
-                        scanned: Set(scopes.map(\.relativeScope)), links: linkMembership(for: root, in: mappingContext),
-                        exhaustiveMembership: false)
-                ))
+                pendingDiscovery.append(.init(result: .init(files: [], observations: failures),
+                    source: source, root: root, context: mappingContext, scopes: scopes))
             }
 
             if fullScan {
@@ -1024,11 +1083,8 @@ public actor IndexCoordinator {
                                 currentContext: root.mappingContext, configuredRoots: source.roots, configuredContexts: mappingContexts,
                                 scopes: [scope], failedAdmissionProbe: failedAdmissionProbe
                             )
-                            absorbDiscoveryResult(
-                                result,
-                                source: source, root: root, mappingContext: context,
-                                scopes: [scope]
-                            )
+                            pendingDiscovery.append(.init(result: result, source: source,
+                                root: root, context: context, scopes: [scope]))
                         } catch is CancellationError {
                             throw CancellationError()
                         } catch {
@@ -1074,10 +1130,8 @@ public actor IndexCoordinator {
                                     currentContext: root.mappingContext, configuredRoots: source.roots, configuredContexts: mappingContexts,
                                     scopes: scopes, failedAdmissionProbe: failedAdmissionProbe
                                 )
-                                absorbDiscoveryResult(
-                                    result, source: source, root: root,
-                                    mappingContext: context, scopes: scopes
-                                )
+                                pendingDiscovery.append(.init(result: result, source: source,
+                                    root: root, context: context, scopes: scopes))
                             } catch is CancellationError {
                                 throw CancellationError()
                             } catch {
@@ -1089,6 +1143,21 @@ public actor IndexCoordinator {
                         }
                     }
                 }
+            }
+
+            // Collect availability from every verifier before pruning any history.
+            var missingRoots: [AgentKind: Set<TraceFileIO.CanonicalPath>] = [:]
+            for attempt in pendingDiscovery where attempt.result.observations.contains(where: {
+                $0.failure.kind == .missingRoot && $0.relativeScope.isRoot
+            }) {
+                missingRoots[attempt.root.agent, default: []].insert(attempt.context.scanPath)
+            }
+            pendingDiscovery.reverse()
+            while let attempt = pendingDiscovery.popLast() {
+                try Task.checkCancellation()
+                absorbDiscoveryResult(attempt.result, source: attempt.source, root: attempt.root,
+                    mappingContext: attempt.context, scopes: attempt.scopes,
+                    missingRoots: missingRoots[attempt.root.agent] ?? [])
             }
 
             var discoveryErrorReplacements: [DiscoveryErrorReplacement] = []

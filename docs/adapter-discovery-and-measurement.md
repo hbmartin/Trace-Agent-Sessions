@@ -720,7 +720,13 @@ ancestors cannot establish absence on behalf of a missing nested root. The walk
 is bounded by lexical membership. Checking an interior symlink can inspect a
 target directory outside that boundary. If the configured alias disappears or
 is repointed, reads still start from the frozen scan path. The root's own
-missing-root discovery failure independently fences its reconciliation.
+missing-root discovery failure fences its own reconciliation and the matching
+subtree in an ancestor root for the same agent. The ancestor holds prior link
+targets and defers external-row cleanup until discovery can verify that subtree.
+The unavailable root owns the diagnostic. Conflicting observations of the same
+link preserve uncertainty and all observed targets for reconciliation. Link
+history uses the verified lexical link location, even when a diagnostic refers
+to the target's scope.
 An unmounted interior mount point that leaves an empty directory behind can still
 look like a directory anchor.
 
