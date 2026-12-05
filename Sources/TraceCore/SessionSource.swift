@@ -68,7 +68,7 @@ enum NestedDirectoryStatus: Equatable, Sendable {
     }
 }
 
-private func discoveryPOSIXCode(_ error: Error) -> Int? {
+private func underlyingPOSIXCode(_ error: Error) -> Int? {
     var current = error as NSError
     for _ in 0..<4 {
         if current.domain == NSPOSIXErrorDomain { return current.code }
@@ -78,8 +78,8 @@ private func discoveryPOSIXCode(_ error: Error) -> Int? {
     return nil
 }
 
-func discoveryHitDescriptorLimit(_ error: Error) -> Bool {
-    let code = discoveryPOSIXCode(error)
+func hitDescriptorLimit(_ error: Error) -> Bool {
+    let code = underlyingPOSIXCode(error)
     return code == Int(EMFILE) || code == Int(ENFILE)
 }
 
@@ -812,7 +812,7 @@ public extension SessionSource {
                 return try manager.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
             } catch {
                 let fileError = error as NSError
-                let code = discoveryPOSIXCode(error)
+                let code = underlyingPOSIXCode(error)
                 let isMissing = code == Int(ENOENT) || (code == nil && fileError.domain == NSCocoaErrorDomain
                     && fileError.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
                 if isMissing { return nil }
@@ -822,7 +822,7 @@ public extension SessionSource {
 
         func pathFailure(_ error: Error, root: SourceRoot, path: String, scope: SourceRootScope,
                          enumerating: Bool = false) -> DiscoveryFailure {
-            let code = discoveryPOSIXCode(error)
+            let code = underlyingPOSIXCode(error)
             let message = enumerating ? error.localizedDescription
                 : SessionSourceError.unreadableDirectory(path, error.localizedDescription).localizedDescription
             var failure = DiscoveryFailure(agent: agent, root: root.url, path: path, message: message,

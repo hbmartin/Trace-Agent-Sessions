@@ -901,16 +901,27 @@ public actor IndexCoordinator {
         }
     }
 
+    struct RootRetryFailures: Sendable {
+        var filePaths: Set<String> = []
+        var reconciliationPaths: Set<String> = []
+        var descriptorLimitedFiles: Set<String> = []
+        var descriptorLimitedScopes: Set<String> = []
+
+        var hitDescriptorLimit: Bool {
+            !descriptorLimitedFiles.isEmpty || !descriptorLimitedScopes.isEmpty
+        }
+    }
+
     struct ScheduledExecutionResult: Sendable {
         let progress: IndexProgress
         let performedFullScan: Bool
         // Checkpoint proof retains every failed scope. Scheduling also needs the
         // original retry paths and the nested directories that can unblock them.
         let retryReconciliationPaths: Set<String>
+        let retryFailuresByRoot: [TraceFileIO.CanonicalPath: RootRetryFailures]
         let nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>]
         // A whole-root view can replace old blockers before cleanup can finish.
         let wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath>
-        let descriptorLimitedReconciliationScopes: [TraceFileIO.CanonicalPath: Set<String>]
         let completedRootReconciliations: Set<TraceFileIO.CanonicalPath>
     }
 
@@ -951,10 +962,9 @@ public actor IndexCoordinator {
         })
         let reconciliationPaths = reconciliationPaths.union(directoryInputs)
         var performedFullScan = false
-        var retryReconciliationPaths: Set<String> = []
+        var retryFailuresByRoot: [TraceFileIO.CanonicalPath: RootRetryFailures] = [:]
         var nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>] = [:]
         var wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath> = []
-        var descriptorLimitedReconciliationScopes: [TraceFileIO.CanonicalPath: Set<String>] = [:]
         var completedRootReconciliations: Set<TraceFileIO.CanonicalPath> = []
         var status = IndexProgress(phase: .discovering)
         status.checkpointContentGeneration = database.contentGeneration
@@ -1305,7 +1315,7 @@ public actor IndexCoordinator {
                 let failures = scopes.map { scope in
                     var failure = DiscoveryFailure(agent: source.agent, root: root.url,
                         path: scope.scanPath.path, message: message)
-                    if discoveryHitDescriptorLimit(error) { failure.pathIssue = .descriptorLimit }
+                    if hitDescriptorLimit(error) { failure.pathIssue = .descriptorLimit }
                     return NormalizedDiscoveryFailure(failure: failure, scope: scope)
                 }
                 pendingDiscovery.append(.init(result: .init(files: [], observations: failures),
@@ -1472,7 +1482,7 @@ public actor IndexCoordinator {
                     status.failedReconciliationPaths.insert(ancestor.path)
                 }
                 if attempt.blockingNestedRoots.isEmpty, stillBlocked {
-                    retryReconciliationPaths.insert(ancestor.path)
+                    retryFailuresByRoot[ancestor, default: .init()].reconciliationPaths.insert(ancestor.path)
                 }
                 attemptsByRootID[rootID] = attempt
                 let temporaryScopes = Set(failures.lazy.filter { $0.failure.pathIssue == .descriptorLimit }.map(\.relativeScope))
@@ -1486,12 +1496,12 @@ public actor IndexCoordinator {
                 for entry in attempt.failures {
                     let failure = entry.failure
                     let failedScope = entry.scanPath
-                    if coversWholeRoot, failure.pathIssue == .descriptorLimit {
-                        descriptorLimitedReconciliationScopes[ancestor, default: []].insert(failedScope.path)
+                    if failure.pathIssue == .descriptorLimit {
+                        retryFailuresByRoot[ancestor, default: .init()].descriptorLimitedScopes.insert(failedScope.path)
                     }
                     status.failedFiles += 1
                     status.failedReconciliationPaths.insert(failedScope.path)
-                    retryReconciliationPaths.insert(failedScope.path)
+                    retryFailuresByRoot[ancestor, default: .init()].reconciliationPaths.insert(failedScope.path)
                     if firstDiscoveryError == nil { firstDiscoveryError = failure.message }
                     status.error = firstFileError ?? firstDiscoveryError
                 }
@@ -1589,14 +1599,23 @@ public actor IndexCoordinator {
                     // failed external target whose canonical path lies outside
                     // its root. This affects checkpoint qualification only; the
                     // persisted error and navigation fact stay file-specific.
-                    for root in rootsByID.values where root.agent == file.agent {
-                        if acceptedRootsByFile[.init(agent: file.agent, comparisonPath: file.canonicalPath.comparisonKey)]?.contains(root.id) == true,
-                           let context = mappingContexts[root.id], !context.scanPath.contains(file.canonicalPath) {
+                    let key = SourceFileKey(agent: file.agent, comparisonPath: file.canonicalPath.comparisonKey)
+                    let descriptorLimited = hitDescriptorLimit(error)
+                    for acceptedRoot in acceptedRootsByFile[key] ?? [] {
+                        guard let context = mappingContexts[acceptedRoot] else { continue }
+                        retryFailuresByRoot[context.scanPath, default: .init()].filePaths.insert(file.url.path)
+                        if descriptorLimited {
+                            retryFailuresByRoot[context.scanPath, default: .init()].descriptorLimitedFiles.insert(file.url.path)
+                        }
+                        if !context.scanPath.contains(file.canonicalPath) {
                             status.failedReconciliationPaths.insert(context.scanPath.path)
-                            retryReconciliationPaths.insert(context.scanPath.path)
+                            retryFailuresByRoot[context.scanPath, default: .init()].reconciliationPaths.insert(context.scanPath.path)
+                            if descriptorLimited {
+                                retryFailuresByRoot[context.scanPath, default: .init()].descriptorLimitedScopes.insert(context.scanPath.path)
+                            }
                         }
                     }
-                    failedSourceFiles.insert(.init(agent: file.agent, comparisonPath: file.canonicalPath.comparisonKey))
+                    failedSourceFiles.insert(key)
                     try await database.recordSourceError(
                         file: file, rootID: rootID, error: message
                     )
@@ -1811,10 +1830,10 @@ public actor IndexCoordinator {
         }
         await progress(status)
         return .init(progress: status, performedFullScan: performedFullScan,
-            retryReconciliationPaths: retryReconciliationPaths,
+            retryReconciliationPaths: Set(retryFailuresByRoot.values.flatMap(\.reconciliationPaths)),
+            retryFailuresByRoot: retryFailuresByRoot,
             nestedReconciliationBlockers: nestedReconciliationBlockers,
             wholeRootBlockerViews: wholeRootBlockerViews,
-            descriptorLimitedReconciliationScopes: descriptorLimitedReconciliationScopes,
             completedRootReconciliations: completedRootReconciliations)
     }
 
