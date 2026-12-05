@@ -1109,8 +1109,8 @@ public actor IndexScheduler {
         }
         var paths: Set<String>
         var reconciliationPaths: Set<String>
-        let watermarks: [String: UInt64]
-        let streamRoots: CanonicalStreamRoots
+        var watermarks: [String: UInt64]
+        var streamRoots: CanonicalStreamRoots
         let scope: IndexScope
         let activity: IndexActivity
         let satisfiesSafetyReconciliation: Bool
@@ -1162,7 +1162,7 @@ public actor IndexScheduler {
             guard updated != owners else { return }
             owners = updated
             ownerRevision &+= 1
-            if state == .ready {
+            if state == .ready, !owners.isEmpty {
                 state = .waiting
                 deadline = max(deadline, nextEventProbe)
             }
@@ -1176,11 +1176,11 @@ public actor IndexScheduler {
         }
     }
     private static let maximumConcurrentNestedProbes = 2
-    private static let nestedProbeQueue: OperationQueue = {
+    private let nestedProbeQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "Trace.nested-root-probes"
         queue.qualityOfService = .utility
-        queue.maxConcurrentOperationCount = maximumConcurrentNestedProbes
+        queue.maxConcurrentOperationCount = IndexScheduler.maximumConcurrentNestedProbes
         return queue
     }()
     private static let nestedProbeInterval: Duration = .seconds(5)
@@ -1690,6 +1690,10 @@ public actor IndexScheduler {
             })
             for ancestor in coveredDeferredRoots {
                 guard let deferred = deferredNestedRetries[ancestor] else { continue }
+                batch.watermarks.merge(deferred.batch.watermarks, uniquingKeysWith: max)
+                for (stream, roots) in deferred.batch.streamRoots {
+                    batch.streamRoots[stream, default: []].formUnion(roots)
+                }
                 batch.ordinaryReceipts = uniqueOrdinary(batch.ordinaryReceipts + deferred.batch.ordinaryReceipts)
                 batch.checkpointReceipts = uniqueCheckpoints(batch.checkpointReceipts + deferred.batch.checkpointReceipts)
                 batch.navigationWork = IndexNavigationWork.coalesced(batch.navigationWork + deferred.batch.navigationWork)
@@ -1726,12 +1730,12 @@ public actor IndexScheduler {
             // database-owned even if its scheduler is being retired.
             let committedCoverage = resetCoverage.withLock { $0 }
             let performedFullScan = executionResult.performedFullScan
-            let completedDeferred = coveredDeferredRoots.filter { ancestor in
+            let qualifiedDeferred = coveredDeferredRoots.filter { ancestor in
                 executionResult.completedRootReconciliations.contains(ancestor)
                     && executionResult.nestedReconciliationBlockers[ancestor] == nil
                     && !executionResult.retryReconciliationPaths.contains(ancestor.path)
             }
-            let deferredWithoutCoverage = coveredDeferredRoots.subtracting(completedDeferred)
+            let deferredWithoutCoverage = coveredDeferredRoots.subtracting(qualifiedDeferred)
             let reconciliationFailures = result.phase == .complete
                 ? Set(result.failedReconciliationPaths.map(TraceFileIO.canonicalPath)).union(deferredWithoutCoverage) : []
             if result.phase == .complete {
@@ -1769,15 +1773,25 @@ public actor IndexScheduler {
                 continue
             }
             if result.phase == .complete {
-                for ancestor in completedDeferred {
+                // A verified owner list can end nested polling even while unrelated
+                // failures still prevent the receipts from being acknowledged.
+                let retiredDeferred = coveredDeferredRoots.filter { ancestor in
+                    executionResult.nestedReconciliationBlockers[ancestor] == nil
+                        && (executionResult.completedRootReconciliations.contains(ancestor)
+                            || (executionResult.wholeRootBlockerViews.contains(ancestor)
+                                && executionResult.descriptorLimitedReconciliationScopes[ancestor] == nil))
+                }
+                for ancestor in retiredDeferred {
                     if let retry = deferredNestedRetries.removeValue(forKey: ancestor),
                        case let .probing(id) = retry.state {
                         nestedProbes[id]?.cancel()
                     }
                 }
-                if !completedDeferred.isEmpty { scheduleRetry() }
+                if !retiredDeferred.isEmpty { scheduleRetry() }
                 scheduleReconciliationRecovery(for: executionResult, from: batch,
-                    selectedAncestors: nestedRetry?.ancestors ?? [], deferredWithoutCoverage: deferredWithoutCoverage)
+                    selectedAncestors: nestedRetry?.ancestors ?? [],
+                    retainedDeferredRoots: deferredWithoutCoverage.subtracting(retiredDeferred),
+                    incompleteHandedOffRoots: retiredDeferred.subtracting(executionResult.completedRootReconciliations))
                 completeOrdinary(batch.ordinaryReceipts, paths: batch.paths,
                     reconciliationPaths: batch.reconciliationPaths, fullScan: performedFullScan,
                     failures: result.failedPaths, failedReconciliationPaths: reconciliationFailures)
@@ -1880,7 +1894,8 @@ public actor IndexScheduler {
 
     private func scheduleReconciliationRecovery(for execution: IndexCoordinator.ScheduledExecutionResult, from batch: Batch,
                                                  selectedAncestors: Set<TraceFileIO.CanonicalPath>,
-                                                 deferredWithoutCoverage: Set<TraceFileIO.CanonicalPath>) {
+                                                 retainedDeferredRoots: Set<TraceFileIO.CanonicalPath>,
+                                                 incompleteHandedOffRoots: Set<TraceFileIO.CanonicalPath>) {
         let result = execution.progress
         let blockers = execution.nestedReconciliationBlockers
         func recovery(paths: Set<String>, reconciliation: Set<String>, retryAttempt: Int) -> Batch {
@@ -1894,14 +1909,26 @@ public actor IndexScheduler {
                 checkpointReceipts: batch.checkpointReceipts, navigationWork: batch.navigationWork)
         }
         var changedDeadline = false
+        var deferredOnlyAncestors: Set<TraceFileIO.CanonicalPath> = []
+        var deferredDescriptorScopes: Set<String> = []
         let updates = Set(blockers.keys).union(selectedAncestors)
             .union(execution.wholeRootBlockerViews.intersection(deferredNestedRetries.keys))
+            .union(retainedDeferredRoots)
         for ancestor in updates {
             let owners = blockers[ancestor] ?? []
             if var deferred = deferredNestedRetries[ancestor] {
-                if !owners.isEmpty || deferredWithoutCoverage.contains(ancestor) {
+                if !owners.isEmpty || retainedDeferredRoots.contains(ancestor) {
                     let work = recovery(paths: [], reconciliation: [ancestor.path], retryAttempt: 1)
                     deferred.batch = merged(deferred.batch, work, retryAttempt: 1)
+                    // An ordinary pass without a current blocker keeps its own retry.
+                    if !owners.isEmpty || selectedAncestors.contains(ancestor) {
+                        deferredOnlyAncestors.insert(ancestor)
+                    }
+                    // Once the ordinary retry budget has been used, the deferred
+                    // whole-root scan can recover these descriptor-limited scopes.
+                    if batch.retryAttempt > 0, let scopes = execution.descriptorLimitedReconciliationScopes[ancestor] {
+                        deferredDescriptorScopes.formUnion(scopes)
+                    }
                 }
                 let previousState = deferred.state
                 let previousOwners = deferred.ownerRevision
@@ -1917,15 +1944,18 @@ public actor IndexScheduler {
                 let firstProbe = clock.now.advanced(by: Self.nestedProbeInterval)
                 deferredNestedRetries[ancestor] = .init(batch: work, owners: owners, delay: Self.nestedProbeInterval,
                     deadline: firstProbe, nextEventProbe: firstProbe)
+                deferredOnlyAncestors.insert(ancestor)
                 changedDeadline = true
             }
         }
         if changedDeadline { scheduleRetry() }
 
         var paths = result.failedPaths
-        let retainedAncestors = Set(blockers.keys).union(deferredWithoutCoverage)
-        var scopes = retainedAncestors.isEmpty ? result.failedReconciliationPaths : execution.retryReconciliationPaths
-        scopes.subtract(retainedAncestors.map(\.path))
+        var scopes = deferredOnlyAncestors.isEmpty && deferredDescriptorScopes.isEmpty
+            ? result.failedReconciliationPaths : execution.retryReconciliationPaths
+        scopes.formUnion(incompleteHandedOffRoots.map(\.path))
+        scopes.subtract(deferredOnlyAncestors.map(\.path))
+        scopes.subtract(deferredDescriptorScopes)
         if !blockers.isEmpty {
             func isDeferred(_ path: String) -> Bool {
                 let candidate = TraceFileIO.canonicalPath(path)
@@ -2269,7 +2299,7 @@ public actor IndexScheduler {
         }
         deferredNestedRetries[ancestor]?.state = .probing(id)
         nestedProbes[id] = operation
-        Self.nestedProbeQueue.addOperation(operation)
+        nestedProbeQueue.addOperation(operation)
     }
 
     private func finishNestedProbe(id: UUID, generation: UInt64, ancestor: TraceFileIO.CanonicalPath,

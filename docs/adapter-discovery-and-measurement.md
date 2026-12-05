@@ -742,12 +742,15 @@ history available for a retry, even when another visit opens the same directory.
 An affected ancestor remains queued for whole-root reconciliation until qualified
 cleanup completes, even across restarts. A whole-root scan can refresh the list
 of blocking nested directories while cleanup is still pending. Automatic
-availability checks run on a bounded filesystem queue and return results
-independently for each ancestor. Checks start after five seconds and back off to
-one minute. Matching filesystem events can bring a check forward, with at least
-five seconds between checks. If a retry still cannot establish coverage, the next
-automatic attempt keeps the increased delay. Unrelated failures keep their usual
-retry schedule.
+availability checks run on a filesystem queue with two slots per scheduler and
+return results independently for each ancestor. Checks start after five seconds
+and back off to one minute. Matching filesystem events can bring a check forward,
+with at least five seconds between checks. A deferred retry keeps its increased
+delay while nested blockers remain or discovery cannot verify their status,
+including during descriptor exhaustion. Once whole-root reconciliation verifies
+that no nested blockers remain, unrelated failures follow the ordinary retry schedule.
+An ordinary scan can also retry its own failure while the earlier nested work
+remains deferred.
 Incomplete link history cannot establish external absence.
 Conflicting observations of the same link preserve uncertainty and all observed
 targets for reconciliation. Equivalent observations share coverage work. Link
