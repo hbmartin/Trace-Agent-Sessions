@@ -939,7 +939,7 @@ final class IndexingRegressionTests: XCTestCase {
     #if DEBUG
     func testRecoveredNestedRootRoutesExternalReadFailures() async throws {
         enum Failure: CaseIterable, Sendable {
-            case transient, persistent, emfile, wrappedENFILE, ordinaryEMFILE
+            case transient, persistent, emfile, wrappedENFILE, ordinaryEMFILE, ordinaryWrappedENFILE
 
             var error: any Error {
                 switch self {
@@ -947,7 +947,7 @@ final class IndexingRegressionTests: XCTestCase {
                     SessionSourceError.malformedRecord("synthetic selected failure")
                 case .emfile, .ordinaryEMFILE:
                     POSIXError(.EMFILE)
-                case .wrappedENFILE:
+                case .wrappedENFILE, .ordinaryWrappedENFILE:
                     NSError(domain: NSCocoaErrorDomain, code: CocoaError.fileReadUnknown.rawValue,
                         userInfo: [NSUnderlyingErrorKey: POSIXError(.ENFILE)])
                 }
@@ -955,7 +955,7 @@ final class IndexingRegressionTests: XCTestCase {
 
             var retryDelay: Duration {
                 switch self {
-                case .transient, .persistent, .ordinaryEMFILE: .seconds(5)
+                case .transient, .persistent, .ordinaryEMFILE, .ordinaryWrappedENFILE: .seconds(5)
                 case .emfile, .wrappedENFILE: .seconds(10)
                 }
             }
@@ -1008,14 +1008,20 @@ final class IndexingRegressionTests: XCTestCase {
             failures.replace(with: [external.lastPathComponent])
             try Data((line(2) + line(3)).utf8).write(to: external)
             let failedScans: Int
-            if failure == .ordinaryEMFILE {
-                // An ordinary pass clears the blocker, making the deferred scan
-                // ready while the ordinary five-second retry is still pending.
+            if failure == .ordinaryEMFILE || failure == .ordinaryWrappedENFILE {
                 await scheduler.request(reconciliationPaths: [outer.path])
-                try await waitForCondition { externalFailures.withLock { $0 == 2 } }
                 await scheduler.waitUntilIdle()
-                await clock.advance(by: .seconds(5) + .nanoseconds(1))
-                failedScans = 3
+                XCTAssertEqual(wholeScans.withLock { $0.count }, 1, "Descriptor pressure preserves the pending deadline")
+                if failure == .ordinaryEMFILE {
+                    await clock.advance(by: .seconds(4))
+                    await scheduler.waitUntilIdle()
+                    XCTAssertEqual(wholeScans.withLock { $0.count }, 1)
+                    await clock.advance(by: .seconds(1) + .nanoseconds(1))
+                    failedScans = 2
+                } else {
+                    // The ordinary retry can satisfy the deferred scan.
+                    failedScans = 1
+                }
             } else {
                 await clock.advance(by: .seconds(5) + .nanoseconds(1))
                 failedScans = 1
@@ -1063,14 +1069,22 @@ final class IndexingRegressionTests: XCTestCase {
         let roots = ["a", "b"].map { parent.appendingPathComponent($0) }
         let owners = roots.map { $0.appendingPathComponent("owner") }
         let targets = ["a-target.jsonl", "b-target.jsonl"].map { parent.appendingPathComponent($0) }
+        let shared = parent.appendingPathComponent("shared.jsonl")
+        let otherRoot = parent.appendingPathComponent("other")
+        let unrelated = otherRoot.appendingPathComponent("unrelated.jsonl")
+        try FileManager.default.createDirectory(at: otherRoot, withIntermediateDirectories: true)
+        try Data(line(1).utf8).write(to: unrelated)
+        try Data(line(1).utf8).write(to: shared)
         for index in roots.indices {
             try FileManager.default.createDirectory(at: owners[index], withIntermediateDirectories: true)
             try Data(line(1).utf8).write(to: targets[index])
             try FileManager.default.createSymbolicLink(at: roots[index].appendingPathComponent("link.jsonl"),
                 withDestinationURL: targets[index])
+            try FileManager.default.createSymbolicLink(at: roots[index].appendingPathComponent("shared-link.jsonl"),
+                withDestinationURL: shared)
         }
         let failures = MutableFailureSelection([])
-        let source = MutableSelectiveReadFailureSource(base: .init(roots: roots + owners), failures: failures)
+        let source = MutableSelectiveReadFailureSource(base: .init(roots: roots + owners + [otherRoot]), failures: failures)
         let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
         let clock = TestClock<Duration>()
         let coordinator = IndexCoordinator(database: database, sources: [source], clock: clock)
@@ -1078,6 +1092,9 @@ final class IndexingRegressionTests: XCTestCase {
         for owner in owners { try FileManager.default.removeItem(at: owner) }
 
         let targetPaths = targets.map { TraceFileIO.canonicalPath($0.path).path }
+        let sharedPath = TraceFileIO.canonicalPath(shared.path).path
+        let unrelatedPath = TraceFileIO.canonicalPath(unrelated.path).path
+        let expectedFailures = Set(targetPaths + [sharedPath])
         let failedTogether = OSAllocatedUnfairLock(initialState: false)
         let secondAttempts = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
         let checks = OSAllocatedUnfairLock(initialState: 0)
@@ -1098,7 +1115,7 @@ final class IndexingRegressionTests: XCTestCase {
                 secondAttempts.withLock { _ = $0.insert(update.passID) }
             }
             if update.phase == .complete {
-                if Set(targetPaths).isSubset(of: update.failedPaths) { failedTogether.withLock { $0 = true } }
+                if expectedFailures.isSubset(of: update.failedPaths) { failedTogether.withLock { $0 = true } }
                 if pauseNext.withLock({ $0 }) { await scanGate.pauseOnce() }
             }
         }, clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
@@ -1109,13 +1126,13 @@ final class IndexingRegressionTests: XCTestCase {
             return probeGate.wait(timeout: .now() + 10) == .success
         }
         await scheduler.setNestedProbeHandledForTesting { handled.withLock { $0 += 1 } }
-        let reservation = ledger.reserve(watermarks: ["first": 42], streamRoots: ["first": [roots[0].path]],
-            hasIndexWork: true, reconciliationPaths: [owners[0].path])
+        let reservation = ledger.reserve(watermarks: ["first": 42], streamRoots: ["first": [roots[0].path, shared.path]],
+            hasIndexWork: true, paths: [shared.path], reconciliationPaths: [owners[0].path])
         await scheduler.request(reconciliationPaths: Set(owners.map(\.path)), checkpointReservations: [reservation])
         await scheduler.waitUntilIdle()
         try FileManager.default.createDirectory(at: owners[0], withIntermediateDirectories: true)
-        failures.replace(with: Set(targets.map(\.lastPathComponent)))
-        for target in targets { try Data((line(1) + line(2)).utf8).write(to: target) }
+        failures.replace(with: Set((targets + [shared]).map(\.lastPathComponent)))
+        for target in targets + [shared] { try Data((line(1) + line(2)).utf8).write(to: target) }
         await clock.advance(by: .seconds(5) + .nanoseconds(1))
         try await waitForCondition { checks.withLock { $0 == 2 } }
         // Let both probes become ready before selecting a single nested batch.
@@ -1131,6 +1148,8 @@ final class IndexingRegressionTests: XCTestCase {
         await scheduler.waitUntilIdle()
         XCTAssertEqual(secondAttempts.withLock { $0.count }, 1)
         XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
+        let dormantWhileBlocked = await scheduler.dormantFilePathsForTesting
+        XCTAssertTrue(dormantWhileBlocked.isEmpty)
 
         failures.replace(with: [targets[1].lastPathComponent])
         await clock.advance(by: .seconds(5) + .nanoseconds(1))
@@ -1141,14 +1160,26 @@ final class IndexingRegressionTests: XCTestCase {
         let secondRoot = TraceFileIO.canonicalPath(roots[1].path).path
         XCTAssertTrue(outstanding.reconciliationPaths.contains(secondRoot))
 
+        failures.replace(with: [targets[1].lastPathComponent, unrelated.lastPathComponent])
+        try Data((line(1) + line(2)).utf8).write(to: unrelated)
+        await scheduler.request(paths: [unrelated.path])
+        await scheduler.waitUntilIdle()
         try FileManager.default.createDirectory(at: owners[1], withIntermediateDirectories: true)
-        failures.replace(with: [])
+        failures.replace(with: [unrelated.lastPathComponent])
         await scheduler.setNestedDirectoryProbeForTesting { NestedDirectoryStatus.observe($0).isDirectory }
         await clock.advance(by: .seconds(5) + .nanoseconds(1))
         try await waitForCondition { secondAttempts.withLock { $0.count } == 2 }
         await scheduler.waitUntilIdle()
         let recovered = try await database.unresolvedRecoveryWork()
         XCTAssertFalse(recovered.reconciliationPaths.contains(secondRoot))
+        let dormantAfterRecovery = await scheduler.dormantFilePathsForTesting
+        XCTAssertEqual(dormantAfterRecovery, [unrelatedPath])
+
+        failures.replace(with: [])
+        await scheduler.request(paths: [unrelated.path])
+        await scheduler.waitUntilIdle()
+        let dormantAfterRequest = await scheduler.dormantFilePathsForTesting
+        XCTAssertTrue(dormantAfterRequest.isEmpty)
         await scheduler.stop()
         try await clock.checkSuspension()
     }
@@ -1733,9 +1764,9 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
-    func testReplacementSchedulersShareBoundedProbeCapacity() async throws {
+    func testReplacementSchedulerRecoversOnMatchingRequestWhileProbesAreSaturated() async throws {
         let parent = try directory()
-        let roots = ["a", "b", "c", "d", "e"].map { parent.appendingPathComponent($0) }
+        let roots = ["a", "b", "c", "d", "e", "f"].map { parent.appendingPathComponent($0) }
         let owners = roots.map { $0.appendingPathComponent("owner") }
         for root in roots { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
         let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
@@ -1770,32 +1801,46 @@ final class IndexingRegressionTests: XCTestCase {
         // Replacing the scheduler stays responsive while all four slots are held.
         await middle.stop()
 
-        let checkpoints = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+        let checkpoints = OSAllocatedUnfairLock<[String: UInt64]>(initialState: [:])
         let ledger = IndexCheckpointLedger()
-        ledger.seed(stream: "replacement", checkpoint: nil)
+        ledger.seed(stream: "matching", checkpoint: nil)
+        ledger.seed(stream: "polling", checkpoint: nil)
         let replacement = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { _ in }, clock: clock,
             checkpointLedger: ledger, didCompleteCheckpoints: { updates in
-                if let value = updates["replacement"] { checkpoints.withLock { $0.append(value.value) } }
+                checkpoints.withLock { $0.merge(updates.mapValues(\.value), uniquingKeysWith: max) }
             })
         await replacement.setNestedDirectoryProbeForTesting { path in
             started.withLock { $0 += 1 }
             return NestedDirectoryStatus.observe(path).isDirectory
         }
-        let reservation = ledger.reserve(watermarks: ["replacement": 42], streamRoots: ["replacement": [roots[4].path]],
+        let matching = ledger.reserve(watermarks: ["matching": 42], streamRoots: ["matching": [roots[4].path]],
             hasIndexWork: true, reconciliationPaths: [owners[4].path])
-        await replacement.request(reconciliationPaths: [owners[4].path], checkpointReservations: [reservation])
+        let polling = ledger.reserve(watermarks: ["polling": 43], streamRoots: ["polling": [roots[5].path]],
+            hasIndexWork: true, reconciliationPaths: [owners[5].path])
+        await replacement.request(reconciliationPaths: [owners[4].path, owners[5].path],
+            checkpointReservations: [matching, polling])
         await replacement.waitUntilIdle()
         try FileManager.default.createDirectory(at: owners[4], withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: owners[5], withIntermediateDirectories: true)
         await clock.advance(by: .seconds(5) + .nanoseconds(1))
-        try await waitForCondition { await replacement.nestedProbeOperationCountForTesting == 1 }
+        try await waitForCondition { await replacement.waitingForNestedProbeAdmissionForTesting }
+        let activeReplacementProbes = await replacement.nestedProbeOperationCountForTesting
+        XCTAssertEqual(activeReplacementProbes, 0)
         await replacement.request(paths: [parent.appendingPathComponent("unrelated").path])
         await replacement.waitUntilIdle()
         XCTAssertEqual(started.withLock { $0 }, 4)
         XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
         XCTAssertEqual(handled.withLock { $0 }, 0)
 
+        await replacement.request(reconciliationPaths: [owners[4].path])
+        try await waitForCondition { checkpoints.withLock { $0 == ["matching": 42] } }
+        XCTAssertEqual(started.withLock { $0 }, 4)
+        XCTAssertEqual(handled.withLock { $0 }, 0)
+
         released.signal()
-        try await waitForCondition { checkpoints.withLock { $0 == [42] } }
+        try await waitForCondition { handled.withLock { $0 == 1 } }
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { checkpoints.withLock { $0 == ["matching": 42, "polling": 43] } }
         XCTAssertEqual(started.withLock { $0 }, 5)
 
         for _ in 0..<3 { released.signal() }
@@ -1808,7 +1853,7 @@ final class IndexingRegressionTests: XCTestCase {
         for root in roots.prefix(4) {
             XCTAssertTrue(pending.reconciliationPaths.contains(TraceFileIO.canonicalPath(root.path).path))
         }
-        for recovered in [roots[4], owners[4]] {
+        for recovered in roots.suffix(2) + owners.suffix(2) {
             XCTAssertFalse(pending.reconciliationPaths.contains(TraceFileIO.canonicalPath(recovered.path).path))
         }
         await replacement.stop()

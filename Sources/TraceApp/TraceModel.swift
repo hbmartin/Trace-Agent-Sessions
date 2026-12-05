@@ -196,6 +196,30 @@ final class SourceIngressMailbox: Sendable {
                 recoveryReconciliation = true
             }
         }
+        // Directory creation can arrive as topology alone. Only a structural
+        // change at a configured nested root needs to wake its deferred scan.
+        if !changes.structuralPaths.isEmpty {
+            let nestedRoots = rootsByAgent.values.flatMap { configured in
+                configured.filter { root in
+                    configured.contains { $0.comparisonKey != root.comparisonKey && $0.contains(root) }
+                }
+            }
+            if !nestedRoots.isEmpty {
+                let locale = Locale(identifier: "en_US_POSIX")
+                func nameKey(_ path: String) -> String {
+                    (path as NSString).lastPathComponent.folding(options: .caseInsensitive, locale: locale)
+                }
+                let nestedByName = Dictionary(grouping: nestedRoots, by: { nameKey($0.path) })
+                for path in changes.structuralPaths {
+                    guard let candidates = nestedByName[nameKey(path)] else { continue }
+                    let location = locations.location(path)
+                    for root in candidates where location.matchesCanonicalPath(root) {
+                        reconciliation.insert(root)
+                        recoveryReconciliation = true
+                    }
+                }
+            }
+        }
         relevant.paths = Set(paths.map(\.path)); relevant.reconciliationPaths = Set(reconciliation.map(\.path))
         discardConsumedTopology(&relevant)
         relevant = checkpointable(relevant, excluding: unavailableStreams)
