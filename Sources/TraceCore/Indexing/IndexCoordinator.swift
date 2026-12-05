@@ -903,6 +903,7 @@ public actor IndexCoordinator {
 
     struct RootRetryFailures: Sendable {
         var filePaths: Set<String> = []
+        var externalFilePaths: Set<String> = []
         var reconciliationPaths: Set<String> = []
         var descriptorLimitedFiles: Set<String> = []
         var descriptorLimitedScopes: Set<String> = []
@@ -1608,6 +1609,7 @@ public actor IndexCoordinator {
                             retryFailuresByRoot[context.scanPath, default: .init()].descriptorLimitedFiles.insert(file.url.path)
                         }
                         if !context.scanPath.contains(file.canonicalPath) {
+                            retryFailuresByRoot[context.scanPath, default: .init()].externalFilePaths.insert(file.url.path)
                             status.failedReconciliationPaths.insert(context.scanPath.path)
                             retryFailuresByRoot[context.scanPath, default: .init()].reconciliationPaths.insert(context.scanPath.path)
                             if descriptorLimited {

@@ -130,6 +130,34 @@ final class AppReviewFollowupTests: XCTestCase {
         XCTAssertEqual(append.changes.paths.count, 1)
     }
 
+    func testTranscriptPreparationRoutesOnlyConfiguredNestedDirectoryCreation() async throws {
+        let f = try await fixture(count: 1)
+        let nested = f.root.appendingPathComponent("nested")
+        let unrelated = f.root.appendingPathComponent("other")
+        let otherAgent = f.root.appendingPathComponent("different-agent")
+        for url in [nested, unrelated, otherAgent] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        let root = TraceFileIO.canonicalPath(f.root.path)
+        let nestedRoot = TraceFileIO.canonicalPath(nested.path)
+        var changes = SourceChanges()
+        let flags = UInt32(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemIsDir)
+        for (index, url) in [nested, unrelated, otherAgent].enumerated() {
+            changes.include(path: url.path, flags: flags, eventID: UInt64(10 + index),
+                streamIdentifier: "s", streamRoots: [root.path])
+        }
+        XCTAssertFalse(changes.hasIndexWork)
+
+        let result = SourceIngressMailbox.normalizeTranscript(changes, rootsByAgent: [
+            .claudeCode: [root, nestedRoot], .codex: [TraceFileIO.canonicalPath(otherAgent.path)],
+        ], unavailableStreams: [])
+        XCTAssertEqual(result.changes.reconciliationPaths, [nestedRoot.path])
+        XCTAssertEqual(result.changes.watermarks, ["s": 12])
+        XCTAssertTrue(result.recoveryEligible)
+        XCTAssertTrue(result.changes.paths.isEmpty)
+        XCTAssertTrue(result.changes.structuralPaths.isEmpty)
+    }
+
     func testLiveMetadataIngressEnrollsConfiguredSourceBeforeFallbackPreparation() async throws {
         let f = try await fixture(count: 1)
         f.model.settings.onboardingComplete = true

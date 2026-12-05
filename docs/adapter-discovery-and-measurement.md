@@ -743,17 +743,24 @@ An affected ancestor remains queued for whole-root reconciliation until qualifie
 cleanup completes, even across restarts. A whole-root scan can refresh the list
 of blocking nested directories while cleanup is still pending. Automatic
 availability checks run on a shared filesystem queue with four running slots
-per process and at most two probes per scheduler. Checks start after five seconds
-and back off to one minute. Matching filesystem events can bring a check forward,
-with at least five seconds between checks. A whole-root scan that verifies the
-last blocker cleared can make reconciliation ready while a probe is still
-waiting or running. A failed deferred scan keeps its backoff while nested
-blockers remain, coverage is uncertain, or discovery or file reads hit the
-descriptor limit. Once the nested retry hands off other failures, they get one
-ordinary retry. It runs after five seconds or joins an already scheduled
-ordinary retry. A first ordinary scan keeps its own retry budget while earlier
-nested work is deferred. After that budget is spent, a deferred whole-root scan
-takes ownership of the descriptor-limited work it can recover.
+per process and at most two probes per scheduler. A running probe holds its slot
+until its filesystem calls return, including after its scheduler stops. Checks
+start after five seconds and back off to one minute. When all slots are in use,
+polling waits for capacity. A matching filesystem event or reconciliation
+request can still schedule a verified ancestor scan at its existing deadline.
+Matching events can bring an availability check forward, with at least five
+seconds between checks.
+
+A whole-root scan that verifies the last blocker cleared can make reconciliation
+ready while a probe is waiting or running. If that scan hits the descriptor limit,
+the retry waits for its existing deadline or another five seconds, whichever is
+later. A failed deferred scan keeps its backoff while nested blockers remain,
+coverage is uncertain, or discovery or file reads hit the descriptor limit.
+A first ordinary scan keeps its own retry budget while earlier nested work is
+deferred. After that budget is spent, the deferred whole-root scan takes
+ownership of descriptor-limited work and failed external targets it can cover.
+Failures handed back after the blocker clears get one ordinary retry after five
+seconds or join an already scheduled ordinary retry.
 Incomplete link history cannot establish external absence.
 Conflicting observations of the same link preserve uncertainty and all observed
 targets for reconciliation. Equivalent observations share coverage work. Link
