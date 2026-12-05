@@ -747,18 +747,26 @@ per process and at most two probes per scheduler. A running probe holds its slot
 until its filesystem calls return, including after its scheduler stops. Checks
 start after five seconds and back off to one minute. When all slots are in use,
 polling waits for capacity. A matching filesystem event or reconciliation
-request can still schedule a verified ancestor scan at its existing deadline.
+request can still schedule a verified ancestor scan at its existing deadline,
+but only while capacity stays held: all four process slots are reserved, or the
+probes holding the scheduler's slots, or the ancestor's own probe, have run for
+five seconds. Otherwise the ancestor waits for the next free slot.
 Matching events can bring an availability check forward, with at least five
 seconds between checks.
 
 A whole-root scan that verifies the last blocker cleared can make reconciliation
-ready while a probe is waiting or running. If that scan hits the descriptor limit,
-the retry waits for its existing deadline or another five seconds, whichever is
-later. A failed deferred scan keeps its backoff while nested blockers remain,
-coverage is uncertain, or discovery or file reads hit the descriptor limit.
-A first ordinary scan keeps its own retry budget while earlier nested work is
-deferred. After that budget is spent, the deferred whole-root scan takes
+ready while a probe is waiting or running. A whole-root scan that refreshes the
+blocker list also satisfies a pending verification. If that scan hits the
+descriptor limit, the retry waits for its existing deadline or another five
+seconds, whichever is later. A failed deferred scan keeps its backoff while
+nested blockers remain, coverage is uncertain, or discovery or file reads hit
+the descriptor limit. A verification scan that only finds blockers also keeps
+its backoff, but matching events can still bring the next availability check
+forward. A first ordinary scan keeps its own retry budget while earlier nested
+work is deferred. After that budget is spent, the deferred whole-root scan takes
 ownership of descriptor-limited work and failed external targets it can cover.
+Ordinary scans that cover the ancestor include those targets, but a failed
+ordinary scan retries or parks only the work it was asked to do.
 Failures handed back after the blocker clears get one ordinary retry after five
 seconds or join an already scheduled ordinary retry.
 Incomplete link history cannot establish external absence.
