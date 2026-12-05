@@ -738,15 +738,16 @@ coordinator confirms that the captured root path is absent before suppressing th
 error and leaving the root unscanned. An unreadable root, a file at the root
 path, and a previously scanned root that is absent still receive diagnostics.
 Descriptor exhaustion withholds coverage while leaving the affected scan
-history available for a retry. An affected ancestor remains queued for
-whole-root reconciliation until qualified cleanup completes, even across
-restarts. Automatic recovery checks
-whether the blocking nested directories can be opened on a filesystem queue.
-Checks start after five seconds and back off to one minute. Matching filesystem
-events can bring a check forward, with at least five seconds between checks.
-If the directory opens and a whole-ancestor scan still cannot establish coverage,
-the next automatic scan keeps the increased delay. Unrelated failures keep
-their usual retry schedule.
+history available for a retry, even when another visit opens the same directory.
+An affected ancestor remains queued for whole-root reconciliation until qualified
+cleanup completes, even across restarts. A whole-root scan can refresh the list
+of blocking nested directories while cleanup is still pending. Automatic
+availability checks run on a bounded filesystem queue and return results
+independently for each ancestor. Checks start after five seconds and back off to
+one minute. Matching filesystem events can bring a check forward, with at least
+five seconds between checks. If a retry still cannot establish coverage, the next
+automatic attempt keeps the increased delay. Unrelated failures keep their usual
+retry schedule.
 Incomplete link history cannot establish external absence.
 Conflicting observations of the same link preserve uncertainty and all observed
 targets for reconciliation. Equivalent observations share coverage work. Link
