@@ -1282,10 +1282,11 @@ public actor IndexScheduler {
     var dormantFilePathsForTesting: Set<String> { dormantBatch?.paths ?? [] }
     var dormantReconciliationPathsForTesting: Set<String> { dormantBatch?.reconciliationPaths ?? [] }
     var retainedOrdinaryReceiptCountForTesting: Int {
-        waitingRetries.reduce(0) { $0 + $1.batch.ordinaryReceipts.count }
-            + deferredNestedRetries.values.reduce(0) { $0 + $1.batch.ordinaryReceipts.count }
-            + (ordinaryRecovery?.ordinaryReceipts.count ?? 0) + (dormantBatch?.ordinaryReceipts.count ?? 0)
-            + pendingOrdinaryReceipts.count
+        let waiting: Int = waitingRetries.reduce(0) { $0 + $1.batch.ordinaryReceipts.count }
+        let deferred: Int = deferredNestedRetries.values.reduce(0) { $0 + $1.batch.ordinaryReceipts.count }
+        let recovery = ordinaryRecovery?.ordinaryReceipts.count ?? 0
+        let dormant = dormantBatch?.ordinaryReceipts.count ?? 0
+        return waiting + deferred + recovery + dormant + pendingOrdinaryReceipts.count
     }
     #endif
 
