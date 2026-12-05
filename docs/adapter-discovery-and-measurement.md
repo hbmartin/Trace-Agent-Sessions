@@ -742,15 +742,18 @@ history available for a retry, even when another visit opens the same directory.
 An affected ancestor remains queued for whole-root reconciliation until qualified
 cleanup completes, even across restarts. A whole-root scan can refresh the list
 of blocking nested directories while cleanup is still pending. Automatic
-availability checks run on a filesystem queue with two slots per scheduler and
-return results independently for each ancestor. Checks start after five seconds
+availability checks run on a shared filesystem queue with four running slots
+per process and at most two probes per scheduler. Checks start after five seconds
 and back off to one minute. Matching filesystem events can bring a check forward,
-with at least five seconds between checks. A deferred retry keeps its increased
-delay while nested blockers remain or discovery cannot verify their status,
-including during descriptor exhaustion. Once whole-root reconciliation verifies
-that no nested blockers remain, unrelated failures follow the ordinary retry schedule.
-An ordinary scan can also retry its own failure while the earlier nested work
-remains deferred.
+with at least five seconds between checks. A whole-root scan that verifies the
+last blocker cleared can make reconciliation ready while a probe is still
+waiting or running. A failed deferred scan keeps its backoff while nested
+blockers remain, coverage is uncertain, or discovery or file reads hit the
+descriptor limit. Once the nested retry hands off other failures, they get one
+ordinary retry. It runs after five seconds or joins an already scheduled
+ordinary retry. A first ordinary scan keeps its own retry budget while earlier
+nested work is deferred. After that budget is spent, a deferred whole-root scan
+takes ownership of the descriptor-limited work it can recover.
 Incomplete link history cannot establish external absence.
 Conflicting observations of the same link preserve uncertainty and all observed
 targets for reconciliation. Equivalent observations share coverage work. Link
