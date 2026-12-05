@@ -937,13 +937,170 @@ final class IndexingRegressionTests: XCTestCase {
     }
 
     #if DEBUG
+    func testRecoveredNestedRootHandsPersistentExternalFailureToOrdinaryRecovery() async throws {
+        let parent = try directory()
+        let outer = parent.appendingPathComponent("outer")
+        let inner = outer.appendingPathComponent("inner")
+        let marker = outer.appendingPathComponent("whole-scan.jsonl")
+        let external = parent.appendingPathComponent("external.jsonl")
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try Data(line(1).utf8).write(to: marker)
+        try Data(line(2).utf8).write(to: external)
+        try FileManager.default.createSymbolicLink(at: outer.appendingPathComponent("link.jsonl"), withDestinationURL: external)
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let clock = TestClock<Duration>()
+        let failures = MutableFailureSelection([])
+        let source = MutableSelectiveReadFailureSource(base: .init(roots: [outer, inner]), failures: failures)
+        let coordinator = IndexCoordinator(database: database, sources: [source], clock: clock)
+        await coordinator.indexAll(scope: .proseOnly)
+        try FileManager.default.removeItem(at: inner)
+
+        let markerPath = TraceFileIO.canonicalPath(marker.path).path
+        let externalPath = TraceFileIO.canonicalPath(external.path).path
+        let wholeScans = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
+        let externalFailed = OSAllocatedUnfairLock(initialState: false)
+        let checkpoints = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+        let ledger = IndexCheckpointLedger()
+        ledger.seed(stream: "outer", checkpoint: nil)
+        let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { update in
+            if update.phase == .indexing, update.currentPath == markerPath {
+                wholeScans.withLock { _ = $0.insert(update.passID) }
+            }
+            if update.phase == .complete, update.failedPaths.contains(externalPath) {
+                externalFailed.withLock { $0 = true }
+            }
+        }, clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+            if let value = updates["outer"] { checkpoints.withLock { $0.append(value.value) } }
+        })
+        let reservation = ledger.reserve(watermarks: ["outer": 42], streamRoots: ["outer": [outer.path]],
+            hasIndexWork: true, reconciliationPaths: [inner.path])
+        await scheduler.request(reconciliationPaths: [inner.path], checkpointReservations: [reservation])
+        await scheduler.waitUntilIdle()
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        failures.replace(with: [external.lastPathComponent])
+        try Data((line(2) + line(3)).utf8).write(to: external)
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { externalFailed.withLock { $0 } }
+        await scheduler.waitUntilIdle()
+        XCTAssertEqual(wholeScans.withLock { $0.count }, 1)
+        XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
+
+        for delay in [10, 20, 40, 60, 60] {
+            await clock.advance(by: .seconds(delay) + .nanoseconds(1))
+            await scheduler.request()
+            await scheduler.waitUntilIdle()
+            XCTAssertEqual(wholeScans.withLock { $0.count }, 1)
+        }
+        let pending = try await database.unresolvedRecoveryWork()
+        XCTAssertTrue(pending.filePaths.contains(externalPath))
+        XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
+
+        failures.replace(with: [])
+        await scheduler.request(paths: [external.path], reconciliationPaths: [outer.path])
+        try await waitForCondition { checkpoints.withLock { $0 == [42] } }
+        await scheduler.waitUntilIdle()
+        XCTAssertEqual(wholeScans.withLock { $0.count }, 2)
+        await scheduler.stop()
+        try await clock.checkSuspension()
+    }
+
+    func testOrdinaryDescriptorFailureRetainsNewNavigationWorkAndRetryDeadline() async throws {
+        for ordinaryRetrySucceeds in [true, false] {
+            let parent = try directory()
+            let outer = parent.appendingPathComponent("outer")
+            let inner = outer.appendingPathComponent("inner")
+            let file = outer.appendingPathComponent("stale.jsonl")
+            try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+            try Data(line(1).utf8).write(to: file)
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let clock = TestClock<Duration>()
+            let scanner = ProvenanceRaceSource(root: outer)
+            let coordinator = IndexCoordinator(database: database, sources: [scanner, ClaudeCodeSource(roots: [inner])], clock: clock)
+            await coordinator.indexAll(scope: .proseOnly)
+            let seeded = try await database.sessions()
+            let reference = try XCTUnwrap(seeded.first?.navigationReference)
+            try FileManager.default.removeItem(at: file)
+            try FileManager.default.removeItem(at: inner)
+
+            let ancestor = scanner.roots[0].scanPath
+            let failedPasses = OSAllocatedUnfairLock(initialState: 0)
+            let acknowledgments = OSAllocatedUnfairLock(initialState: 0)
+            let checkpoints = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+            let ledger = IndexCheckpointLedger()
+            let navigation = IndexNavigationWorkLedger()
+            let coverage = OSAllocatedUnfairLock<IndexNavigationCoverage?>(initialState: nil)
+            ledger.seed(stream: "outer", checkpoint: nil)
+            let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { update in
+                guard update.phase == .complete else { return }
+                coverage.withLock { $0 = update.navigationCoverage }
+                if update.failedReconciliationPaths.contains(ancestor.path) { failedPasses.withLock { $0 += 1 } }
+            }, clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+                if let value = updates["outer"] { checkpoints.withLock { $0.append(value.value) } }
+            })
+            await scheduler.request(reconciliationPaths: [inner.path])
+            await scheduler.waitUntilIdle()
+
+            // A failed deferred scan sets a backoff that matching events cannot advance.
+            try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+            scanner.fault.withLock { $0 = .throwing(.EMFILE) }
+            await clock.advance(by: .seconds(5) + .nanoseconds(1))
+            await scheduler.request()
+            try await waitForCondition { failedPasses.withLock { $0 } == 2 }
+            await scheduler.waitUntilIdle()
+
+            let reservation = ledger.reserve(watermarks: ["outer": 42], streamRoots: ["outer": [outer.path]],
+                hasIndexWork: true, reconciliationPaths: [outer.path])
+            let work = navigation.reserve(canonicalPaths: [], canonicalReconciliationPaths: [ancestor])
+            await scheduler.request(reconciliationPaths: [outer.path],
+                onOrdinaryWorkCompleted: { acknowledgments.withLock { $0 += 1 } },
+                checkpointReservations: [reservation], navigationWork: work)
+            await scheduler.waitUntilIdle()
+            XCTAssertEqual(failedPasses.withLock { $0 }, 3)
+            XCTAssertEqual(navigation.countsForTesting["pendingReceipts"], 1)
+            XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
+            XCTAssertEqual(acknowledgments.withLock { $0 }, 0)
+
+            if ordinaryRetrySucceeds { scanner.fault.withLock { $0 = .none } }
+            await clock.advance(by: .seconds(4))
+            await scheduler.request()
+            await scheduler.waitUntilIdle()
+            XCTAssertEqual(failedPasses.withLock { $0 }, 3)
+            XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
+            await clock.advance(by: .seconds(1) + .nanoseconds(1))
+            await scheduler.request()
+            if !ordinaryRetrySucceeds {
+                try await waitForCondition { failedPasses.withLock { $0 } == 4 }
+                await scheduler.waitUntilIdle()
+                XCTAssertEqual(navigation.countsForTesting["pendingReceipts"], 1)
+                XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
+                XCTAssertEqual(acknowledgments.withLock { $0 }, 0)
+                scanner.fault.withLock { $0 = .none }
+                await clock.advance(by: .seconds(5) + .nanoseconds(1))
+                await scheduler.request()
+            }
+            try await waitForCondition { checkpoints.withLock { $0 == [42] } }
+            await scheduler.waitUntilIdle()
+            XCTAssertEqual(navigation.countsForTesting["pendingReceipts"], 0)
+            XCTAssertTrue(navigation.permitsAbsence(reference, coverage: try XCTUnwrap(coverage.withLock { $0 })))
+            XCTAssertEqual(acknowledgments.withLock { $0 }, 1)
+            let acceptedProbes = await scheduler.nestedAvailabilityProbeCountForTesting
+            XCTAssertEqual(acceptedProbes, ordinaryRetrySucceeds ? 1 : 2)
+            let retainedReceipts = await scheduler.retainedOrdinaryReceiptCountForTesting
+            XCTAssertEqual(retainedReceipts, 0)
+            await scheduler.stop()
+            try await clock.checkSuspension()
+        }
+    }
+
     func testNestedRetrySurvivesDescriptorExhaustionInAncestorScan() async throws {
         let parent = try directory()
         let outer = parent.appendingPathComponent("outer")
         let inner = outer.appendingPathComponent("inner")
         let target = parent.appendingPathComponent("external.jsonl")
-        let link = outer.appendingPathComponent("linked.jsonl")
+        let linkDirectory = outer.appendingPathComponent("links")
+        let link = linkDirectory.appendingPathComponent("linked.jsonl")
         try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: linkDirectory, withIntermediateDirectories: true)
         try Data(line(1).utf8).write(to: target)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
         let scanner = ProvenanceRaceSource(root: outer)
@@ -988,11 +1145,24 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
         XCTAssertEqual(acknowledgments.withLock { $0 }, 0)
 
-        scanner.fault.withLock { $0 = .none }
+        // Discovery can see the nested owner and still lack coverage in a sibling.
+        var subtreeFailure = DiscoveryFailure(agent: scanner.agent, root: outer, path: linkDirectory.path,
+            message: "Could not open another file", requestedScopePath: linkDirectory.path)
+        subtreeFailure.pathIssue = .descriptorLimit
+        scanner.fault.withLock { [subtreeFailure] in $0 = .additionalFailure(subtreeFailure) }
         await clock.advance(by: .seconds(9))
         await scheduler.waitUntilIdle()
         XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
         await clock.advance(by: .seconds(1) + .nanoseconds(1))
+        try await waitForCondition { failedRetries.withLock { $0 } == 3 }
+        await scheduler.waitUntilIdle()
+        XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
+        XCTAssertEqual(acknowledgments.withLock { $0 }, 0)
+        let stillRetained = try await database.sessions()
+        XCTAssertEqual(stillRetained.count, 1)
+
+        scanner.fault.withLock { $0 = .none }
+        await clock.advance(by: .seconds(20) + .nanoseconds(1))
         try await waitForCondition { checkpoints.withLock { $0 == [42] } }
         await scheduler.waitUntilIdle()
         let recovered = try await database.unresolvedRecoveryWork()
@@ -1150,6 +1320,58 @@ final class IndexingRegressionTests: XCTestCase {
         try await clock.checkSuspension()
     }
 
+    func testReadyNestedRetryRunsImmediatelyWhenWholeRootViewClearsOwners() async throws {
+        let parent = try directory()
+        let outer = parent.appendingPathComponent("outer")
+        let inner = outer.appendingPathComponent("inner")
+        try FileManager.default.createDirectory(at: outer, withIntermediateDirectories: true)
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let clock = TestClock<Duration>()
+        let coordinator = IndexCoordinator(database: database, sources: [ClaudeCodeSource(roots: [outer, inner])], clock: clock)
+        let ledger = IndexCheckpointLedger()
+        ledger.seed(stream: "outer", checkpoint: nil)
+        let checkpoints = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+        let pauseNext = OSAllocatedUnfairLock(initialState: false)
+        let probeStarted = OSAllocatedUnfairLock(initialState: false)
+        let probeHandled = OSAllocatedUnfairLock(initialState: false)
+        let probeGate = DispatchSemaphore(value: 0)
+        let scanGate = BatchLatch()
+        defer {
+            probeGate.signal()
+            Task { await scanGate.release() }
+        }
+        let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { update in
+            if update.phase == .complete, pauseNext.withLock({ $0 }) { await scanGate.pauseOnce() }
+        }, clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+            if let value = updates["outer"] { checkpoints.withLock { $0.append(value.value) } }
+        })
+        await scheduler.setNestedDirectoryProbeForTesting { path in
+            probeStarted.withLock { $0 = true }
+            guard probeGate.wait(timeout: .now() + 10) == .success else { return false }
+            return NestedDirectoryStatus.observe(path).isDirectory
+        }
+        await scheduler.setNestedProbeHandledForTesting { probeHandled.withLock { $0 = true } }
+        let reservation = ledger.reserve(watermarks: ["outer": 42], streamRoots: ["outer": [outer.path]],
+            hasIndexWork: true, reconciliationPaths: [inner.path])
+        await scheduler.request(reconciliationPaths: [inner.path], checkpointReservations: [reservation])
+        await scheduler.waitUntilIdle()
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { probeStarted.withLock { $0 } }
+        pauseNext.withLock { $0 = true }
+        await scheduler.request(paths: [outer.path])
+        try await scanGate.waitForPause()
+        probeGate.signal()
+        try await waitForCondition { probeHandled.withLock { $0 } }
+        XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
+
+        await scanGate.release()
+        try await waitForCondition { checkpoints.withLock { $0 == [42] } }
+        await scheduler.waitUntilIdle()
+        await scheduler.stop()
+        try await clock.checkSuspension()
+    }
+
     func testReadableNestedFailurePreservesBackoffUntilQualifiedRecovery() async throws {
         let parent = try directory()
         let outer = parent.appendingPathComponent("outer")
@@ -1282,6 +1504,62 @@ final class IndexingRegressionTests: XCTestCase {
             await scheduler.stop()
             try await clock.checkSuspension()
         }
+    }
+
+    func testReplacementSchedulerProbesWhileBothRetiredProbesAreBlocked() async throws {
+        let parent = try directory()
+        let roots = ["a", "b", "c"].map { parent.appendingPathComponent($0) }
+        let owners = roots.map { $0.appendingPathComponent("owner") }
+        for root in roots { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let clock = TestClock<Duration>()
+        let coordinator = IndexCoordinator(database: database, sources: [ClaudeCodeSource(roots: roots + owners)], clock: clock)
+        let started = OSAllocatedUnfairLock(initialState: 0)
+        let handled = OSAllocatedUnfairLock(initialState: 0)
+        let released = DispatchSemaphore(value: 0)
+        defer { released.signal(); released.signal() }
+        let oldScheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { _ in }, clock: clock)
+        await oldScheduler.setNestedDirectoryProbeForTesting { _ in
+            started.withLock { $0 += 1 }
+            return released.wait(timeout: .now() + 15) == .success
+        }
+        await oldScheduler.setNestedProbeHandledForTesting { handled.withLock { $0 += 1 } }
+        await oldScheduler.request(reconciliationPaths: Set(owners.prefix(2).map(\.path)))
+        await oldScheduler.waitUntilIdle()
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { started.withLock { $0 } == 2 }
+        await oldScheduler.stop()
+
+        let checkpoints = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+        let ledger = IndexCheckpointLedger()
+        ledger.seed(stream: "replacement", checkpoint: nil)
+        let replacement = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { _ in }, clock: clock,
+            checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+                if let value = updates["replacement"] { checkpoints.withLock { $0.append(value.value) } }
+            })
+        let reservation = ledger.reserve(watermarks: ["replacement": 42], streamRoots: ["replacement": [roots[2].path]],
+            hasIndexWork: true, reconciliationPaths: [owners[2].path])
+        await replacement.request(reconciliationPaths: [owners[2].path], checkpointReservations: [reservation])
+        await replacement.waitUntilIdle()
+        try FileManager.default.createDirectory(at: owners[2], withIntermediateDirectories: true)
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { checkpoints.withLock { $0 == [42] } }
+        XCTAssertEqual(handled.withLock { $0 }, 0)
+
+        released.signal()
+        released.signal()
+        try await waitForCondition { handled.withLock { $0 } == 2 }
+        let acceptedOldProbes = await oldScheduler.nestedAvailabilityProbeCountForTesting
+        XCTAssertEqual(acceptedOldProbes, 0)
+        let pending = try await database.unresolvedRecoveryWork()
+        for root in roots.prefix(2) {
+            XCTAssertTrue(pending.reconciliationPaths.contains(TraceFileIO.canonicalPath(root.path).path))
+        }
+        for recovered in [roots[2], owners[2]] {
+            XCTAssertFalse(pending.reconciliationPaths.contains(TraceFileIO.canonicalPath(recovered.path).path))
+        }
+        await replacement.stop()
+        try await clock.checkSuspension()
     }
 
     func testNestedReconciliationWaitsForAvailabilityAndKeepsIndependentRetry() async throws {

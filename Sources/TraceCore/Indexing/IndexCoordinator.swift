@@ -910,6 +910,7 @@ public actor IndexCoordinator {
         let nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>]
         // A whole-root view can replace old blockers before cleanup can finish.
         let wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath>
+        let descriptorLimitedReconciliationScopes: [TraceFileIO.CanonicalPath: Set<String>]
         let completedRootReconciliations: Set<TraceFileIO.CanonicalPath>
     }
 
@@ -953,6 +954,7 @@ public actor IndexCoordinator {
         var retryReconciliationPaths: Set<String> = []
         var nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>] = [:]
         var wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath> = []
+        var descriptorLimitedReconciliationScopes: [TraceFileIO.CanonicalPath: Set<String>] = [:]
         var completedRootReconciliations: Set<TraceFileIO.CanonicalPath> = []
         var status = IndexProgress(phase: .discovering)
         status.checkpointContentGeneration = database.contentGeneration
@@ -1484,6 +1486,9 @@ public actor IndexCoordinator {
                 for entry in attempt.failures {
                     let failure = entry.failure
                     let failedScope = entry.scanPath
+                    if coversWholeRoot, failure.pathIssue == .descriptorLimit {
+                        descriptorLimitedReconciliationScopes[ancestor, default: []].insert(failedScope.path)
+                    }
                     status.failedFiles += 1
                     status.failedReconciliationPaths.insert(failedScope.path)
                     retryReconciliationPaths.insert(failedScope.path)
@@ -1809,6 +1814,7 @@ public actor IndexCoordinator {
             retryReconciliationPaths: retryReconciliationPaths,
             nestedReconciliationBlockers: nestedReconciliationBlockers,
             wholeRootBlockerViews: wholeRootBlockerViews,
+            descriptorLimitedReconciliationScopes: descriptorLimitedReconciliationScopes,
             completedRootReconciliations: completedRootReconciliations)
     }
 
