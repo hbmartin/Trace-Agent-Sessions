@@ -1860,6 +1860,326 @@ final class IndexingRegressionTests: XCTestCase {
         try await clock.checkSuspension()
     }
 
+    func testFailedCoveringPassKeepsDeferredExternalTargetsOutOfDormantWork() async throws {
+        let parent = try directory()
+        let outer = parent.appendingPathComponent("outer")
+        let inner = outer.appendingPathComponent("inner")
+        let external = parent.appendingPathComponent("external.jsonl")
+        let databaseURL = parent.appendingPathComponent("index.sqlite")
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try Data(line(1).utf8).write(to: external)
+        try FileManager.default.createSymbolicLink(at: outer.appendingPathComponent("link.jsonl"), withDestinationURL: external)
+        let database = try IndexDatabase(url: databaseURL)
+        let clock = TestClock<Duration>()
+        let failures = MutableFailureSelection([])
+        let source = MutableSelectiveReadFailureSource(base: .init(roots: [outer, inner]), failures: failures)
+        let coordinator = IndexCoordinator(database: database, sources: [source], clock: clock)
+        await coordinator.indexAll(scope: .proseOnly)
+        try FileManager.default.removeItem(at: inner)
+
+        let externalPath = TraceFileIO.canonicalPath(external.path).path
+        let outerPath = TraceFileIO.canonicalPath(outer.path).path
+        let externalFailures = OSAllocatedUnfairLock(initialState: 0)
+        let failedPasses = OSAllocatedUnfairLock(initialState: 0)
+        let reportsAvailable = OSAllocatedUnfairLock(initialState: true)
+        let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { update in
+            if update.phase == .complete, update.failedPaths.contains(externalPath) { externalFailures.withLock { $0 += 1 } }
+            if update.phase == .failed { failedPasses.withLock { $0 += 1 } }
+        }, clock: clock)
+        // A probe that reports the missing owner lets a nested scan with a spent
+        // ordinary budget take the failed external target into deferred work.
+        await scheduler.setNestedDirectoryProbeForTesting { _ in reportsAvailable.withLock { $0 } }
+        await scheduler.request(reconciliationPaths: [inner.path])
+        await scheduler.waitUntilIdle()
+        failures.replace(with: [external.lastPathComponent])
+        try Data((line(1) + line(2)).utf8).write(to: external)
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { externalFailures.withLock { $0 } == 1 }
+        await scheduler.waitUntilIdle()
+        reportsAvailable.withLock { $0 = false }
+        let dormantBeforeFailure = await scheduler.dormantFilePathsForTesting
+        XCTAssertTrue(dormantBeforeFailure.isEmpty)
+
+        let raw = try DatabaseQueue(path: databaseURL.path)
+        try await raw.write { db in
+            try db.execute(sql: """
+                CREATE TRIGGER fail_covering_pass BEFORE UPDATE OF is_default ON source_root
+                BEGIN SELECT RAISE(ABORT, 'forced covering failure'); END
+                """)
+        }
+        await scheduler.request(reconciliationPaths: [outer.path])
+        await scheduler.waitUntilIdle()
+        XCTAssertEqual(failedPasses.withLock { $0 }, 1)
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { failedPasses.withLock { $0 } == 2 }
+        await scheduler.waitUntilIdle()
+        let dormantPaths = await scheduler.dormantFilePathsForTesting
+        let dormantScopes = await scheduler.dormantReconciliationPathsForTesting
+        XCTAssertFalse(dormantPaths.contains(externalPath), "Deferred targets belong to the execution only")
+        XCTAssertTrue(dormantScopes.contains(outerPath))
+
+        try await raw.write { db in try db.execute(sql: "DROP TRIGGER fail_covering_pass") }
+        failures.replace(with: [])
+        await scheduler.request(reconciliationPaths: [outer.path])
+        await scheduler.waitUntilIdle()
+        let remainingPaths = await scheduler.dormantFilePathsForTesting
+        let remainingScopes = await scheduler.dormantReconciliationPathsForTesting
+        XCTAssertTrue(remainingPaths.isEmpty)
+        XCTAssertTrue(remainingScopes.isEmpty, "Repeating the covering request reactivates parked work")
+        await scheduler.stop()
+        try await clock.checkSuspension()
+    }
+
+    func testMatchingEventsWaitForHealthyLocalProbesBeforeVerifying() async throws {
+        for waitForStall in [false, true] {
+            let parent = try directory()
+            let roots = ["a", "b", "c"].map { parent.appendingPathComponent($0) }
+            let owners = roots.map { $0.appendingPathComponent("owner") }
+            let markers = roots.map { $0.appendingPathComponent("whole-scan.jsonl") }
+            for (root, marker) in zip(roots, markers) {
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                try Data(line(1).utf8).write(to: marker)
+            }
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let clock = TestClock<Duration>()
+            let coordinator = IndexCoordinator(database: database, sources: [ClaudeCodeSource(roots: roots + owners)], clock: clock)
+            let markerPaths = markers.map { TraceFileIO.canonicalPath($0.path).path }
+            let ownerPaths = owners.map { TraceFileIO.canonicalPath($0.path).path }
+            let scans = OSAllocatedUnfairLock<[String: Set<UUID>]>(initialState: [:])
+            let probes = OSAllocatedUnfairLock<[String]>(initialState: [])
+            let handled = OSAllocatedUnfairLock(initialState: 0)
+            let holding = OSAllocatedUnfairLock(initialState: true)
+            let released = DispatchSemaphore(value: 0)
+            defer {
+                holding.withLock { $0 = false }
+                released.signal()
+                released.signal()
+            }
+            let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { update in
+                if update.phase == .indexing, let path = update.currentPath, markerPaths.contains(path) {
+                    scans.withLock { _ = $0[path, default: []].insert(update.passID) }
+                }
+            }, clock: clock)
+            await scheduler.setNestedDirectoryProbeForTesting { path in
+                probes.withLock { $0.append(path) }
+                if path != ownerPaths[2], holding.withLock({ $0 }) { _ = released.wait(timeout: .now() + 10) }
+                return NestedDirectoryStatus.observe(path).isDirectory
+            }
+            await scheduler.setNestedProbeHandledForTesting { handled.withLock { $0 += 1 } }
+            await scheduler.request(reconciliationPaths: Set(owners.map(\.path)))
+            await scheduler.waitUntilIdle()
+            // Matching events before the shared deadline request verification for each ancestor.
+            await scheduler.request(paths: Set(owners.map { $0.appendingPathComponent("session.jsonl").path }))
+            await scheduler.waitUntilIdle()
+            let initialScans = scans.withLock { $0 }
+            await clock.advance(by: .seconds(5) + .nanoseconds(1))
+            try await waitForCondition { probes.withLock { $0.count } == 2 }
+            await scheduler.waitUntilIdle()
+            XCTAssertEqual(Set(probes.withLock { $0 }), Set(ownerPaths.prefix(2)))
+            XCTAssertEqual(scans.withLock { $0 }, initialScans, "Busy healthy probes do not force an ancestor scan")
+
+            if waitForStall {
+                // Slots held for a full probe interval count as unavailable capacity.
+                let before = initialScans[markerPaths[2]]?.count ?? 0
+                await clock.advance(by: .seconds(5))
+                try await waitForCondition { scans.withLock { $0[markerPaths[2]]?.count ?? 0 } == before + 1 }
+                await scheduler.waitUntilIdle()
+                XCTAssertFalse(probes.withLock { $0 }.contains(ownerPaths[2]))
+            } else {
+                holding.withLock { $0 = false }
+                released.signal()
+                try await waitForCondition { probes.withLock { $0 }.contains(ownerPaths[2]) }
+                await scheduler.waitUntilIdle()
+                XCTAssertEqual(scans.withLock { $0 }, initialScans)
+            }
+            for path in markerPaths.prefix(2) {
+                XCTAssertEqual(scans.withLock { $0[path] }, initialScans[path], "\(waitForStall)")
+            }
+            holding.withLock { $0 = false }
+            released.signal()
+            released.signal()
+            try await waitForCondition { handled.withLock { $0 } >= (waitForStall ? 2 : 3) }
+            await scheduler.stop()
+            try await clock.checkSuspension()
+        }
+    }
+
+    func testCoveringScanSatisfiesPendingNestedVerification() async throws {
+        let parent = try directory()
+        let roots = ["p1", "p2", "z"].map { parent.appendingPathComponent($0) }
+        let owners = roots.map { $0.appendingPathComponent("owner") }
+        let marker = roots[2].appendingPathComponent("whole-scan.jsonl")
+        for root in roots { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+        try Data(line(1).utf8).write(to: marker)
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let clock = TestClock<Duration>()
+        let coordinator = IndexCoordinator(database: database, sources: [ClaudeCodeSource(roots: roots + owners)], clock: clock)
+        let markerPath = TraceFileIO.canonicalPath(marker.path).path
+        let targetOwner = TraceFileIO.canonicalPath(owners[2].path).path
+        let scans = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
+        let probes = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let handled = OSAllocatedUnfairLock(initialState: 0)
+        let holding = OSAllocatedUnfairLock(initialState: true)
+        let released = DispatchSemaphore(value: 0)
+        defer {
+            holding.withLock { $0 = false }
+            released.signal()
+            released.signal()
+        }
+        let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { update in
+            if update.phase == .indexing, update.currentPath == markerPath {
+                scans.withLock { _ = $0.insert(update.passID) }
+            }
+        }, clock: clock)
+        await scheduler.setNestedDirectoryProbeForTesting { path in
+            probes.withLock { $0.append(path) }
+            if path != targetOwner, holding.withLock({ $0 }) { _ = released.wait(timeout: .now() + 10) }
+            return NestedDirectoryStatus.observe(path).isDirectory
+        }
+        await scheduler.setNestedProbeHandledForTesting { handled.withLock { $0 += 1 } }
+        await scheduler.request(reconciliationPaths: Set(owners.map(\.path)))
+        await scheduler.waitUntilIdle()
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { probes.withLock { $0.count } == 2 }
+        // Both local slots stay held for a full interval.
+        await clock.advance(by: .seconds(5))
+        await scheduler.waitUntilIdle()
+        let initialScans = scans.withLock { $0.count }
+
+        await scheduler.request(reconciliationPaths: [roots[2].path])
+        await scheduler.waitUntilIdle()
+        XCTAssertEqual(scans.withLock { $0.count }, initialScans + 1)
+        await clock.advance(by: .seconds(5))
+        await scheduler.waitUntilIdle()
+        XCTAssertEqual(scans.withLock { $0.count }, initialScans + 1, "A refreshed blocker view satisfies the request")
+        XCTAssertFalse(probes.withLock { $0 }.contains(targetOwner))
+
+        holding.withLock { $0 = false }
+        released.signal()
+        released.signal()
+        try await waitForCondition { handled.withLock { $0 } >= 2 }
+        await scheduler.stop()
+        try await clock.checkSuspension()
+    }
+
+    func testVerificationScanKeepsMatchingEventsAbleToAdvanceProbe() async throws {
+        let parent = try directory()
+        let roots = ["p1", "p2", "z"].map { parent.appendingPathComponent($0) }
+        let owners = roots.map { $0.appendingPathComponent("owner") }
+        let marker = roots[2].appendingPathComponent("whole-scan.jsonl")
+        for root in roots { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+        try Data(line(1).utf8).write(to: marker)
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let clock = TestClock<Duration>()
+        let coordinator = IndexCoordinator(database: database, sources: [ClaudeCodeSource(roots: roots + owners)], clock: clock)
+        let markerPath = TraceFileIO.canonicalPath(marker.path).path
+        let targetOwner = TraceFileIO.canonicalPath(owners[2].path).path
+        let scans = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
+        let probes = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let handled = OSAllocatedUnfairLock(initialState: 0)
+        let holding = OSAllocatedUnfairLock(initialState: true)
+        let released = DispatchSemaphore(value: 0)
+        defer {
+            holding.withLock { $0 = false }
+            released.signal()
+            released.signal()
+        }
+        let checkpoints = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+        let ledger = IndexCheckpointLedger()
+        ledger.seed(stream: "z", checkpoint: nil)
+        let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { update in
+            if update.phase == .indexing, update.currentPath == markerPath {
+                scans.withLock { _ = $0.insert(update.passID) }
+            }
+        }, clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+            if let value = updates["z"] { checkpoints.withLock { $0.append(value.value) } }
+        })
+        await scheduler.setNestedDirectoryProbeForTesting { path in
+            probes.withLock { $0.append(path) }
+            if path != targetOwner, holding.withLock({ $0 }) { _ = released.wait(timeout: .now() + 10) }
+            return NestedDirectoryStatus.observe(path).isDirectory
+        }
+        await scheduler.setNestedProbeHandledForTesting { handled.withLock { $0 += 1 } }
+        let reservation = ledger.reserve(watermarks: ["z": 42], streamRoots: ["z": [roots[2].path]],
+            hasIndexWork: true, reconciliationPaths: [owners[2].path])
+        await scheduler.request(reconciliationPaths: Set(owners.map(\.path)), checkpointReservations: [reservation])
+        await scheduler.waitUntilIdle()
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { probes.withLock { $0.count } == 2 }
+        await clock.advance(by: .seconds(5))
+        await scheduler.waitUntilIdle()
+        let initialScans = scans.withLock { $0.count }
+
+        // Held capacity turns a matching event into a scan that still finds the blocker.
+        let event = owners[2].appendingPathComponent("session.jsonl").path
+        await scheduler.request(paths: [event])
+        try await waitForCondition { scans.withLock { $0.count } == initialScans + 1 }
+        await scheduler.waitUntilIdle()
+        holding.withLock { $0 = false }
+        released.signal()
+        released.signal()
+        try await waitForCondition { handled.withLock { $0 } == 2 }
+        await scheduler.waitUntilIdle()
+
+        try FileManager.default.createDirectory(at: owners[2], withIntermediateDirectories: true)
+        await scheduler.request(paths: [event])
+        await scheduler.waitUntilIdle()
+        XCTAssertTrue(checkpoints.withLock { $0.isEmpty })
+        // The event brings the probe forward from the ten-second backoff.
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { checkpoints.withLock { $0 == [42] } }
+        XCTAssertTrue(probes.withLock { $0 }.contains(targetOwner))
+        await scheduler.waitUntilIdle()
+        await scheduler.stop()
+        try await clock.checkSuspension()
+    }
+
+    func testMatchingEventVerifiesAfterSingleProbeOutlivesInterval() async throws {
+        let parent = try directory()
+        let root = parent.appendingPathComponent("root")
+        let owner = root.appendingPathComponent("owner")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let clock = TestClock<Duration>()
+        let coordinator = IndexCoordinator(database: database, sources: [ClaudeCodeSource(roots: [root, owner])], clock: clock)
+        let started = OSAllocatedUnfairLock(initialState: false)
+        let finished = OSAllocatedUnfairLock(initialState: false)
+        let released = DispatchSemaphore(value: 0)
+        defer { released.signal() }
+        let checkpoints = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+        let ledger = IndexCheckpointLedger()
+        ledger.seed(stream: "root", checkpoint: nil)
+        let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { _ in }, clock: clock,
+            checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+                if let value = updates["root"] { checkpoints.withLock { $0.append(value.value) } }
+            })
+        await scheduler.setNestedDirectoryProbeForTesting { path in
+            started.withLock { $0 = true }
+            _ = released.wait(timeout: .now() + 10)
+            finished.withLock { $0 = true }
+            return NestedDirectoryStatus.observe(path).isDirectory
+        }
+        await scheduler.request(reconciliationPaths: [owner.path], watermarks: ["root": 12], streamRoots: ["root": [root.path]])
+        await scheduler.waitUntilIdle()
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { started.withLock { $0 } }
+        try FileManager.default.createDirectory(at: owner, withIntermediateDirectories: true)
+        await clock.advance(by: .seconds(1))
+        await scheduler.request(paths: [owner.appendingPathComponent("session.jsonl").path])
+        await scheduler.waitUntilIdle()
+        await clock.advance(by: .seconds(3))
+        await scheduler.waitUntilIdle()
+        XCTAssertTrue(checkpoints.withLock { $0.isEmpty }, "A probe gets a full interval before verification")
+
+        await clock.advance(by: .seconds(1) + .nanoseconds(1))
+        try await waitForCondition { checkpoints.withLock { $0 == [12] } }
+        XCTAssertFalse(finished.withLock { $0 })
+        await scheduler.stop()
+        released.signal()
+        try await waitForCondition { finished.withLock { $0 } }
+        try await clock.checkSuspension()
+    }
+
     func testNestedReconciliationWaitsForAvailabilityAndKeepsIndependentRetry() async throws {
         let parent = try directory()
         let outer = parent.appendingPathComponent("outer")
