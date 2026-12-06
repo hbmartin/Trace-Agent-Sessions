@@ -2574,7 +2574,7 @@ final class IndexingRegressionTests: XCTestCase {
             do {
                 try await fixture.clock.checkSuspension()
                 return true
-            } catch is TestClock<Duration>.SuspensionError {
+            } catch is Clocks.SuspensionError {
                 return false
             }
         }
