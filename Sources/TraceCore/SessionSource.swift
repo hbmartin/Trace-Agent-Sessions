@@ -68,7 +68,7 @@ enum NestedDirectoryStatus: Equatable, Sendable {
     }
 }
 
-private func underlyingPOSIXCode(_ error: Error) -> Int? {
+func underlyingPOSIXCode(_ error: Error) -> Int? {
     var current = error as NSError
     for _ in 0..<4 {
         if current.domain == NSPOSIXErrorDomain { return current.code }
@@ -141,17 +141,27 @@ enum DiscoveryFailureEvidence: Hashable, Sendable {
     }
 }
 
-private func fileLinkEvidence(at path: String) -> DiscoveryFailureEvidence {
-    let target = SourceRoot.discoveryLinkTarget(URL(fileURLWithPath: path, isDirectory: false))
-    guard let target else { return .fileLink(target: nil, state: .unavailable) }
+private func observeFileLinkFailure(
+    at path: String
+) -> (evidence: DiscoveryFailureEvidence, retryAbsenceTarget: TraceFileIO.CanonicalPath?) {
+    guard let observation = SourceRoot.observeDiscoveryLinkTarget(URL(fileURLWithPath: path, isDirectory: false)) else {
+        return (.fileLink(target: nil, state: .unavailable), nil)
+    }
+    let target = observation.path
+    if observation.hasNonDirectoryAncestor {
+        // A blocked ancestor can explain retry timing while membership stays uncertain.
+        return (.fileLink(target: nil, state: .unavailable), target)
+    }
     do {
         let type = try FileManager.default.attributesOfItem(atPath: target.path)[.type] as? FileAttributeType
-        return .fileLink(target: target, state: type == .typeRegular ? .unavailable : .nonRegular)
+        return (.fileLink(target: target, state: type == .typeRegular ? .unavailable : .nonRegular), nil)
     } catch {
+        let code = underlyingPOSIXCode(error)
         let error = error as NSError
         let missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
             || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
-        return .fileLink(target: target, state: missing ? .missing : .unavailable)
+        let retryAbsence = code == Int(ENOENT) || (code == nil && missing)
+        return (.fileLink(target: target, state: missing ? .missing : .unavailable), retryAbsence ? target : nil)
     }
 }
 
@@ -198,7 +208,7 @@ private func changedLinkEvidence(
     }
     guard let scope else { return unavailable() }
     let path = scope.scanPath.path
-    guard case let .fileLink(target, state) = fileLinkEvidence(at: path) else { preconditionFailure() }
+    guard case let .fileLink(target, state) = observeFileLinkFailure(at: path).evidence else { preconditionFailure() }
     if let target {
         if let currentIdentity, TraceFileIO.canonicalPath(path) != currentIdentity { return unavailable() }
         return .changedLink(.init(capturedTarget: capturedTarget, currentTarget: target, currentState: state))
@@ -235,7 +245,13 @@ private func revalidatedLinkFailure(_ failure: DiscoveryFailure, at scope: Sourc
     switch failure.evidence {
     case .unknown: break
     case .fileLink:
-        if scope.map({ fileLinkEvidence(at: $0.scanPath.path) }) != failure.evidence { result.evidence = .unknown }
+        let current = scope.map { observeFileLinkFailure(at: $0.scanPath.path) }
+        if current?.evidence != failure.evidence {
+            result.evidence = .unknown
+            result.retryAbsenceTarget = nil
+        } else if current?.retryAbsenceTarget != failure.retryAbsenceTarget {
+            result.retryAbsenceTarget = nil
+        }
     case let .changedLink(evidence):
         // A second retarget must not erase the captured identity.
         result.evidence = changedLinkEvidence(capturedTarget: evidence.capturedTarget, at: scope)
@@ -266,6 +282,7 @@ public struct DiscoveryFailure: Hashable, Sendable {
     var evidence: DiscoveryFailureEvidence = .unknown {
         didSet { if evidence.isLink { origin = .link } }
     }
+    var retryAbsenceTarget: TraceFileIO.CanonicalPath?
     var reportsRootAbsence: Bool { kind == .missingRoot || pathIssue == .ancestorNotDirectory }
 
     public init(
@@ -449,6 +466,7 @@ func verifiedDiscoveryResult(
                 kind: failure.kind, requestedScopePath: failure.requestedScopePath)
         }
         rebased.evidence = checked.evidence
+        rebased.retryAbsenceTarget = checked.retryAbsenceTarget
         rebased.origin = checked.origin
         rebased.pathIssue = checked.pathIssue
         let location = failure.origin == .link ? verifiedLinkLocation(origin) : nil
@@ -935,7 +953,9 @@ public extension SessionSource {
                         let scope = root.lexicalDiscoveryScope(url.path, in: context) ?? rootScope
                         var failure = DiscoveryFailure(agent: agent, root: root.url, path: url.path,
                             message: "The source link target is not currently available", requestedScope: scope)
-                        failure.evidence = fileLinkEvidence(at: url.path)
+                        let observation = observeFileLinkFailure(at: url.path)
+                        failure.evidence = observation.evidence
+                        failure.retryAbsenceTarget = observation.retryAbsenceTarget
                         failures.append(failure)
                         rejectedFileLinks.append(.init(agent: agent, root: root.url, url: url, format: format, failure: failure))
                         return

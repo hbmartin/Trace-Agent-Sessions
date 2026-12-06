@@ -1455,16 +1455,26 @@ public actor IndexCoordinator {
                     uncoveredScopes: [issue.observation.relativeScope], blockingNestedRoots: []))
             }
 
-            // Absence explains a failure that a rescan cannot repair before the path returns:
-            // an absent subtree, or a link into a configured root that is currently absent.
-            // Descriptor pressure or a read error on that root still counts as a scan failure.
-            let absentRootPaths = Set(unavailableRoots.values.joined())
-                .subtracting(nestedBlockersWithAvailabilityFailures)
-            func reportsAbsence(_ failure: DiscoveryFailure) -> Bool {
+            // Scan-time availability still protects coverage after a root returns.
+            // Probe timing uses a fresh observation of the link's configured target root.
+            var rootAbsenceForBackoff: [String: Bool] = [:]
+            func reportsAbsence(_ entry: NormalizedDiscoveryFailure) -> Bool {
+                let failure = entry.failure
                 guard failure.pathIssue != .descriptorLimit else { return false }
                 if failure.reportsRootAbsence { return true }
-                guard case let .fileLink(target?, state) = failure.evidence, state != .nonRegular else { return false }
-                return absentRootPaths.contains { $0.contains(target) }
+                guard entry.linkLocation != nil, let target = failure.retryAbsenceTarget,
+                      let root = mappingContexts.values.lazy.map(\.scanPath)
+                        .filter({ $0.contains(target) })
+                        .max(by: { $0.comparisonKey.count < $1.comparisonKey.count }) else { return false }
+                if let absent = rootAbsenceForBackoff[root.comparisonKey] { return absent }
+                let absent = !nestedBlockersWithAvailabilityFailures.contains { $0.comparisonKey == root.comparisonKey }
+                    && mappingContexts.contains { id, context in
+                        context.scanPath.comparisonKey == root.comparisonKey
+                            && rootsByID[id]?.hasCurrentScanPath(root) == true
+                    }
+                    && NestedDirectoryStatus.observe(root.path).isAbsent
+                rootAbsenceForBackoff[root.comparisonKey] = absent
+                return absent
             }
 
             var discoveryErrorReplacements: [DiscoveryErrorReplacement] = []
@@ -1524,7 +1534,7 @@ public actor IndexCoordinator {
                     status.failedFiles += 1
                     status.failedReconciliationPaths.insert(failedScope.path)
                     retryFailuresByRoot[ancestor, default: .init()].reconciliationPaths.insert(failedScope.path)
-                    if !reportsAbsence(failure) {
+                    if !reportsAbsence(entry) {
                         retryFailuresByRoot[ancestor, default: .init()].hasNonAbsenceDiscoveryFailure = true
                     }
                     if firstDiscoveryError == nil { firstDiscoveryError = failure.message }

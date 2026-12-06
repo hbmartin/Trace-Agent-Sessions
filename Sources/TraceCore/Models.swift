@@ -137,6 +137,11 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         )
     }
 
+    func hasCurrentScanPath(_ path: TraceFileIO.CanonicalPath) -> Bool {
+        let resolved = Self.resolveScanURL(url)
+        return resolved.complete && TraceFileIO.canonicalPath(resolved.url.path).comparisonKey == path.comparisonKey
+    }
+
     func rootScope(in context: SourceRootPathContext) -> SourceRootScope {
         SourceRootScope(
             scanPath: context.scanPath,
@@ -371,9 +376,16 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         return kept
     }
 
+    static func discoveryLinkTarget(_ url: URL) -> TraceFileIO.CanonicalPath? {
+        guard let observation = observeDiscoveryLinkTarget(url), !observation.hasNonDirectoryAncestor else { return nil }
+        return observation.path
+    }
+
     // Discovery needs a target even when its leaf is absent. A cycle or hop-limit
     // outcome cannot qualify another target's absence.
-    static func discoveryLinkTarget(_ url: URL) -> TraceFileIO.CanonicalPath? {
+    static func observeDiscoveryLinkTarget(
+        _ url: URL
+    ) -> (path: TraceFileIO.CanonicalPath, hasNonDirectoryAncestor: Bool)? {
         let manager = FileManager.default
         guard let destination = try? manager.destinationOfSymbolicLink(atPath: url.path) else { return nil }
         let start = destination.hasPrefix("/") ? URL(fileURLWithPath: destination, isDirectory: false)
@@ -384,12 +396,17 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         do {
             if try manager.attributesOfItem(atPath: target.path)[.type] as? FileAttributeType == .typeSymbolicLink { return nil }
         } catch {
+            let code = underlyingPOSIXCode(error)
+            var info = stat()
+            if code == Int(ENOTDIR) || (code == nil && lstat(target.path, &info) != 0 && errno == ENOTDIR) {
+                return (target, true)
+            }
             let error = error as NSError
             let missing = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoSuchFile.rawValue)
                 || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
             guard missing else { return nil }
         }
-        return target
+        return (target, false)
     }
 
     private static func resolveScanURL(_ configuredURL: URL) -> (url: URL, encounteredSymlink: Bool, complete: Bool) {
