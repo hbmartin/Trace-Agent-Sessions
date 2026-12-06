@@ -974,7 +974,7 @@ final class IndexingRegressionTests: XCTestCase {
             let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
             let clock = TestClock<Duration>()
             let failures = MutableFailureSelection([])
-            let source = MutableSelectiveReadFailureSource(base: .init(roots: [outer, inner]),
+            let source = MutableSelectiveReadFailureSource(base: ClaudeCodeSource(roots: [outer, inner]),
                 failures: failures, readError: { failure.error })
             let coordinator = IndexCoordinator(database: database, sources: [source], clock: clock)
             await coordinator.indexAll(scope: .proseOnly)
@@ -1084,7 +1084,7 @@ final class IndexingRegressionTests: XCTestCase {
                 withDestinationURL: shared)
         }
         let failures = MutableFailureSelection([])
-        let source = MutableSelectiveReadFailureSource(base: .init(roots: roots + owners + [otherRoot]), failures: failures)
+        let source = MutableSelectiveReadFailureSource(base: ClaudeCodeSource(roots: roots + owners + [otherRoot]), failures: failures)
         let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
         let clock = TestClock<Duration>()
         let coordinator = IndexCoordinator(database: database, sources: [source], clock: clock)
@@ -1875,7 +1875,7 @@ final class IndexingRegressionTests: XCTestCase {
         let database = try IndexDatabase(url: databaseURL)
         let clock = TestClock<Duration>()
         let failures = MutableFailureSelection([])
-        let source = MutableSelectiveReadFailureSource(base: .init(roots: [outer, inner]), failures: failures)
+        let source = MutableSelectiveReadFailureSource(base: ClaudeCodeSource(roots: [outer, inner]), failures: failures)
         let coordinator = IndexCoordinator(database: database, sources: [source], clock: clock)
         await coordinator.indexAll(scope: .proseOnly)
         try FileManager.default.removeItem(at: inner)
@@ -2247,14 +2247,40 @@ final class IndexingRegressionTests: XCTestCase {
     }
 
     func testVerificationBackoffUsesDescendantReadFailuresIndependentlyOfRetryRouting() async throws {
-        enum FailureRoute: CaseIterable { case sharedWithOrdinary, deeperBlocker, unrelatedAncestor }
+        enum FailureRoute: CaseIterable {
+            case sharedWithOrdinary, deeperBlocker, routedFromSibling, unrelatedAncestor
+        }
 
         for route in FailureRoute.allCases {
-            let failures = MutableFailureSelection(["external.jsonl"])
+            let fileName = route == .routedFromSibling ? "rollout-external.jsonl" : "external.jsonl"
+            let failures = MutableFailureSelection([fileName])
             let failedReads = OSAllocatedUnfairLock(initialState: 0)
             let contents = Data(line(2).utf8)
             let fixture = try await nestedRetryFixture(names: ["a", "b", "c", "d"], heldOwners: [0, 1],
                 faultingRoot: 2, additionalSource: { parent, roots in
+                    if route == .routedFromSibling {
+                        let descendant = roots[2].appendingPathComponent(".codex-sessions")
+                        let links = roots[3].appendingPathComponent(".external-links")
+                        let external = descendant.appendingPathComponent(fileName)
+                        for directory in [descendant, links] {
+                            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                        }
+                        try contents.write(to: external)
+                        try FileManager.default.createSymbolicLink(at: links.appendingPathComponent("rollout-link.jsonl"),
+                            withDestinationURL: external)
+                        // The descendant accepts the regular file and the sibling accepts its alias.
+                        // Neither path is discovered by the deferred ancestor's Claude source.
+                        let source = CodexSource(roots: [descendant, links])
+                        let discovered = try source.discoverResult(scopedTo: [roots[2].path, roots[3].path])
+                        let target = TraceFileIO.canonicalPath(external.path)
+                        XCTAssertEqual(Set(discovered.files.filter { $0.canonicalPath == target }.map { $0.root.path }),
+                            Set(source.roots.map { $0.url.path }))
+                        return MutableSelectiveReadFailureSource(base: source,
+                            failures: failures, readError: {
+                                failedReads.withLock { $0 += 1 }
+                                return POSIXError(.EIO)
+                            })
+                    }
                     let branch = roots[route == .unrelatedAncestor ? 3 : 2]
                     let nestedAncestor = branch.appendingPathComponent("nested")
                     let links = (route == .deeperBlocker ? nestedAncestor : branch).appendingPathComponent(".external-links")
@@ -2272,13 +2298,13 @@ final class IndexingRegressionTests: XCTestCase {
                     if route == .deeperBlocker {
                         configured += [nestedAncestor, nestedAncestor.appendingPathComponent("owner")]
                     }
-                    return MutableSelectiveReadFailureSource(base: .init(roots: configured), failures: failures, readError: {
+                    return MutableSelectiveReadFailureSource(base: ClaudeCodeSource(roots: configured), failures: failures, readError: {
                         failedReads.withLock { $0 += 1 }
                         return POSIXError(.EIO)
                     })
                 })
             defer { fixture.probes.releaseAll() }
-            let requested = route == .unrelatedAncestor ? [2, 3] : [2]
+            let requested = route == .unrelatedAncestor || route == .routedFromSibling ? [2, 3] : [2]
             let events = Set(requested.map { fixture.owners[$0].appendingPathComponent("session.jsonl").path })
             await fixture.deferOwners([0, 1] + requested, checkpoints: [2])
             await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
@@ -2322,6 +2348,101 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
+    func testDescendantDiscoveryFailurePreservesProbeBackoffUntilCleanCoverage() async throws {
+        let nestedSource = OSAllocatedUnfairLock<ProvenanceRaceSource?>(initialState: nil)
+        let fixture = try await nestedRetryFixture(heldOwners: [0, 1], additionalSource: { _, roots in
+            let nested = roots[2].appendingPathComponent(".nested")
+            let blocked = nested.appendingPathComponent("blocked")
+            try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+            let source = ProvenanceRaceSource(root: nested)
+            var failure = DiscoveryFailure(agent: source.agent, root: nested, path: blocked.path,
+                message: "Could not open another file", requestedScopePath: blocked.path)
+            failure.pathIssue = .descriptorLimit
+            source.fault.withLock { [failure] in $0 = .additionalFailure(failure) }
+            nestedSource.withLock { $0 = source }
+            return source
+        })
+        let source = try XCTUnwrap(nestedSource.withLock { $0 })
+        try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
+        try await verifyNestedBlockers(fixture)
+        let ancestor = fixture.roots[2].path
+        let retainedBackoff = await fixture.scheduler.nestedFailureBackoffForTesting(ancestor)
+        XCTAssertEqual(retainedBackoff, true, "A scoped descriptor failure in the descendant keeps backoff")
+
+        fixture.probes.releaseAll()
+        try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
+        await fixture.sendEvent(for: 2)
+        let armedDelay = await fixture.scheduler.armedRetryDelayForTesting
+        let delayedProbe = try XCTUnwrap(armedDelay)
+        XCTAssertGreaterThan(delayedProbe, .seconds(9))
+
+        source.fault.withLock { $0 = .none }
+        await fixture.scheduler.request(reconciliationPaths: [ancestor])
+        await fixture.scheduler.waitUntilIdle()
+        let clearedBackoff = await fixture.scheduler.nestedFailureBackoffForTesting(ancestor)
+        XCTAssertEqual(clearedBackoff, false)
+        XCTAssertTrue(fixture.published(2).isEmpty)
+
+        try fixture.restoreOwner(2)
+        await fixture.sendEvent(for: 2)
+        await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { fixture.published(2) == [42] }
+        try await finishNestedRetryFixture(fixture, probes: 3)
+    }
+
+    func testOwnerDisappearancePreservesObservedDescriptorExhaustion() async throws {
+        for observedDescriptorExhaustion in [false, true] {
+            let fixture = try await nestedRetryFixture(heldOwners: [0, 1], faultingRoot: 2)
+            let source = try XCTUnwrap(fixture.faultingSource)
+            await fixture.deferOwners([0, 1, 2], checkpoints: [2])
+            await fixture.sendEvent(for: 2)
+            await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
+            try await waitForCondition { fixture.probes.heldProbePaths == Set(fixture.ownerPaths.prefix(2)) }
+            let initialScans = fixture.wholeScans(2)
+            try fixture.restoreOwner(2)
+            let owner = fixture.ownerPaths[2]
+            let observedOwner = OSAllocatedUnfairLock(initialState: false)
+            source.fault.withLock {
+                $0 = .observingNestedDirectories({ path in
+                    let status = NestedDirectoryStatus.observe(path)
+                    guard path == owner, status.isDirectory else { return status }
+                    observedOwner.withLock { $0 = true }
+                    return observedDescriptorExhaustion ? .descriptorLimit : status
+                }, after: {
+                    if observedOwner.withLock({ $0 }), NestedDirectoryStatus.observe(owner).isDirectory {
+                        try FileManager.default.removeItem(atPath: owner)
+                    }
+                })
+            }
+            // The event's narrow scan has finished, so only verification observes the fault.
+            await fixture.clock.advance(by: .seconds(5))
+            await fixture.evaluateDueWork()
+            source.fault.withLock { $0 = .none }
+            XCTAssertEqual(fixture.wholeScans(2), initialScans + 1)
+            XCTAssertTrue(observedOwner.withLock { $0 }, "Discovery must see the owner before it disappears")
+            XCTAssertEqual(NestedDirectoryStatus.observe(owner), .missing)
+            let health = try await fixture.database.sourceHealth()
+            let ownerHealth = try XCTUnwrap(health.first { $0.rootPath == fixture.owners[2].path })
+            XCTAssertEqual(ownerHealth.error, "The configured source root is not currently available")
+            let retainedBackoff = await fixture.scheduler.nestedFailureBackoffForTesting(fixture.roots[2].path)
+            XCTAssertEqual(retainedBackoff, observedDescriptorExhaustion)
+
+            fixture.probes.releaseAll()
+            try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
+            try fixture.restoreOwner(2)
+            await fixture.sendEvent(for: 2)
+            await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
+            await fixture.evaluateDueWork()
+            if observedDescriptorExhaustion {
+                XCTAssertFalse(fixture.probes.paths.contains(owner))
+                XCTAssertTrue(fixture.published(2).isEmpty)
+                await fixture.clock.advance(by: .seconds(5))
+            }
+            try await waitForCondition { fixture.published(2) == [42] }
+            try await finishNestedRetryFixture(fixture, probes: 3)
+        }
+    }
+
     func testVerificationWithTransferredExternalFailurePreservesProbeBackoff() async throws {
         let failures = MutableFailureSelection(["external.jsonl"])
         let failedReads = OSAllocatedUnfairLock(initialState: 0)
@@ -2334,7 +2455,7 @@ final class IndexingRegressionTests: XCTestCase {
             try FileManager.default.createSymbolicLink(at: descendant.appendingPathComponent("link.jsonl"),
                 withDestinationURL: external)
             // The outer walk excludes this hidden path. Its configured root alone owns the link.
-            return MutableSelectiveReadFailureSource(base: .init(roots: [descendant]), failures: failures, readError: {
+            return MutableSelectiveReadFailureSource(base: ClaudeCodeSource(roots: [descendant]), failures: failures, readError: {
                 failedReads.withLock { $0 += 1 }
                 return POSIXError(.EIO)
             })
@@ -2570,12 +2691,13 @@ final class IndexingRegressionTests: XCTestCase {
         try await waitForCondition { gate.handled.withLock { $0 } >= probes }
         try await Self.stopAndDrainNestedProbeScheduler(fixture.scheduler, gate: gate)
         // A canceled retry sleep removes itself from the clock asynchronously.
-        try await waitForCondition {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while true {
             do {
                 try await fixture.clock.checkSuspension()
-                return true
-            } catch is Clocks.SuspensionError {
-                return false
+                return
+            } catch is Clocks.SuspensionError where ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
             }
         }
     }
@@ -2635,7 +2757,7 @@ final class IndexingRegressionTests: XCTestCase {
         }
         try await probes.install(on: scheduler)
         return NestedRetryFixture(roots: roots, owners: owners, ownerPaths: ownerPaths, markerPaths: markerPaths,
-            clock: clock, coordinator: coordinator, scheduler: scheduler, ledger: ledger, probes: probes,
+            clock: clock, database: database, coordinator: coordinator, scheduler: scheduler, ledger: ledger, probes: probes,
             scans: scans, checkpoints: checkpoints, faultingSource: faultingSource)
     }
 
@@ -2650,7 +2772,7 @@ final class IndexingRegressionTests: XCTestCase {
         try Data(line(1).utf8).write(to: marker)
         let clock = TestClock<Duration>()
         let failures = MutableFailureSelection([])
-        let source = MutableSelectiveReadFailureSource(base: .init(roots: [outer, inner]), failures: failures)
+        let source = MutableSelectiveReadFailureSource(base: ClaudeCodeSource(roots: [outer, inner]), failures: failures)
         let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
         let coordinator = IndexCoordinator(database: database, sources: [source], clock: clock)
         await coordinator.indexAll(scope: .proseOnly)
@@ -4370,7 +4492,7 @@ final class IndexingRegressionTests: XCTestCase {
         let failures = MutableFailureSelection([target.lastPathComponent]), clock = TestClock<Duration>()
         let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite")), ledger = IndexCheckpointLedger()
         ledger.seed(stream: "s", checkpoint: nil)
-        let coordinator = IndexCoordinator(database: database, sources: [MutableSelectiveReadFailureSource(base: .init(roots: [root]), failures: failures)], clock: clock)
+        let coordinator = IndexCoordinator(database: database, sources: [MutableSelectiveReadFailureSource(base: ClaudeCodeSource(roots: [root]), failures: failures)], clock: clock)
         let values = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
         let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { _ in }, clock: clock,
             checkpointLedger: ledger, didCompleteCheckpoints: { updates in
@@ -4471,7 +4593,7 @@ final class IndexingRegressionTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
         let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
         let failures = MutableFailureSelection([])
-        let source = MutableSelectiveReadFailureSource(base: .init(roots: [root]), failures: failures)
+        let source = MutableSelectiveReadFailureSource(base: ClaudeCodeSource(roots: [root]), failures: failures)
         let coordinator = IndexCoordinator(database: database, sources: [source])
         let terminal = OSAllocatedUnfairLock<IndexProgress?>(initialState: nil)
         let progress: @Sendable (IndexProgress) async -> Void = { value in if value.phase == .complete { terminal.withLock { $0 = value } } }
@@ -4806,7 +4928,7 @@ final class IndexingRegressionTests: XCTestCase {
         try Data(line(1).utf8).write(to: file)
         let database = try IndexDatabase(url: outer.appendingPathComponent("index.sqlite"))
         let failures = MutableFailureSelection([file.lastPathComponent])
-        let source = MutableSelectiveReadFailureSource(base: .init(roots: [outer, inner]), failures: failures)
+        let source = MutableSelectiveReadFailureSource(base: ClaudeCodeSource(roots: [outer, inner]), failures: failures)
         XCTAssertEqual(source.roots.count, 2)
         let coordinator = IndexCoordinator(database: database, sources: [source])
         let terminal = OSAllocatedUnfairLock<IndexProgress?>(initialState: nil)
@@ -12285,8 +12407,8 @@ private final class MutableFailureSelection: @unchecked Sendable {
     }
 }
 
-private struct MutableSelectiveReadFailureSource: SessionSource {
-    let base: ClaudeCodeSource
+private struct MutableSelectiveReadFailureSource<Base: SessionSource>: SessionSource {
+    let base: Base
     let failures: MutableFailureSelection
     var readError: @Sendable () -> any Error = { SessionSourceError.malformedRecord("synthetic selected failure") }
     var agent: AgentKind { base.agent }
@@ -13121,6 +13243,7 @@ private struct NestedRetryFixture {
     let ownerPaths: [String]
     let markerPaths: [String]
     let clock: TestClock<Duration>
+    let database: IndexDatabase
     let coordinator: IndexCoordinator
     let scheduler: IndexScheduler
     let ledger: IndexCheckpointLedger
@@ -13222,7 +13345,8 @@ private final class ProvenanceRaceSource: SessionSource, NestedRootTrackingSourc
         case additionalFailure(DiscoveryFailure), declared([DiscoveredSourceFile]), result(DiscoveryResult)
         case mutation(@Sendable () throws -> Void)
         case throwing(POSIXErrorCode)
-        case observingNestedDirectories(@Sendable (String) -> NestedDirectoryStatus)
+        case observingNestedDirectories(@Sendable (String) -> NestedDirectoryStatus,
+                                        after: (@Sendable () throws -> Void)? = nil)
         case aroundDiscovery(before: @Sendable () throws -> Void, after: @Sendable (DiscoveryResult) throws -> Void)
     }
     let base: ClaudeCodeSource
@@ -13244,9 +13368,11 @@ private final class ProvenanceRaceSource: SessionSource, NestedRootTrackingSourc
     func discoverResult(scopedTo paths: Set<String>?, tracking: NestedRootTracking?) throws -> DiscoveryResult {
         let tracking = tracksNestedRoots ? tracking : nil
         let activeFault = fault.withLock { $0 }
-        if case let .observingNestedDirectories(observe) = activeFault {
-            return try base.discoverFilesResult(extensions: ["jsonl"], scopedTo: paths,
+        if case let .observingNestedDirectories(observe, after) = activeFault {
+            let result = try base.discoverFilesResult(extensions: ["jsonl"], scopedTo: paths,
                 tracking: tracking, observeNestedDirectory: observe) { sourceFormat(for: $0, agent: self.agent) }
+            try after?()
+            return result
         }
         if case let .aroundDiscovery(before, after) = activeFault {
             fault.withLock { $0 = .none }

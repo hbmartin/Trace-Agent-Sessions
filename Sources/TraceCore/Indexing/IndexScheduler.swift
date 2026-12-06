@@ -2075,12 +2075,13 @@ public actor IndexScheduler {
                     let hasDirectFailures = failures.map {
                         !$0.filePaths.isEmpty || !$0.reconciliationPaths.isEmpty || $0.hitDescriptorLimit
                     } ?? false
-                    // Retry routing may assign a shared file to ordinary work or a deeper ancestor.
-                    // Its failed read still matters to a whole-root view of this ancestor.
-                    let hasDescendantExternalFailure = execution.retryFailuresByRoot.contains { root, failures in
-                        !failures.externalFilePaths.isEmpty && root != ancestor && ancestor.contains(root)
+                    // A separately scanned descendant can report failures that the ancestor did not see.
+                    // The descendant's file paths include shared files regardless of retry routing.
+                    let hasDescendantFailures = execution.retryFailuresByRoot.contains { root, failures in
+                        (!failures.filePaths.isEmpty || failures.hasNonAbsenceDiscoveryFailure)
+                            && root != ancestor && ancestor.contains(root)
                     }
-                    hasCleanBlockerView = !hasDirectFailures && !hasDescendantExternalFailure
+                    hasCleanBlockerView = !hasDirectFailures && !hasDescendantFailures
                 } else {
                     hasCleanBlockerView = false
                 }
