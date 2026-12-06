@@ -1301,6 +1301,9 @@ public actor IndexScheduler {
     func hasPendingNestedVerificationForTesting(_ ancestor: String) -> Bool {
         deferredNestedRetries[TraceFileIO.canonicalPath(ancestor)]?.verificationRequested == true
     }
+    func nestedFailureBackoffForTesting(_ ancestor: String) -> Bool? {
+        deferredNestedRetries[TraceFileIO.canonicalPath(ancestor)]?.reconciliationFailed
+    }
     var dormantFilePathsForTesting: Set<String> { dormantBatch?.paths ?? [] }
     var dormantReconciliationPathsForTesting: Set<String> { dormantBatch?.reconciliationPaths ?? [] }
     var retainedOrdinaryReceiptCountForTesting: Int {
@@ -2059,18 +2062,33 @@ public actor IndexScheduler {
                 let previousRetry = deferred
                 let wholeRoot = execution.wholeRootBlockerViews.contains(ancestor)
                 let failures = execution.retryFailuresByRoot[ancestor]
-                let descriptorRetryNotBefore = !selectedAncestors.contains(ancestor)
-                    && failures?.hitDescriptorLimit == true
+                let selected = selectedAncestors.contains(ancestor)
+                let descriptorRetryNotBefore = !selected && failures?.hitDescriptorLimit == true
                     ? clock.now.advanced(by: Self.nestedProbeInterval) : nil
                 deferred.updateOwners(owners, wholeRoot: wholeRoot, descriptorRetryNotBefore: descriptorRetryNotBefore)
-                if selectedAncestors.contains(ancestor) {
+                // Remaining blockers contradict a probe that reported all owners available.
+                let mayClearBackoff = selected ? deferred.verificationScan
+                    : deferred.reconciliationFailed && retainedDeferredRoots.contains(ancestor)
+                let hasCleanBlockerView: Bool
+                if mayClearBackoff, wholeRoot, !owners.isEmpty,
+                   owners.isDisjoint(with: execution.nestedBlockersWithAvailabilityFailures) {
                     let hasDirectFailures = failures.map {
                         !$0.filePaths.isEmpty || !$0.reconciliationPaths.isEmpty || $0.hitDescriptorLimit
                     } ?? false
-                    let hasTransferredFailures = externalFailures.byAncestor[ancestor]?.isEmpty == false
-                    deferred.reconciliationFailed = !deferred.verificationScan || !wholeRoot || owners.isEmpty
-                        || hasDirectFailures || hasTransferredFailures
+                    // Retry routing may assign a shared file to ordinary work or a deeper ancestor.
+                    // Its failed read still matters to a whole-root view of this ancestor.
+                    let hasDescendantExternalFailure = execution.retryFailuresByRoot.contains { root, failures in
+                        !failures.externalFilePaths.isEmpty && root != ancestor && ancestor.contains(root)
+                    }
+                    hasCleanBlockerView = !hasDirectFailures && !hasDescendantExternalFailure
+                } else {
+                    hasCleanBlockerView = false
+                }
+                if selected {
+                    deferred.reconciliationFailed = !hasCleanBlockerView
                     deferred.postpone(from: clock.now)
+                } else if hasCleanBlockerView {
+                    deferred.reconciliationFailed = false
                 }
                 if case let .probing(id) = previousRetry.state, deferred.state != previousRetry.state {
                     nestedProbes[id]?.operation.cancel()
