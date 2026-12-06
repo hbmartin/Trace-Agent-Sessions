@@ -137,9 +137,36 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         )
     }
 
-    func hasCurrentScanPath(_ path: TraceFileIO.CanonicalPath) -> Bool {
+    func hasCurrentScanPath(_ frozen: TraceFileIO.CanonicalPath) -> Bool {
         let resolved = Self.resolveScanURL(url)
-        return resolved.complete && TraceFileIO.canonicalPath(resolved.url.path).comparisonKey == path.comparisonKey
+        guard resolved.complete else { return false }
+        // Compare under the frozen case rule, as mappingContext does. An unmounted
+        // volume's path re-resolves under the boot volume's rule.
+        let current = TraceFileIO.canonicalPath(resolved.url.path)
+        if TraceFileIO.comparisonKey(current.path, caseSensitive: frozen.isCaseSensitive) == frozen.comparisonKey {
+            return true
+        }
+        // A link below a missing ancestor, such as an ejected volume, cannot be read, so the
+        // configured path keeps its alias spelling. That ancestor explains the frozen path's
+        // absence only when it contains it. A repointed link resolves outside it.
+        guard let missing = Self.outermostMissingAncestor(of: resolved.url) else { return false }
+        return TraceFileIO.canonicalPath(missing.path).contains(frozen, caseSensitive: frozen.isCaseSensitive)
+    }
+
+    /// The outermost component of a resolved path that does not exist. A lookup error
+    /// other than absence leaves the path's state unknown.
+    private static func outermostMissingAncestor(of url: URL) -> URL? {
+        var candidate = url.standardized
+        var missing: URL?
+        var info = stat()
+        while lstat(candidate.path, &info) != 0 {
+            guard errno == ENOENT || errno == ENOTDIR else { return nil }
+            missing = candidate
+            let parent = candidate.deletingLastPathComponent()
+            guard parent.path != candidate.path else { break }
+            candidate = parent
+        }
+        return missing
     }
 
     func rootScope(in context: SourceRootPathContext) -> SourceRootScope {

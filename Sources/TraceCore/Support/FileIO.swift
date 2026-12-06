@@ -35,6 +35,20 @@ public enum TraceFileIO {
         public func intersects(_ other: CanonicalPath) -> Bool {
             contains(other) || other.contains(self)
         }
+
+        /// Containment under one case rule. Keys from different volumes can disagree,
+        /// such as a target re-resolved on the boot volume after a case-sensitive
+        /// volume is ejected. String comparison already treats NFC and NFD spellings as equal.
+        func contains(_ other: CanonicalPath, caseSensitive: Bool) -> Bool {
+            func key(_ path: CanonicalPath) -> String {
+                path.isCaseSensitive == caseSensitive
+                    ? path.comparisonKey
+                    : TraceFileIO.comparisonKey(path.path, caseSensitive: caseSensitive)
+            }
+            let base = key(self), candidate = key(other)
+            if base == candidate { return true }
+            return candidate.hasPrefix(base == "/" || base.hasSuffix("/") ? base : base + "/")
+        }
     }
 
     /// Observed leaf identity with only its parent resolved. This is distinct

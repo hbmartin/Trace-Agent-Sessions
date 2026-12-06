@@ -1455,26 +1455,35 @@ public actor IndexCoordinator {
                     uncoveredScopes: [issue.observation.relativeScope], blockingNestedRoots: []))
             }
 
-            // Scan-time availability still protects coverage after a root returns.
-            // Probe timing uses a fresh observation of the link's configured target root.
+            // Scan-time availability still protects coverage after a root returns. Probe timing
+            // needs a configured root containing the link's target that is absent now, still
+            // resolves to its scan path, and was not observed present during this pass. A root
+            // observed present may have held a genuinely broken target before it disappeared.
             var rootAbsenceForBackoff: [String: Bool] = [:]
+            func explainsAbsence(_ root: TraceFileIO.CanonicalPath) -> Bool {
+                if let absent = rootAbsenceForBackoff[root.comparisonKey] { return absent }
+                let ids = mappingContexts.compactMap { id, context in
+                    context.scanPath.comparisonKey == root.comparisonKey ? id : nil
+                }
+                // Scan evidence first, then one lookup, then the configured path's link walk.
+                let absent = !nestedBlockersWithAvailabilityFailures.contains { $0.comparisonKey == root.comparisonKey }
+                    && !ids.contains(where: observedOwnerIDs.contains)
+                    && NestedDirectoryStatus.observe(root.path).isAbsent
+                    && ids.contains { rootsByID[$0]?.hasCurrentScanPath(root) == true }
+                rootAbsenceForBackoff[root.comparisonKey] = absent
+                return absent
+            }
             func reportsAbsence(_ entry: NormalizedDiscoveryFailure) -> Bool {
                 let failure = entry.failure
                 guard failure.pathIssue != .descriptorLimit else { return false }
                 if failure.reportsRootAbsence { return true }
-                guard entry.linkLocation != nil, let target = failure.retryAbsenceTarget,
-                      let root = mappingContexts.values.lazy.map(\.scanPath)
-                        .filter({ $0.contains(target) })
-                        .max(by: { $0.comparisonKey.count < $1.comparisonKey.count }) else { return false }
-                if let absent = rootAbsenceForBackoff[root.comparisonKey] { return absent }
-                let absent = !nestedBlockersWithAvailabilityFailures.contains { $0.comparisonKey == root.comparisonKey }
-                    && mappingContexts.contains { id, context in
-                        context.scanPath.comparisonKey == root.comparisonKey
-                            && rootsByID[id]?.hasCurrentScanPath(root) == true
-                    }
-                    && NestedDirectoryStatus.observe(root.path).isAbsent
-                rootAbsenceForBackoff[root.comparisonKey] = absent
-                return absent
+                guard entry.linkLocation != nil, let target = failure.retryAbsenceTarget else { return false }
+                // Any containing root can explain the target. One that cannot, such as a
+                // deeper root whose link was repointed, must not hide another that can.
+                return mappingContexts.values.contains { context in
+                    context.scanPath.contains(target, caseSensitive: context.scanPath.isCaseSensitive)
+                        && explainsAbsence(context.scanPath)
+                }
             }
 
             var discoveryErrorReplacements: [DiscoveryErrorReplacement] = []

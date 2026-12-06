@@ -11,6 +11,11 @@ public struct ClaudeCodeSource: SessionSource, NestedRootTrackingSource {
         })
     }
 
+    /// Roots already frozen elsewhere, such as with a case rule this volume cannot produce.
+    init(sourceRoots: [SourceRoot]) {
+        roots = SourceRoot.deduplicated(sourceRoots)
+    }
+
     public func discover() throws -> [DiscoveredSourceFile] {
         try discoverFiles(extensions: ["jsonl"]) { sourceFormat(for: $0, agent: agent) }
     }
