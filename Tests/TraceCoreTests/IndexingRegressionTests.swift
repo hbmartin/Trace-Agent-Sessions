@@ -2348,46 +2348,107 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
-    func testDescendantDiscoveryFailurePreservesProbeBackoffUntilCleanCoverage() async throws {
-        let nestedSource = OSAllocatedUnfairLock<ProvenanceRaceSource?>(initialState: nil)
-        let fixture = try await nestedRetryFixture(heldOwners: [0, 1], additionalSource: { _, roots in
-            let nested = roots[2].appendingPathComponent(".nested")
-            let blocked = nested.appendingPathComponent("blocked")
-            try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
-            let source = ProvenanceRaceSource(root: nested)
-            var failure = DiscoveryFailure(agent: source.agent, root: nested, path: blocked.path,
-                message: "Could not open another file", requestedScopePath: blocked.path)
-            failure.pathIssue = .descriptorLimit
-            source.fault.withLock { [failure] in $0 = .additionalFailure(failure) }
-            nestedSource.withLock { $0 = source }
-            return source
-        })
-        let source = try XCTUnwrap(nestedSource.withLock { $0 })
-        try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
-        try await verifyNestedBlockers(fixture)
-        let ancestor = fixture.roots[2].path
-        let retainedBackoff = await fixture.scheduler.nestedFailureBackoffForTesting(ancestor)
-        XCTAssertEqual(retainedBackoff, true, "A scoped descriptor failure in the descendant keeps backoff")
+    func testDescendantDiscoveryFailureHoldsProbeBackoffOnlyForScanFailures() async throws {
+        // Descriptor exhaustion is a scan failure. A non-directory ancestor below the
+        // descendant root reports an absent subtree, which a rescan cannot repair.
+        for pathIssue in [DiscoveryPathIssue.descriptorLimit, .ancestorNotDirectory] {
+            let holdsBackoff = pathIssue == .descriptorLimit
+            let nestedSource = OSAllocatedUnfairLock<ProvenanceRaceSource?>(initialState: nil)
+            let fixture = try await nestedRetryFixture(heldOwners: [0, 1], additionalSource: { _, roots in
+                let nested = roots[2].appendingPathComponent(".nested")
+                let blocked = nested.appendingPathComponent("blocked")
+                try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+                let source = ProvenanceRaceSource(root: nested)
+                var failure = DiscoveryFailure(agent: source.agent, root: nested, path: blocked.path,
+                    message: holdsBackoff ? "Could not open another file" : "A parent of the path is not a directory",
+                    requestedScopePath: blocked.path)
+                failure.pathIssue = pathIssue
+                source.fault.withLock { [failure] in $0 = .additionalFailure(failure) }
+                nestedSource.withLock { $0 = source }
+                return source
+            })
+            let source = try XCTUnwrap(nestedSource.withLock { $0 })
+            try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
+            try await verifyNestedBlockers(fixture)
+            let ancestor = fixture.roots[2].path
+            let retainedBackoff = await fixture.scheduler.nestedFailureBackoffForTesting(ancestor)
+            XCTAssertEqual(retainedBackoff, holdsBackoff, "\(pathIssue) in the descendant")
 
-        fixture.probes.releaseAll()
-        try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
-        await fixture.sendEvent(for: 2)
-        let armedDelay = await fixture.scheduler.armedRetryDelayForTesting
-        let delayedProbe = try XCTUnwrap(armedDelay)
-        XCTAssertGreaterThan(delayedProbe, .seconds(9))
+            fixture.probes.releaseAll()
+            try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
+            await fixture.sendEvent(for: 2)
+            let armedDelay = await fixture.scheduler.armedRetryDelayForTesting
+            let delayedProbe = try XCTUnwrap(armedDelay)
+            source.fault.withLock { $0 = .none }
+            if holdsBackoff {
+                XCTAssertGreaterThan(delayedProbe, .seconds(9))
+                await fixture.scheduler.request(reconciliationPaths: [ancestor])
+                await fixture.scheduler.waitUntilIdle()
+                let clearedBackoff = await fixture.scheduler.nestedFailureBackoffForTesting(ancestor)
+                XCTAssertEqual(clearedBackoff, false)
+                XCTAssertTrue(fixture.published(2).isEmpty)
+            } else {
+                XCTAssertLessThanOrEqual(delayedProbe, .seconds(5), "A matching event advances the probe")
+            }
 
-        source.fault.withLock { $0 = .none }
-        await fixture.scheduler.request(reconciliationPaths: [ancestor])
-        await fixture.scheduler.waitUntilIdle()
-        let clearedBackoff = await fixture.scheduler.nestedFailureBackoffForTesting(ancestor)
-        XCTAssertEqual(clearedBackoff, false)
-        XCTAssertTrue(fixture.published(2).isEmpty)
+            try fixture.restoreOwner(2)
+            await fixture.sendEvent(for: 2)
+            await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
+            try await waitForCondition { fixture.published(2) == [42] }
+            try await finishNestedRetryFixture(fixture, probes: 3)
+        }
+    }
 
-        try fixture.restoreOwner(2)
-        await fixture.sendEvent(for: 2)
-        await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
-        try await waitForCondition { fixture.published(2) == [42] }
-        try await finishNestedRetryFixture(fixture, probes: 3)
+    func testDescendantLinkIntoAbsentOwnerDoesNotHoldProbeBackoff() async throws {
+        for targetInsideOwner in [true, false] {
+            let contents = Data(line(2).utf8)
+            let target = OSAllocatedUnfairLock<URL?>(initialState: nil)
+            let fixture = try await nestedRetryFixture(heldOwners: [0, 1], additionalSource: { parent, roots in
+                let descendant = roots[2].appendingPathComponent(".nested")
+                let destination = targetInsideOwner
+                    ? roots[2].appendingPathComponent("owner").appendingPathComponent("session.jsonl")
+                    : parent.appendingPathComponent("missing").appendingPathComponent("session.jsonl")
+                try FileManager.default.createDirectory(at: descendant, withIntermediateDirectories: true)
+                try FileManager.default.createSymbolicLink(at: descendant.appendingPathComponent("link.jsonl"),
+                    withDestinationURL: destination)
+                target.withLock { $0 = destination }
+                // The outer walk excludes this hidden path. Its configured root alone reports the link.
+                return ClaudeCodeSource(roots: [descendant])
+            })
+            defer { fixture.probes.releaseAll() }
+            let destination = try XCTUnwrap(target.withLock { $0 })
+            try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
+            try await verifyNestedBlockers(fixture)
+            let backoff = await fixture.scheduler.nestedFailureBackoffForTesting(fixture.roots[2].path)
+            XCTAssertEqual(backoff, !targetInsideOwner,
+                targetInsideOwner ? "The absent owner explains the link failure" : "A broken link keeps backoff")
+
+            fixture.probes.releaseAll()
+            try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
+            await fixture.sendEvent(for: 2)
+            let armedDelay = await fixture.scheduler.armedRetryDelayForTesting
+            let delayedProbe = try XCTUnwrap(armedDelay)
+            if targetInsideOwner {
+                XCTAssertLessThanOrEqual(delayedProbe, .seconds(5), "A matching event advances the probe")
+            } else {
+                XCTAssertGreaterThan(delayedProbe, .seconds(9))
+            }
+
+            try fixture.restoreOwner(2)
+            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try contents.write(to: destination)
+            await fixture.sendEvent(for: 2)
+            await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
+            await fixture.evaluateDueWork()
+            if !targetInsideOwner {
+                XCTAssertFalse(fixture.probes.paths.contains(fixture.ownerPaths[2]), "Backoff delays the probe")
+                XCTAssertTrue(fixture.published(2).isEmpty)
+                await fixture.clock.advance(by: .seconds(5))
+            }
+            try await waitForCondition { fixture.published(2) == [42] }
+            try await finishNestedRetryFixture(fixture, probes: 3)
+        }
     }
 
     func testOwnerDisappearancePreservesObservedDescriptorExhaustion() async throws {

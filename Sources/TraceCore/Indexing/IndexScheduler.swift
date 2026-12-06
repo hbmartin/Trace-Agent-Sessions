@@ -1169,6 +1169,8 @@ public actor IndexScheduler {
         /// The ready or running scan was requested because probe capacity
         /// stayed held, not because a probe found the owners available.
         var verificationScan = false
+        /// A covering scan found failures other than absent owners. Matching
+        /// events then wait for the backoff probe instead of advancing it.
         var reconciliationFailed = false
         private(set) var ownerRevision: UInt64 = 0
 
@@ -2075,7 +2077,10 @@ public actor IndexScheduler {
                     let hasDirectFailures = failures.map {
                         !$0.filePaths.isEmpty || !$0.reconciliationPaths.isEmpty || $0.hitDescriptorLimit
                     } ?? false
-                    // A separately scanned descendant can report failures that the ancestor did not see.
+                    // The ancestor's retry reconciles its whole path for every source, so separately scanned
+                    // descendants belong to this view: another agent's root, or a hidden root that the
+                    // ancestor's own walk skips. Their lasting failures keep event probes on backoff until a
+                    // clean covering scan, as the ancestor's own failures do. Absence alone does not count.
                     // The descendant's file paths include shared files regardless of retry routing.
                     let hasDescendantFailures = execution.retryFailuresByRoot.contains { root, failures in
                         (!failures.filePaths.isEmpty || failures.hasNonAbsenceDiscoveryFailure)

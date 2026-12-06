@@ -902,6 +902,7 @@ public actor IndexCoordinator {
         var reconciliationPaths: Set<String> = []
         var descriptorLimitedFiles: Set<String> = []
         var descriptorLimitedScopes: Set<String> = []
+        /// A discovery failure that the absence of a path or a configured root does not explain.
         var hasNonAbsenceDiscoveryFailure = false
 
         var hitDescriptorLimit: Bool {
@@ -1454,6 +1455,18 @@ public actor IndexCoordinator {
                     uncoveredScopes: [issue.observation.relativeScope], blockingNestedRoots: []))
             }
 
+            // Absence explains a failure that a rescan cannot repair before the path returns:
+            // an absent subtree, or a link into a configured root that is currently absent.
+            // Descriptor pressure or a read error on that root still counts as a scan failure.
+            let absentRootPaths = Set(unavailableRoots.values.joined())
+                .subtracting(nestedBlockersWithAvailabilityFailures)
+            func reportsAbsence(_ failure: DiscoveryFailure) -> Bool {
+                guard failure.pathIssue != .descriptorLimit else { return false }
+                if failure.reportsRootAbsence { return true }
+                guard case let .fileLink(target?, state) = failure.evidence, state != .nonRegular else { return false }
+                return absentRootPaths.contains { $0.contains(target) }
+            }
+
             var discoveryErrorReplacements: [DiscoveryErrorReplacement] = []
             var attemptsByRootID: [Int64: RootDiscoveryAttempt] = [:]
             var requiringFullReconciliation: Set<Int64> = []
@@ -1511,7 +1524,7 @@ public actor IndexCoordinator {
                     status.failedFiles += 1
                     status.failedReconciliationPaths.insert(failedScope.path)
                     retryFailuresByRoot[ancestor, default: .init()].reconciliationPaths.insert(failedScope.path)
-                    if !entry.relativeScope.isRoot || !failure.reportsRootAbsence || failure.pathIssue == .descriptorLimit {
+                    if !reportsAbsence(failure) {
                         retryFailuresByRoot[ancestor, default: .init()].hasNonAbsenceDiscoveryFailure = true
                     }
                     if firstDiscoveryError == nil { firstDiscoveryError = failure.message }
