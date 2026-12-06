@@ -1255,6 +1255,7 @@ public actor IndexScheduler {
     #if DEBUG
     private(set) var nestedAvailabilityProbeCountForTesting = 0
     private(set) var armedRetryDelayForTesting: Duration?
+    private var scheduledRetryWorkerStartForTesting: (@Sendable () async -> Void)?
     private var nestedDirectoryProbeForTesting: (@Sendable (String) -> Bool)?
     private var nestedProbeHandledForTesting: (@Sendable () -> Void)?
     func setNestedDirectoryProbeForTesting(_ probe: @escaping @Sendable (String) -> Bool) {
@@ -1262,6 +1263,9 @@ public actor IndexScheduler {
     }
     func setNestedProbeHandledForTesting(_ hook: @escaping @Sendable () -> Void) {
         nestedProbeHandledForTesting = hook
+    }
+    func setScheduledRetryWorkerStartForTesting(_ hook: @escaping @Sendable () async -> Void) {
+        scheduledRetryWorkerStartForTesting = hook
     }
     private var checkpointPermitEnrollmentHookForTesting: (@Sendable () async -> Void)?
     func setCheckpointPermitEnrollmentHookForTesting(_ hook: (@Sendable () async -> Void)?) { checkpointPermitEnrollmentHookForTesting = hook }
@@ -1656,7 +1660,13 @@ public actor IndexScheduler {
     }
 
     private func drain() async {
-        defer { worker = nil }
+        defer {
+            worker = nil
+            // A remote probe can free a slot between the retry wake and dispatch.
+            if retryTask == nil, !stopping, !waitingRetries.isEmpty || !deferredNestedRetries.isEmpty {
+                scheduleRetry()
+            }
+        }
         while !stopping && (hasPendingWork || !pendingOrdinaryReceipts.isEmpty || (checkpointLedger.isDrainOwner(installationID) && checkpointLedger.needsInitialization) || ordinaryRecovery != nil || readyRetryIndex != nil
             || hasRunnableNestedRetry
             || (checkpointLedger.isDrainOwner(installationID) && (checkpointLedger.hasReadyProofs || hasPendingPausedCheckpointNotice))) {
@@ -2049,12 +2059,12 @@ public actor IndexScheduler {
                     ? clock.now.advanced(by: Self.nestedProbeInterval) : nil
                 deferred.updateOwners(owners, wholeRoot: wholeRoot, descriptorRetryNotBefore: descriptorRetryNotBefore)
                 if selectedAncestors.contains(ancestor) {
-                    let hasOtherFailures = failures.map {
+                    let hasDirectFailures = failures.map {
                         !$0.filePaths.isEmpty || !$0.reconciliationPaths.isEmpty || $0.hitDescriptorLimit
                     } ?? false
-                    if !deferred.verificationScan || !wholeRoot || owners.isEmpty || hasOtherFailures {
-                        deferred.reconciliationFailed = true
-                    }
+                    let hasTransferredFailures = externalFailures.byAncestor[ancestor]?.isEmpty == false
+                    deferred.reconciliationFailed = !deferred.verificationScan || !wholeRoot || owners.isEmpty
+                        || hasDirectFailures || hasTransferredFailures
                     deferred.postpone(from: clock.now)
                 }
                 if case let .probing(id) = previousState, deferred.state != previousState {
@@ -2589,7 +2599,14 @@ public actor IndexScheduler {
             scheduleRetry()
             return
         }
-        if worker == nil { worker = Task { await drain() } }
+        if worker == nil {
+            worker = Task {
+                #if DEBUG
+                await scheduledRetryWorkerStartForTesting?()
+                #endif
+                await drain()
+            }
+        }
     }
 
     private func cancelScheduledRetry() {

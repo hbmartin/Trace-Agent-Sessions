@@ -2053,13 +2053,7 @@ final class IndexingRegressionTests: XCTestCase {
         let fixture = try await nestedRetryFixture(heldOwners: [0, 1], faultingRoot: 2)
         defer { fixture.probes.releaseAll() }
         try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
-        let source = try XCTUnwrap(fixture.faultingSource)
-        let sibling = fixture.roots[2].appendingPathComponent("sibling")
-        try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
-        var failure = DiscoveryFailure(agent: source.agent, root: fixture.roots[2], path: sibling.path,
-            message: "Could not open another file", requestedScopePath: sibling.path)
-        failure.pathIssue = .descriptorLimit
-        source.fault.withLock { [failure] in $0 = .additionalFailure(failure) }
+        let source = try injectNestedDescriptorLimit(fixture)
         try await verifyNestedBlockers(fixture)
         fixture.probes.releaseAll()
         try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
@@ -2075,6 +2069,83 @@ final class IndexingRegressionTests: XCTestCase {
         await fixture.clock.advance(by: .seconds(5))
         try await waitForCondition { fixture.published(2) == [42] }
         try await finishNestedRetryFixture(fixture, probes: 3)
+    }
+
+    func testBlockerOnlyVerificationRestoresEventProbeAdvancementAfterFailure() async throws {
+        let fixture = try await nestedRetryFixture(heldOwners: [0, 1], faultingRoot: 2)
+        defer { fixture.probes.releaseAll() }
+        try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
+        let source = try injectNestedDescriptorLimit(fixture)
+        try await verifyNestedBlockers(fixture)
+        let failedScanCount = fixture.wholeScans(2)
+
+        source.fault.withLock { $0 = .none }
+        await fixture.sendEvent(for: 2)
+        await fixture.clock.advance(by: .seconds(10) + .nanoseconds(1))
+        try await waitForCondition { fixture.wholeScans(2) == failedScanCount + 1 }
+        await fixture.scheduler.waitUntilIdle()
+        XCTAssertTrue(fixture.published(2).isEmpty)
+
+        fixture.probes.releaseAll()
+        try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
+        try fixture.restoreOwner(2)
+        await fixture.sendEvent(for: 2)
+        await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
+        await fixture.evaluateDueWork()
+        XCTAssertTrue(fixture.probes.paths.contains(fixture.ownerPaths[2]), "A clean verification re-enables the earlier probe")
+        try await waitForCondition { fixture.published(2) == [42] }
+        try await finishNestedRetryFixture(fixture, probes: 3)
+    }
+
+    func testVerificationWithTransferredExternalFailurePreservesProbeBackoff() async throws {
+        let failures = MutableFailureSelection(["external.jsonl"])
+        let failedReads = OSAllocatedUnfairLock(initialState: 0)
+        let contents = Data(line(2).utf8)
+        let fixture = try await nestedRetryFixture(heldOwners: [0, 1], additionalSource: { parent, roots in
+            let descendant = roots[2].appendingPathComponent(".external-links")
+            let external = parent.appendingPathComponent("external.jsonl")
+            try FileManager.default.createDirectory(at: descendant, withIntermediateDirectories: true)
+            try contents.write(to: external)
+            try FileManager.default.createSymbolicLink(at: descendant.appendingPathComponent("link.jsonl"),
+                withDestinationURL: external)
+            // The outer walk excludes this hidden path. Its configured root alone owns the link.
+            return MutableSelectiveReadFailureSource(base: .init(roots: [descendant]), failures: failures, readError: {
+                failedReads.withLock { $0 += 1 }
+                return POSIXError(.EIO)
+            })
+        })
+        defer { fixture.probes.releaseAll() }
+        try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
+        XCTAssertEqual(failedReads.withLock { $0 }, 0)
+        try await verifyNestedBlockers(fixture)
+        XCTAssertEqual(failedReads.withLock { $0 }, 1)
+        let failedScanCount = fixture.wholeScans(2)
+
+        fixture.probes.releaseAll()
+        try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
+        try fixture.restoreOwner(2)
+        await fixture.sendEvent(for: 2)
+        await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
+        await fixture.evaluateDueWork()
+        XCTAssertFalse(fixture.probes.paths.contains(fixture.ownerPaths[2]), "A transferred failure preserves probe backoff")
+        XCTAssertEqual(fixture.wholeScans(2), failedScanCount)
+        XCTAssertTrue(fixture.published(2).isEmpty)
+
+        failures.replace(with: [])
+        await fixture.clock.advance(by: .seconds(5))
+        try await waitForCondition { fixture.published(2) == [42] }
+        try await finishNestedRetryFixture(fixture, probes: 3)
+    }
+
+    private func injectNestedDescriptorLimit(_ fixture: NestedRetryFixture) throws -> ProvenanceRaceSource {
+        let source = try XCTUnwrap(fixture.faultingSource)
+        let sibling = fixture.roots[2].appendingPathComponent("sibling")
+        try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
+        var failure = DiscoveryFailure(agent: source.agent, root: fixture.roots[2], path: sibling.path,
+            message: "Could not open another file", requestedScopePath: sibling.path)
+        failure.pathIssue = .descriptorLimit
+        source.fault.withLock { [failure] in $0 = .additionalFailure(failure) }
+        return source
     }
 
     func testMatchingEventVerifiesAfterSingleProbeOutlivesInterval() async throws {
@@ -2126,6 +2197,54 @@ final class IndexingRegressionTests: XCTestCase {
         try await finishNestedRetryFixture(fixture, probes: 4)
     }
 
+    func testRemoteProbeReleaseAfterRetryWakeRearmsVerification() async throws {
+        let fixture = try await nestedRetryFixture(names: ["a", "b", "c", "d"], heldOwners: [2, 3])
+        let retired = IndexScheduler(coordinator: fixture.coordinator, scope: .proseOnly, progress: { _ in }, clock: fixture.clock)
+        let retiredProbes = NestedProbeGate(heldPaths: Set(fixture.ownerPaths.prefix(2)))
+        defer {
+            retiredProbes.releaseAll()
+            fixture.probes.releaseAll()
+        }
+        let workerStart = BatchLatch()
+        defer { Task { await workerStart.release() } }
+        await retiredProbes.install(on: retired)
+        await fixture.probes.install(on: fixture.scheduler, reportUnavailableOnFirstProbeOf: fixture.ownerPaths[2])
+        await retired.request(reconciliationPaths: Set(fixture.owners.prefix(2).map(\.path)))
+        await retired.waitUntilIdle()
+        await fixture.deferOwners([2], checkpoints: [2])
+        // The first local check misses at t=5, setting the verification floor to t=15.
+        await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { retiredProbes.paths.count == 2 && fixture.probes.handled.withLock { $0 } == 1 }
+        await retired.stop()
+
+        await fixture.clock.advance(by: .seconds(1))
+        await fixture.deferOwners([3])
+        await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { fixture.probes.paths.contains(fixture.ownerPaths[3]) }
+        // The matching event admits the target early at t=11, filling the process.
+        await fixture.sendEvent(for: 2)
+        try await waitForCondition { fixture.probes.paths.filter { $0 == fixture.ownerPaths[2] }.count == 2 }
+        try fixture.restoreOwner(2)
+        await fixture.scheduler.setScheduledRetryWorkerStartForTesting { await workerStart.pauseOnce() }
+        await fixture.clock.advance(by: .seconds(4))
+        try await workerStart.waitForPause()
+
+        // Release capacity after the timer starts a worker, before that worker sees its first due action.
+        retiredProbes.releaseAll()
+        try await waitForCondition { retiredProbes.handled.withLock { $0 } == 2 }
+        await workerStart.release()
+        await fixture.scheduler.waitUntilIdle()
+        let armedDelay = await fixture.scheduler.armedRetryDelayForTesting
+        XCTAssertEqual(armedDelay, .seconds(1))
+        XCTAssertTrue(fixture.published(2).isEmpty)
+
+        await fixture.clock.advance(by: .seconds(1) + .nanoseconds(1))
+        try await waitForCondition { fixture.published(2) == [42] }
+        XCTAssertEqual(fixture.probes.handled.withLock { $0 }, 1)
+        try await finishNestedRetryFixture(fixture, probes: 3)
+        XCTAssertEqual(fixture.published(2), [42])
+    }
+
     private func holdNestedProbesThroughStall(_ fixture: NestedRetryFixture, checkpoints: [Int] = []) async throws {
         await fixture.deferOwners([0, 1, 2], checkpoints: checkpoints)
         await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
@@ -2148,7 +2267,8 @@ final class IndexingRegressionTests: XCTestCase {
         try await fixture.clock.checkSuspension()
     }
 
-    private func nestedRetryFixture(names: [String] = ["a", "b", "c"], heldOwners: Set<Int>, faultingRoot: Int? = nil)
+    private func nestedRetryFixture(names: [String] = ["a", "b", "c"], heldOwners: Set<Int>, faultingRoot: Int? = nil,
+                                    additionalSource: ((URL, [URL]) throws -> any SessionSource)? = nil)
         async throws -> NestedRetryFixture {
         let parent = try directory()
         let roots = names.map { parent.appendingPathComponent($0) }
@@ -2162,6 +2282,7 @@ final class IndexingRegressionTests: XCTestCase {
         let regularRoots = roots.indices.filter { $0 != faultingRoot }.map { roots[$0] }
         var sources: [any SessionSource] = [ClaudeCodeSource(roots: regularRoots + owners)]
         if let faultingSource { sources.append(faultingSource) }
+        if let additionalSource { sources.append(try additionalSource(parent, roots)) }
 
         let clock = TestClock<Duration>()
         let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
@@ -12717,9 +12838,13 @@ private final class NestedProbeGate: Sendable {
 
     var paths: [String] { observed.withLock { $0 } }
 
-    func install(on scheduler: IndexScheduler) async {
+    func install(on scheduler: IndexScheduler, reportUnavailableOnFirstProbeOf firstUnavailableOwner: String? = nil) async {
         await scheduler.setNestedDirectoryProbeForTesting { path in
-            self.observed.withLock { $0.append(path) }
+            let reportUnavailable = self.observed.withLock { paths in
+                defer { paths.append(path) }
+                return path == firstUnavailableOwner && !paths.contains(path)
+            }
+            if reportUnavailable { return false }
             if self.heldPaths.contains(path), self.holding.withLock({ $0 }) {
                 _ = self.release.wait(timeout: .now() + 20)
             }
