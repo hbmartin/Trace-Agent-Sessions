@@ -2470,9 +2470,7 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertTrue(fixture.published(2).isEmpty)
         await fixture.clock.advance(by: .seconds(15))
         try await waitForCondition { fixture.published(2) == [42] }
-        try await waitForCondition { targetProbe.handled.withLock { $0 } >= 2 }
-        await fixture.scheduler.stop()
-        try await fixture.clock.checkSuspension()
+        try await finishNestedRetryFixture(fixture, probes: 2, gate: targetProbe)
     }
 
     func testMixedProcessSaturationVerifiesWaitingAndRunningAncestors() async throws {
@@ -2565,11 +2563,21 @@ final class IndexingRegressionTests: XCTestCase {
         await fixture.scheduler.waitUntilIdle()
     }
 
-    private func finishNestedRetryFixture(_ fixture: NestedRetryFixture, probes: Int) async throws {
-        fixture.probes.releaseAll()
-        try await waitForCondition { fixture.probes.handled.withLock { $0 } >= probes }
-        try await Self.stopAndDrainNestedProbeScheduler(fixture.scheduler, gate: fixture.probes)
-        try await fixture.clock.checkSuspension()
+    private func finishNestedRetryFixture(_ fixture: NestedRetryFixture, probes: Int,
+                                          gate: NestedProbeGate? = nil) async throws {
+        let gate = gate ?? fixture.probes
+        gate.releaseAll()
+        try await waitForCondition { gate.handled.withLock { $0 } >= probes }
+        try await Self.stopAndDrainNestedProbeScheduler(fixture.scheduler, gate: gate)
+        // A canceled retry sleep removes itself from the clock asynchronously.
+        try await waitForCondition {
+            do {
+                try await fixture.clock.checkSuspension()
+                return true
+            } catch is TestClock<Duration>.SuspensionError {
+                return false
+            }
+        }
     }
 
     private static func stopAndDrainNestedProbeScheduler(_ scheduler: IndexScheduler, gate: NestedProbeGate) async throws {
