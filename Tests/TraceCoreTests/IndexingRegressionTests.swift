@@ -2272,6 +2272,7 @@ final class IndexingRegressionTests: XCTestCase {
 
             await fixture.clock.advance(by: .seconds(1))
             if sendFreshEvent { await fixture.sendEvent(for: 0) }
+            XCTAssertEqual(fixture.probes.handled.withLock { $0 }, 0, "The test must release the negative result")
             try fixture.restoreOwner(0)
             fixture.probes.releaseAll()
             try await waitForCondition { fixture.probes.handled.withLock { $0 } == 1 }
@@ -2314,6 +2315,7 @@ final class IndexingRegressionTests: XCTestCase {
         try await waitForCondition { targetProbe.paths == [fixture.ownerPaths[2]] }
         await fixture.clock.advance(by: .seconds(1))
         await fixture.sendEvent(for: 2)
+        XCTAssertEqual(targetProbe.handled.withLock { $0 }, 0, "The test must release the negative result")
         try fixture.restoreOwner(2)
         targetProbe.releaseAll()
         try await waitForCondition { targetProbe.handled.withLock { $0 } == 1 }
@@ -13004,7 +13006,9 @@ private final class NestedProbeGate: Sendable {
             }
             if reportUnavailable && !holdFirstUnavailable { return false }
             if self.heldPaths.contains(path), self.holding.withLock({ $0 }) {
-                _ = self.release.wait(timeout: .now() + 20)
+                // The event test must release the negative result. Its wait spans a real scan.
+                let timeout: DispatchTimeInterval = .seconds(reportUnavailable ? 120 : 20)
+                _ = self.release.wait(timeout: .now() + timeout)
             }
             return !reportUnavailable && NestedDirectoryStatus.observe(path).isDirectory
         }
