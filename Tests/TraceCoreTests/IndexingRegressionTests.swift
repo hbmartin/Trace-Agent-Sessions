@@ -2478,7 +2478,7 @@ final class IndexingRegressionTests: XCTestCase {
                     return source
                 case .caseSensitiveOwner:
                     // The root was frozen while its case-sensitive volume was mounted.
-                    return ConfiguredRootsSource(roots: [
+                    return ClaudeCodeSource(sourceRoots: [
                         SourceRoot(agent: .claudeCode, url: descendant, isDefault: false),
                         SourceRoot(agent: .claudeCode, url: targetRoot, isDefault: false,
                             frozenScanURL: targetRoot, frozenCaseSensitive: true),
@@ -12788,38 +12788,6 @@ private struct FrozenRootDiscoverySource: SessionSource {
         fileURL: URL, format: SourceFormat, locator: RecordLocator
     ) throws -> HydratedMessage {
         throw SessionSourceError.unsupportedLocator
-    }
-}
-
-/// A Claude source over prebuilt roots, such as one frozen with a case rule this volume cannot produce.
-private struct ConfiguredRootsSource: SessionSource, NestedRootTrackingSource {
-    let roots: [SourceRoot]
-    private let base = ClaudeCodeSource(roots: [])
-    var agent: AgentKind { base.agent }
-    var supportsFileScopedDiscovery: Bool { base.supportsFileScopedDiscovery }
-
-    func discover() throws -> [DiscoveredSourceFile] {
-        try discoverFiles(extensions: ["jsonl"]) { sourceFormat(for: $0, agent: agent) }
-    }
-    func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult {
-        try discoverResult(scopedTo: paths, tracking: nil)
-    }
-    func discoverResult(scopedTo paths: Set<String>?, tracking: NestedRootTracking?) throws -> DiscoveryResult {
-        try discoverFilesResult(extensions: ["jsonl"], scopedTo: paths, tracking: tracking) {
-            sourceFormat(for: $0, agent: agent)
-        }
-    }
-    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> {
-        base.records(in: file, from: offset, through: boundary)
-    }
-    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialSessionID: String?) -> AsyncThrowingStream<ParsedRecord, Error> {
-        base.records(in: file, from: offset, through: boundary, initialSessionID: initialSessionID)
-    }
-    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialContext: SourceReadContext) -> AsyncThrowingStream<ParsedRecord, Error> {
-        base.records(in: file, from: offset, through: boundary, initialContext: initialContext)
-    }
-    func hydrate(fileURL: URL, format: SourceFormat, locator: RecordLocator) throws -> HydratedMessage {
-        try base.hydrate(fileURL: fileURL, format: format, locator: locator)
     }
 }
 
