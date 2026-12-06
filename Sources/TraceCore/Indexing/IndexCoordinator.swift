@@ -343,13 +343,8 @@ public actor IndexCoordinator {
     }
 
     private static func nestedAvailabilityIssue(
-        before: NestedDirectoryStatus, after: NestedDirectoryStatus, visit: NestedRootVisit?
+        statuses: [NestedDirectoryStatus], visit: NestedRootVisit?
     ) -> (kind: DiscoveryFailure.Kind, message: String, pathIssue: DiscoveryPathIssue?)? {
-        var statuses = [before, after]
-        if case let .observed(observation) = visit {
-            if let status = observation.status { statuses.append(status) }
-            if observation.descriptorExhausted { statuses.append(.descriptorLimit) }
-        }
         if statuses.contains(.notDirectory) {
             return (.unreadable, "The configured source root is not a directory", nil)
         }
@@ -907,6 +902,7 @@ public actor IndexCoordinator {
         var reconciliationPaths: Set<String> = []
         var descriptorLimitedFiles: Set<String> = []
         var descriptorLimitedScopes: Set<String> = []
+        var hasNonAbsenceDiscoveryFailure = false
 
         var hitDescriptorLimit: Bool {
             !descriptorLimitedFiles.isEmpty || !descriptorLimitedScopes.isEmpty
@@ -1144,6 +1140,9 @@ public actor IndexCoordinator {
                 var failure = DiscoveryFailure(agent: root.agent, root: root.url, path: scope.scanPath.path,
                     message: message, kind: kind, requestedScope: scope)
                 failure.pathIssue = pathIssue
+                if pathIssue == .descriptorLimit {
+                    nestedBlockersWithAvailabilityFailures.insert(scope.scanPath)
+                }
                 let issue = RootAvailabilityFailure(observation: .init(failure: failure, scope: scope), reported: reported)
                 if unavailableOwners[root.id].map({ $0.priority >= issue.priority }) != true {
                     unavailableOwners[root.id] = issue
@@ -1154,13 +1153,17 @@ public actor IndexCoordinator {
                 _ owner: NestedOwner, before: NestedDirectoryStatus, after: NestedDirectoryStatus,
                 visit: NestedRootVisit?
             ) {
-                let id = owner.root.id
-                if before.isDirectory || after.isDirectory {
-                    observedOwnerIDs.insert(id)
-                } else if case let .observed(observation) = visit, observation.status?.isDirectory == true {
-                    observedOwnerIDs.insert(id)
+                var statuses = [before, after]
+                if case let .observed(observation) = visit {
+                    if let status = observation.status { statuses.append(status) }
+                    if observation.descriptorExhausted { statuses.append(.descriptorLimit) }
                 }
-                if let issue = Self.nestedAvailabilityIssue(before: before, after: after, visit: visit) {
+                if statuses.contains(where: \.isDirectory) { observedOwnerIDs.insert(owner.root.id) }
+                // A later absence can determine the diagnostic while discovery still observed descriptor pressure.
+                if statuses.contains(.descriptorLimit) {
+                    nestedBlockersWithAvailabilityFailures.insert(owner.context.scanPath)
+                }
+                if let issue = Self.nestedAvailabilityIssue(statuses: statuses, visit: visit) {
                     recordUnavailable(root: owner.root, context: owner.context,
                         kind: issue.kind, message: issue.message, reported: false, pathIssue: issue.pathIssue)
                 }
@@ -1414,7 +1417,7 @@ public actor IndexCoordinator {
                     absentOptionalPaths[owner.agent, default: []].insert(context.scanPath)
                 } else if let failure {
                     unavailableRoots[owner.agent, default: []].insert(context.scanPath)
-                    if !failure.reportsRootAbsence || failure.pathIssue == .descriptorLimit {
+                    if !failure.reportsRootAbsence {
                         nestedBlockersWithAvailabilityFailures.insert(context.scanPath)
                     }
                 }
@@ -1508,6 +1511,9 @@ public actor IndexCoordinator {
                     status.failedFiles += 1
                     status.failedReconciliationPaths.insert(failedScope.path)
                     retryFailuresByRoot[ancestor, default: .init()].reconciliationPaths.insert(failedScope.path)
+                    if !entry.relativeScope.isRoot || !failure.reportsRootAbsence || failure.pathIssue == .descriptorLimit {
+                        retryFailuresByRoot[ancestor, default: .init()].hasNonAbsenceDiscoveryFailure = true
+                    }
                     if firstDiscoveryError == nil { firstDiscoveryError = failure.message }
                     status.error = firstFileError ?? firstDiscoveryError
                 }
