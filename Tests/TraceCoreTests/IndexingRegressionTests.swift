@@ -2402,18 +2402,20 @@ final class IndexingRegressionTests: XCTestCase {
     func testDescendantLinkBackoffRequiresCurrentConfiguredRootAbsence() async throws {
         enum LinkTarget: CaseIterable {
             case absentOwner, unconfigured, presentOwner, returningOwner, absentDefault, blockedOwner
+            case unmountedAliasOwner, staleNestedOwner, caseSensitiveOwner, scannedPresentOwner
 
             var keepsBackoff: Bool {
                 switch self {
-                case .unconfigured, .presentOwner, .returningOwner: true
-                case .absentOwner, .absentDefault, .blockedOwner: false
+                case .unconfigured, .presentOwner, .returningOwner, .scannedPresentOwner: true
+                case .absentOwner, .absentDefault, .blockedOwner, .unmountedAliasOwner, .staleNestedOwner,
+                     .caseSensitiveOwner: false
                 }
             }
         }
 
         for scenario in LinkTarget.allCases {
             let target = OSAllocatedUnfairLock<URL?>(initialState: nil)
-            let returningSource = OSAllocatedUnfairLock<ProvenanceRaceSource?>(initialState: nil)
+            let racingSource = OSAllocatedUnfairLock<ProvenanceRaceSource?>(initialState: nil)
             let fixture = try await nestedRetryFixture(heldOwners: [0, 1], additionalSource: { parent, roots in
                 let ancestor = roots[2]
                 let descendant = ancestor.appendingPathComponent(".nested")
@@ -2421,12 +2423,18 @@ final class IndexingRegressionTests: XCTestCase {
                 switch scenario {
                 case .absentOwner: targetRoot = ancestor.appendingPathComponent("owner")
                 case .unconfigured: targetRoot = parent.appendingPathComponent("missing")
-                case .presentOwner, .returningOwner: targetRoot = ancestor.appendingPathComponent("other-owner")
+                case .presentOwner, .returningOwner, .scannedPresentOwner:
+                    targetRoot = ancestor.appendingPathComponent("other-owner")
                 case .absentDefault: targetRoot = ancestor.appendingPathComponent(".default-owner")
                 case .blockedOwner: targetRoot = ancestor.appendingPathComponent("blocked/other-owner")
+                case .unmountedAliasOwner: targetRoot = ancestor.appendingPathComponent("volume/real/owner")
+                case .staleNestedOwner: targetRoot = ancestor.appendingPathComponent("outer-owner/v1")
+                case .caseSensitiveOwner:
+                    targetRoot = URL(fileURLWithPath: TraceFileIO.canonicalPath(
+                        ancestor.appendingPathComponent("Case-Sensitive-Owner").path).path)
                 }
                 try FileManager.default.createDirectory(at: descendant, withIntermediateDirectories: true)
-                if scenario == .presentOwner {
+                if scenario == .presentOwner || scenario == .scannedPresentOwner || scenario == .unmountedAliasOwner {
                     try FileManager.default.createDirectory(at: targetRoot, withIntermediateDirectories: true)
                 }
                 if scenario == .blockedOwner {
@@ -2446,8 +2454,35 @@ final class IndexingRegressionTests: XCTestCase {
                     return ClaudeCodeSource(roots: [descendant, targetRoot])
                 case .returningOwner:
                     let source = ProvenanceRaceSource(root: descendant, nestedRoots: [targetRoot])
-                    returningSource.withLock { $0 = source }
+                    racingSource.withLock { $0 = source }
                     return source
+                case .scannedPresentOwner:
+                    let source = ProvenanceRaceSource(root: descendant, nestedRoots: [targetRoot])
+                    racingSource.withLock { $0 = source }
+                    return source
+                case .unmountedAliasOwner:
+                    // The root is configured through a link on a volume that is later ejected.
+                    let volume = ancestor.appendingPathComponent("volume")
+                    let alias = volume.appendingPathComponent("alias")
+                    try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: volume.appendingPathComponent("real"))
+                    return ClaudeCodeSource(roots: [descendant, alias.appendingPathComponent("owner")])
+                case .staleNestedOwner:
+                    // A deeper root was frozen inside the absent owner, then its link was repointed.
+                    let link = parent.appendingPathComponent("stale-link")
+                    let elsewhere = parent.appendingPathComponent("elsewhere")
+                    try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+                    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: targetRoot)
+                    let source = ClaudeCodeSource(roots: [descendant, targetRoot.deletingLastPathComponent(), link])
+                    try FileManager.default.removeItem(at: link)
+                    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: elsewhere)
+                    return source
+                case .caseSensitiveOwner:
+                    // The root was frozen while its case-sensitive volume was mounted.
+                    return ConfiguredRootsSource(roots: [
+                        SourceRoot(agent: .claudeCode, url: descendant, isDefault: false),
+                        SourceRoot(agent: .claudeCode, url: targetRoot, isDefault: false,
+                            frozenScanURL: targetRoot, frozenCaseSensitive: true),
+                    ])
                 }
             })
             defer { fixture.probes.releaseAll() }
@@ -2455,7 +2490,7 @@ final class IndexingRegressionTests: XCTestCase {
             let targetRoot = destination.deletingLastPathComponent()
             try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
             if scenario == .returningOwner {
-                let source = try XCTUnwrap(returningSource.withLock { $0 })
+                let source = try XCTUnwrap(racingSource.withLock { $0 })
                 // The outer scan sees the owner missing before the descendant sees its broken link.
                 source.fault.withLock {
                     $0 = .aroundDiscovery(before: {
@@ -2463,10 +2498,26 @@ final class IndexingRegressionTests: XCTestCase {
                     }, after: { _ in })
                 }
             }
+            if scenario == .unmountedAliasOwner {
+                try FileManager.default.removeItem(at: fixture.roots[2].appendingPathComponent("volume"))
+            }
+            if scenario == .scannedPresentOwner {
+                let source = try XCTUnwrap(racingSource.withLock { $0 })
+                // The descendant sees a broken link inside a present owner. The owner then
+                // disappears before the failure is classified.
+                source.fault.withLock {
+                    $0 = .aroundDiscovery(before: {}, after: { _ in
+                        try FileManager.default.removeItem(at: targetRoot)
+                    })
+                }
+            }
             try await verifyNestedBlockers(fixture)
             if scenario == .returningOwner {
                 XCTAssertTrue(NestedDirectoryStatus.observe(targetRoot.path).isDirectory)
                 XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+            }
+            if scenario == .scannedPresentOwner {
+                XCTAssertTrue(NestedDirectoryStatus.observe(targetRoot.path).isAbsent)
             }
             let backoff = await fixture.scheduler.nestedFailureBackoffForTesting(fixture.roots[2].path)
             XCTAssertEqual(backoff, scenario.keepsBackoff, "\(scenario)")
@@ -2483,6 +2534,16 @@ final class IndexingRegressionTests: XCTestCase {
                 try FileManager.default.removeItem(at: targetRoot.deletingLastPathComponent())
             }
             try FileManager.default.createDirectory(at: targetRoot, withIntermediateDirectories: true)
+            if scenario == .unmountedAliasOwner {
+                let volume = fixture.roots[2].appendingPathComponent("volume")
+                try FileManager.default.createSymbolicLink(at: volume.appendingPathComponent("alias"),
+                    withDestinationURL: volume.appendingPathComponent("real"))
+            }
+            if scenario == .staleNestedOwner {
+                let link = fixture.roots[2].deletingLastPathComponent().appendingPathComponent("stale-link")
+                try FileManager.default.removeItem(at: link)
+                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: targetRoot)
+            }
             try Data(line(2).utf8).write(to: destination)
             await fixture.sendEvent(for: 2)
             await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
@@ -12212,6 +12273,71 @@ final class IndexingRegressionTests: XCTestCase {
         )
     }
 
+    func testCaseRuleContainmentComparesKeysFromDifferentVolumes() {
+        // The frozen root was keyed while its case-sensitive volume was mounted. The
+        // target was keyed later from the case-insensitive boot volume.
+        let sensitiveRoot = TraceFileIO.CanonicalPath(
+            path: "/Volumes/CS/Claude", comparisonKey: "/Volumes/CS/Claude", isCaseSensitive: true)
+        let foldedTarget = TraceFileIO.CanonicalPath(path: "/Volumes/CS/Claude/p/session.jsonl",
+            comparisonKey: "/volumes/cs/claude/p/session.jsonl", isCaseSensitive: false)
+        XCTAssertFalse(sensitiveRoot.contains(foldedTarget))
+        XCTAssertTrue(sensitiveRoot.contains(foldedTarget, caseSensitive: true))
+        let otherCase = TraceFileIO.CanonicalPath(path: "/Volumes/CS/claude/p/session.jsonl",
+            comparisonKey: "/volumes/cs/claude/p/session.jsonl", isCaseSensitive: false)
+        XCTAssertFalse(sensitiveRoot.contains(otherCase, caseSensitive: true))
+        XCTAssertTrue(sensitiveRoot.contains(otherCase, caseSensitive: false))
+
+        let foldedRoot = TraceFileIO.CanonicalPath(path: "/Volumes", comparisonKey: "/volumes", isCaseSensitive: false)
+        let sensitiveTarget = TraceFileIO.CanonicalPath(
+            path: "/Volumes/CS/x", comparisonKey: "/Volumes/CS/x", isCaseSensitive: true)
+        XCTAssertTrue(foldedRoot.contains(sensitiveTarget, caseSensitive: false))
+        XCTAssertFalse(sensitiveTarget.contains(foldedRoot, caseSensitive: true))
+
+        // Link text and configured paths can spell the same name in NFC or NFD.
+        let composedRoot = TraceFileIO.CanonicalPath(
+            path: "/Users/me/Caf\u{E9}", comparisonKey: "/users/me/caf\u{E9}", isCaseSensitive: false)
+        let decomposedTarget = TraceFileIO.CanonicalPath(path: "/Users/me/Cafe\u{301}/s.jsonl",
+            comparisonKey: "/Users/me/Cafe\u{301}/s.jsonl", isCaseSensitive: true)
+        XCTAssertTrue(composedRoot.contains(decomposedTarget, caseSensitive: false))
+        XCTAssertTrue(composedRoot.contains(decomposedTarget, caseSensitive: true))
+    }
+
+    func testHasCurrentScanPathThroughMissingAncestor() throws {
+        let parent = try directory()
+        let volume = parent.appendingPathComponent("volume")
+        let real = volume.appendingPathComponent("real/projects")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: volume.appendingPathComponent("alias"),
+            withDestinationURL: volume.appendingPathComponent("real"))
+        let aliased = SourceRoot(agent: .claudeCode, url: volume.appendingPathComponent("alias/projects"), isDefault: false)
+        XCTAssertEqual(aliased.scanPath.comparisonKey, TraceFileIO.canonicalPath(real.path).comparisonKey)
+        XCTAssertTrue(aliased.hasCurrentScanPath(aliased.scanPath))
+        try FileManager.default.removeItem(at: volume)
+        XCTAssertTrue(aliased.hasCurrentScanPath(aliased.scanPath), "An ejected volume hides its alias without repointing it")
+        let outside = SourceRoot(agent: .claudeCode, url: parent.appendingPathComponent("outside"), isDefault: false)
+        XCTAssertFalse(aliased.hasCurrentScanPath(outside.scanPath))
+
+        let link = parent.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: parent.appendingPathComponent("original"))
+        let linked = SourceRoot(agent: .claudeCode, url: link, isDefault: false)
+        XCTAssertTrue(linked.hasCurrentScanPath(linked.scanPath))
+        let existing = parent.appendingPathComponent("existing")
+        try FileManager.default.createDirectory(at: existing, withIntermediateDirectories: true)
+        for destination in [parent.appendingPathComponent("elsewhere/missing"), existing] {
+            try FileManager.default.removeItem(at: link)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: destination)
+            XCTAssertFalse(linked.hasCurrentScanPath(linked.scanPath), "Repointed to \(destination.lastPathComponent)")
+        }
+
+        let frozen = TraceFileIO.canonicalPath(parent.appendingPathComponent("CaseSensitive/Root").path)
+        let frozenURL = URL(fileURLWithPath: frozen.path)
+        let caseSensitive = SourceRoot(agent: .claudeCode, url: frozenURL, isDefault: false,
+            frozenScanURL: frozenURL, frozenCaseSensitive: true)
+        XCTAssertNotEqual(caseSensitive.scanPath.comparisonKey, frozen.comparisonKey)
+        XCTAssertTrue(caseSensitive.hasCurrentScanPath(caseSensitive.scanPath),
+            "The volume is unmounted, so its path re-resolves on the case-insensitive boot volume")
+    }
+
     func testCanonicalPathProbesCaseSensitivityOncePerVolume() throws {
         let root = try directory()
         TraceFileIO.resetVolumeCaseSensitivityCacheForTesting()
@@ -12662,6 +12788,38 @@ private struct FrozenRootDiscoverySource: SessionSource {
         fileURL: URL, format: SourceFormat, locator: RecordLocator
     ) throws -> HydratedMessage {
         throw SessionSourceError.unsupportedLocator
+    }
+}
+
+/// A Claude source over prebuilt roots, such as one frozen with a case rule this volume cannot produce.
+private struct ConfiguredRootsSource: SessionSource, NestedRootTrackingSource {
+    let roots: [SourceRoot]
+    private let base = ClaudeCodeSource(roots: [])
+    var agent: AgentKind { base.agent }
+    var supportsFileScopedDiscovery: Bool { base.supportsFileScopedDiscovery }
+
+    func discover() throws -> [DiscoveredSourceFile] {
+        try discoverFiles(extensions: ["jsonl"]) { sourceFormat(for: $0, agent: agent) }
+    }
+    func discoverResult(scopedTo paths: Set<String>?) throws -> DiscoveryResult {
+        try discoverResult(scopedTo: paths, tracking: nil)
+    }
+    func discoverResult(scopedTo paths: Set<String>?, tracking: NestedRootTracking?) throws -> DiscoveryResult {
+        try discoverFilesResult(extensions: ["jsonl"], scopedTo: paths, tracking: tracking) {
+            sourceFormat(for: $0, agent: agent)
+        }
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary)
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialSessionID: String?) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary, initialSessionID: initialSessionID)
+    }
+    func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?, initialContext: SourceReadContext) -> AsyncThrowingStream<ParsedRecord, Error> {
+        base.records(in: file, from: offset, through: boundary, initialContext: initialContext)
+    }
+    func hydrate(fileURL: URL, format: SourceFormat, locator: RecordLocator) throws -> HydratedMessage {
+        try base.hydrate(fileURL: fileURL, format: format, locator: locator)
     }
 }
 
