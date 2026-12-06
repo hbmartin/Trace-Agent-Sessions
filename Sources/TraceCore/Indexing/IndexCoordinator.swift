@@ -921,6 +921,7 @@ public actor IndexCoordinator {
         let retryReconciliationPaths: Set<String>
         let retryFailuresByRoot: [TraceFileIO.CanonicalPath: RootRetryFailures]
         let nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>]
+        let nestedBlockersWithAvailabilityFailures: Set<TraceFileIO.CanonicalPath>
         // A whole-root view can replace old blockers before cleanup can finish.
         let wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath>
         let completedRootReconciliations: Set<TraceFileIO.CanonicalPath>
@@ -965,6 +966,7 @@ public actor IndexCoordinator {
         var performedFullScan = false
         var retryFailuresByRoot: [TraceFileIO.CanonicalPath: RootRetryFailures] = [:]
         var nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>] = [:]
+        var nestedBlockersWithAvailabilityFailures: Set<TraceFileIO.CanonicalPath> = []
         var wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath> = []
         var completedRootReconciliations: Set<TraceFileIO.CanonicalPath> = []
         var status = IndexProgress(phase: .discovering)
@@ -1410,8 +1412,11 @@ public actor IndexCoordinator {
                        || NestedDirectoryStatus.observe(context.scanPath.path).isAbsent {
                     absentOptionalRoots.insert(ownerID)
                     absentOptionalPaths[owner.agent, default: []].insert(context.scanPath)
-                } else if issue != nil {
+                } else if let failure {
                     unavailableRoots[owner.agent, default: []].insert(context.scanPath)
+                    if !failure.reportsRootAbsence || failure.pathIssue == .descriptorLimit {
+                        nestedBlockersWithAvailabilityFailures.insert(context.scanPath)
+                    }
                 }
             }
             let attemptedOwnerIDs = Set(pendingDiscovery.map(\.root.id))
@@ -1835,6 +1840,7 @@ public actor IndexCoordinator {
             retryReconciliationPaths: Set(retryFailuresByRoot.values.flatMap(\.reconciliationPaths)),
             retryFailuresByRoot: retryFailuresByRoot,
             nestedReconciliationBlockers: nestedReconciliationBlockers,
+            nestedBlockersWithAvailabilityFailures: nestedBlockersWithAvailabilityFailures,
             wholeRootBlockerViews: wholeRootBlockerViews,
             completedRootReconciliations: completedRootReconciliations)
     }
