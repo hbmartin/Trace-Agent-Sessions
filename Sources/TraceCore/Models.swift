@@ -57,18 +57,20 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     private let cachedScanURL: URL
     private let cachedScanPath: TraceFileIO.CanonicalPath
     private let configuredComponents: [String]
+    private let frozenSymlinkHops: [ScanSymlinkHop]
     let hasSymlinkedComponent: Bool
 
     public init(agent: AgentKind, url: URL, isDefault: Bool = true) {
         // The configured path is the durable identity. Resolving it here made the
         // same symlink alternate identities as its target mounted and unmounted.
         let configuredURL = url.standardized
-        let resolved = Self.resolveScanURL(configuredURL)
+        let resolved = Self.resolveScanURL(configuredURL, recordSymlinkHops: true)
         self.init(
             agent: agent, configuredURL: configuredURL, isDefault: isDefault,
             frozenScanURL: resolved.url,
             frozenScanPath: TraceFileIO.canonicalPath(resolved.url.path),
-            hasSymlinkedComponent: resolved.encounteredSymlink
+            hasSymlinkedComponent: resolved.encounteredSymlink,
+            frozenSymlinkHops: resolved.complete ? resolved.symlinkHops : []
         )
     }
 
@@ -96,7 +98,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     private init(
         agent: AgentKind, configuredURL: URL, isDefault: Bool,
         frozenScanURL: URL, frozenScanPath: TraceFileIO.CanonicalPath,
-        hasSymlinkedComponent: Bool
+        hasSymlinkedComponent: Bool, frozenSymlinkHops: [ScanSymlinkHop] = []
     ) {
         self.agent = agent
         self.url = configuredURL
@@ -104,6 +106,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         cachedScanURL = frozenScanURL
         cachedScanPath = frozenScanPath
         configuredComponents = Self.lexicalComponents(self.url.path)
+        self.frozenSymlinkHops = frozenSymlinkHops
         self.hasSymlinkedComponent = hasSymlinkedComponent
     }
 
@@ -138,7 +141,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     }
 
     func hasCurrentScanPath(_ frozen: TraceFileIO.CanonicalPath) -> Bool {
-        let resolved = Self.resolveScanURL(url)
+        let resolved = Self.resolveScanURL(url, recordSymlinkHops: !frozenSymlinkHops.isEmpty)
         guard resolved.complete else { return false }
         // Compare under the frozen case rule, as mappingContext does. An unmounted
         // volume's path re-resolves under the boot volume's rule.
@@ -146,21 +149,25 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         if TraceFileIO.comparisonKey(current.path, caseSensitive: frozen.isCaseSensitive) == frozen.comparisonKey {
             return true
         }
-        // A link below a missing ancestor, such as an ejected volume, cannot be read, so the
-        // configured path keeps its alias spelling. That ancestor explains the frozen path's
-        // absence only when it contains it. A repointed link resolves outside it.
-        guard let missing = Self.outermostMissingAncestor(of: resolved.url) else { return false }
+        // An ejected volume can hide a previously resolved alias. All readable hops
+        // must still match, and the first hidden link must be below the missing ancestor.
+        guard let nextHop = frozenSymlinkHops.dropFirst(resolved.symlinkHops.count).first,
+              frozenSymlinkHops.starts(with: resolved.symlinkHops),
+              let missing = Self.outermostMissingAncestor(of: resolved.url) else { return false }
+        let ancestor = Self.lexicalComponents(missing.path)
+        let hiddenLink = Self.lexicalComponents(nextHop.linkPath)
+        guard hiddenLink.count > ancestor.count, Self.hasPrefix(hiddenLink, prefix: ancestor) else { return false }
         return TraceFileIO.canonicalPath(missing.path).contains(frozen, caseSensitive: frozen.isCaseSensitive)
     }
 
-    /// The outermost component of a resolved path that does not exist. A lookup error
-    /// other than absence leaves the path's state unknown.
+    /// The outermost missing component of a resolved path. Other lookup errors,
+    /// including a non-directory ancestor, cannot supply missing-volume evidence.
     private static func outermostMissingAncestor(of url: URL) -> URL? {
         var candidate = url.standardized
         var missing: URL?
         var info = stat()
         while lstat(candidate.path, &info) != 0 {
-            guard errno == ENOENT || errno == ENOTDIR else { return nil }
+            guard errno == ENOENT else { return nil }
             missing = candidate
             let parent = candidate.deletingLastPathComponent()
             guard parent.path != candidate.path else { break }
@@ -436,12 +443,20 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         return (target, false)
     }
 
-    private static func resolveScanURL(_ configuredURL: URL) -> (url: URL, encounteredSymlink: Bool, complete: Bool) {
+    private struct ScanSymlinkHop: Equatable, Sendable {
+        let linkPath: String
+        let destinationPath: String
+    }
+
+    private static func resolveScanURL(
+        _ configuredURL: URL, recordSymlinkHops: Bool = false
+    ) -> (url: URL, encounteredSymlink: Bool, complete: Bool, symlinkHops: [ScanSymlinkHop]) {
         let manager = FileManager.default
         var pending = Array(configuredURL.standardized.pathComponents.dropFirst())
         var candidate = URL(fileURLWithPath: "/", isDirectory: true)
         var visited: Set<String> = []
         var encounteredSymlink = false
+        var symlinkHops: [ScanSymlinkHop] = []
         var hops = 0
 
         while !pending.isEmpty {
@@ -450,24 +465,27 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                   let destination = try? manager.destinationOfSymbolicLink(atPath: candidate.path) {
                 let resolutionState = candidate.path + "\u{0}" + pending.joined(separator: "/")
                 guard visited.insert(resolutionState).inserted else {
-                    return (candidate.standardized, encounteredSymlink, false)
+                    return (candidate.standardized, encounteredSymlink, false, symlinkHops)
                 }
                 // macOS exposes stable top-level aliases such as /var ->
                 // /private/var. They canonicalize path identity but do not make
                 // an otherwise optional default root an unavailable mount.
                 if candidate.pathComponents.count > 2 { encounteredSymlink = true }
                 hops += 1
-                let resolved = destination.hasPrefix("/")
+                let resolved = (destination.hasPrefix("/")
                     ? URL(fileURLWithPath: destination)
-                    : candidate.deletingLastPathComponent().appendingPathComponent(destination)
-                pending = Array(resolved.standardized.pathComponents.dropFirst()) + pending
+                    : candidate.deletingLastPathComponent().appendingPathComponent(destination)).standardized
+                if recordSymlinkHops {
+                    symlinkHops.append(.init(linkPath: candidate.path, destinationPath: resolved.path))
+                }
+                pending = Array(resolved.pathComponents.dropFirst()) + pending
                 candidate = URL(fileURLWithPath: "/", isDirectory: true)
             }
             if hops == 32, (try? manager.destinationOfSymbolicLink(atPath: candidate.path)) != nil {
-                return (candidate.standardized, encounteredSymlink, false)
+                return (candidate.standardized, encounteredSymlink, false, symlinkHops)
             }
         }
-        return (candidate.standardized, encounteredSymlink, true)
+        return (candidate.standardized, encounteredSymlink, true, symlinkHops)
     }
 }
 

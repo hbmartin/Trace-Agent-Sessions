@@ -2403,10 +2403,12 @@ final class IndexingRegressionTests: XCTestCase {
         enum LinkTarget: CaseIterable {
             case absentOwner, unconfigured, presentOwner, returningOwner, absentDefault, blockedOwner
             case unmountedAliasOwner, staleNestedOwner, caseSensitiveOwner, scannedPresentOwner
+            case retargetedOwnerUnderMissingAncestor
 
             var keepsBackoff: Bool {
                 switch self {
-                case .unconfigured, .presentOwner, .returningOwner, .scannedPresentOwner: true
+                case .unconfigured, .presentOwner, .returningOwner, .scannedPresentOwner,
+                     .retargetedOwnerUnderMissingAncestor: true
                 case .absentOwner, .absentDefault, .blockedOwner, .unmountedAliasOwner, .staleNestedOwner,
                      .caseSensitiveOwner: false
                 }
@@ -2429,6 +2431,8 @@ final class IndexingRegressionTests: XCTestCase {
                 case .blockedOwner: targetRoot = ancestor.appendingPathComponent("blocked/other-owner")
                 case .unmountedAliasOwner: targetRoot = ancestor.appendingPathComponent("volume/real/owner")
                 case .staleNestedOwner: targetRoot = ancestor.appendingPathComponent("outer-owner/v1")
+                case .retargetedOwnerUnderMissingAncestor:
+                    targetRoot = parent.appendingPathComponent("offline/old-root")
                 case .caseSensitiveOwner:
                     targetRoot = URL(fileURLWithPath: TraceFileIO.canonicalPath(
                         ancestor.appendingPathComponent("Case-Sensitive-Owner").path).path)
@@ -2475,6 +2479,14 @@ final class IndexingRegressionTests: XCTestCase {
                     let source = ClaudeCodeSource(roots: [descendant, targetRoot.deletingLastPathComponent(), link])
                     try FileManager.default.removeItem(at: link)
                     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: elsewhere)
+                    return source
+                case .retargetedOwnerUnderMissingAncestor:
+                    let link = parent.appendingPathComponent("offline-root-link")
+                    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: targetRoot)
+                    let source = ClaudeCodeSource(roots: [descendant, link])
+                    try FileManager.default.removeItem(at: link)
+                    try FileManager.default.createSymbolicLink(at: link,
+                        withDestinationURL: targetRoot.deletingLastPathComponent().appendingPathComponent("new-root"))
                     return source
                 case .caseSensitiveOwner:
                     // The root was frozen while its case-sensitive volume was mounted.
@@ -2539,8 +2551,9 @@ final class IndexingRegressionTests: XCTestCase {
                 try FileManager.default.createSymbolicLink(at: volume.appendingPathComponent("alias"),
                     withDestinationURL: volume.appendingPathComponent("real"))
             }
-            if scenario == .staleNestedOwner {
-                let link = fixture.roots[2].deletingLastPathComponent().appendingPathComponent("stale-link")
+            if scenario == .staleNestedOwner || scenario == .retargetedOwnerUnderMissingAncestor {
+                let name = scenario == .staleNestedOwner ? "stale-link" : "offline-root-link"
+                let link = fixture.roots[2].deletingLastPathComponent().appendingPathComponent(name)
                 try FileManager.default.removeItem(at: link)
                 try FileManager.default.createSymbolicLink(at: link, withDestinationURL: targetRoot)
             }
@@ -12329,13 +12342,44 @@ final class IndexingRegressionTests: XCTestCase {
             XCTAssertFalse(linked.hasCurrentScanPath(linked.scanPath), "Repointed to \(destination.lastPathComponent)")
         }
 
-        let frozen = TraceFileIO.canonicalPath(parent.appendingPathComponent("CaseSensitive/Root").path)
-        let frozenURL = URL(fileURLWithPath: frozen.path)
-        let caseSensitive = SourceRoot(agent: .claudeCode, url: frozenURL, isDefault: false,
-            frozenScanURL: frozenURL, frozenCaseSensitive: true)
-        XCTAssertNotEqual(caseSensitive.scanPath.comparisonKey, frozen.comparisonKey)
-        XCTAssertTrue(caseSensitive.hasCurrentScanPath(caseSensitive.scanPath),
-            "The volume is unmounted, so its path re-resolves on the case-insensitive boot volume")
+        let observed = TraceFileIO.canonicalPath(parent.appendingPathComponent("CaseSensitive/Root").path)
+        let frozenURL = URL(fileURLWithPath: observed.path)
+        let root = SourceRoot(agent: .claudeCode, url: frozenURL, isDefault: false,
+            frozenScanURL: frozenURL, frozenCaseSensitive: !observed.isCaseSensitive)
+        XCTAssertNotEqual(root.scanPath.comparisonKey, observed.comparisonKey)
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath), "The frozen case rule determines path identity")
+    }
+
+    func testHasCurrentScanPathRejectsRetargetWithinMissingAncestor() throws {
+        let parent = try directory()
+        let volume = parent.appendingPathComponent("Offline", isDirectory: true)
+        let oldRoot = volume.appendingPathComponent("old-root")
+        let newRoot = volume.appendingPathComponent("new-root")
+        let manager = FileManager.default
+        try manager.createDirectory(at: oldRoot, withIntermediateDirectories: true)
+
+        let directLink = parent.appendingPathComponent("direct-root")
+        try manager.createSymbolicLink(at: directLink, withDestinationURL: oldRoot)
+        let direct = SourceRoot(agent: .claudeCode, url: directLink, isDefault: false)
+
+        let hiddenLink = volume.appendingPathComponent("alias")
+        let outerLink = parent.appendingPathComponent("outer-root")
+        try manager.createSymbolicLink(at: hiddenLink, withDestinationURL: oldRoot)
+        try manager.createSymbolicLink(at: outerLink, withDestinationURL: hiddenLink)
+        let chained = SourceRoot(agent: .claudeCode, url: outerLink, isDefault: false)
+        XCTAssertEqual(direct.scanPath, chained.scanPath)
+
+        try manager.removeItem(at: volume)
+        XCTAssertTrue(direct.hasCurrentScanPath(direct.scanPath), "The readable link still names the same absent path")
+        XCTAssertTrue(chained.hasCurrentScanPath(chained.scanPath), "The unchanged readable link leads to a hidden alias")
+
+        try manager.removeItem(at: directLink)
+        try manager.createSymbolicLink(at: directLink, withDestinationURL: newRoot)
+        XCTAssertFalse(direct.hasCurrentScanPath(direct.scanPath), "A readable sibling retarget invalidates the frozen path")
+
+        try manager.removeItem(at: outerLink)
+        try manager.createSymbolicLink(at: outerLink, withDestinationURL: volume.appendingPathComponent("other-alias"))
+        XCTAssertFalse(chained.hasCurrentScanPath(chained.scanPath), "A changed readable hop invalidates the hidden alias")
     }
 
     func testCanonicalPathProbesCaseSensitivityOncePerVolume() throws {
