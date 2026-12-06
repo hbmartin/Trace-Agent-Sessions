@@ -2399,50 +2399,96 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
-    func testDescendantLinkIntoAbsentOwnerDoesNotHoldProbeBackoff() async throws {
-        for targetInsideOwner in [true, false] {
-            let contents = Data(line(2).utf8)
+    func testDescendantLinkBackoffRequiresCurrentConfiguredRootAbsence() async throws {
+        enum LinkTarget: CaseIterable {
+            case absentOwner, unconfigured, presentOwner, returningOwner, absentDefault, blockedOwner
+
+            var keepsBackoff: Bool {
+                switch self {
+                case .unconfigured, .presentOwner, .returningOwner: true
+                case .absentOwner, .absentDefault, .blockedOwner: false
+                }
+            }
+        }
+
+        for scenario in LinkTarget.allCases {
             let target = OSAllocatedUnfairLock<URL?>(initialState: nil)
+            let returningSource = OSAllocatedUnfairLock<ProvenanceRaceSource?>(initialState: nil)
             let fixture = try await nestedRetryFixture(heldOwners: [0, 1], additionalSource: { parent, roots in
-                let descendant = roots[2].appendingPathComponent(".nested")
-                let destination = targetInsideOwner
-                    ? roots[2].appendingPathComponent("owner").appendingPathComponent("session.jsonl")
-                    : parent.appendingPathComponent("missing").appendingPathComponent("session.jsonl")
+                let ancestor = roots[2]
+                let descendant = ancestor.appendingPathComponent(".nested")
+                let targetRoot: URL
+                switch scenario {
+                case .absentOwner: targetRoot = ancestor.appendingPathComponent("owner")
+                case .unconfigured: targetRoot = parent.appendingPathComponent("missing")
+                case .presentOwner, .returningOwner: targetRoot = ancestor.appendingPathComponent("other-owner")
+                case .absentDefault: targetRoot = ancestor.appendingPathComponent(".default-owner")
+                case .blockedOwner: targetRoot = ancestor.appendingPathComponent("blocked/other-owner")
+                }
                 try FileManager.default.createDirectory(at: descendant, withIntermediateDirectories: true)
+                if scenario == .presentOwner {
+                    try FileManager.default.createDirectory(at: targetRoot, withIntermediateDirectories: true)
+                }
+                if scenario == .blockedOwner {
+                    try Data().write(to: targetRoot.deletingLastPathComponent())
+                }
+                let destination = targetRoot.appendingPathComponent("session.jsonl")
                 try FileManager.default.createSymbolicLink(at: descendant.appendingPathComponent("link.jsonl"),
                     withDestinationURL: destination)
                 target.withLock { $0 = destination }
-                // The outer walk excludes this hidden path. Its configured root alone reports the link.
-                return ClaudeCodeSource(roots: [descendant])
+                // The outer walk skips the hidden link. Configure its root separately.
+                switch scenario {
+                case .absentOwner, .unconfigured:
+                    return ClaudeCodeSource(roots: [descendant])
+                case .absentDefault:
+                    return ClaudeCodeSource(roots: [targetRoot, descendant])
+                case .presentOwner, .blockedOwner:
+                    return ClaudeCodeSource(roots: [descendant, targetRoot])
+                case .returningOwner:
+                    let source = ProvenanceRaceSource(root: descendant, nestedRoots: [targetRoot])
+                    returningSource.withLock { $0 = source }
+                    return source
+                }
             })
             defer { fixture.probes.releaseAll() }
             let destination = try XCTUnwrap(target.withLock { $0 })
+            let targetRoot = destination.deletingLastPathComponent()
             try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
+            if scenario == .returningOwner {
+                let source = try XCTUnwrap(returningSource.withLock { $0 })
+                // The outer scan sees the owner missing before the descendant sees its broken link.
+                source.fault.withLock {
+                    $0 = .aroundDiscovery(before: {
+                        try FileManager.default.createDirectory(at: targetRoot, withIntermediateDirectories: true)
+                    }, after: { _ in })
+                }
+            }
             try await verifyNestedBlockers(fixture)
+            if scenario == .returningOwner {
+                XCTAssertTrue(NestedDirectoryStatus.observe(targetRoot.path).isDirectory)
+                XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+            }
             let backoff = await fixture.scheduler.nestedFailureBackoffForTesting(fixture.roots[2].path)
-            XCTAssertEqual(backoff, !targetInsideOwner,
-                targetInsideOwner ? "The absent owner explains the link failure" : "A broken link keeps backoff")
+            XCTAssertEqual(backoff, scenario.keepsBackoff, "\(scenario)")
+            XCTAssertTrue(fixture.published(2).isEmpty)
 
             fixture.probes.releaseAll()
             try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
             await fixture.sendEvent(for: 2)
-            let armedDelay = await fixture.scheduler.armedRetryDelayForTesting
-            let delayedProbe = try XCTUnwrap(armedDelay)
-            if targetInsideOwner {
-                XCTAssertLessThanOrEqual(delayedProbe, .seconds(5), "A matching event advances the probe")
-            } else {
-                XCTAssertGreaterThan(delayedProbe, .seconds(9))
-            }
+            let delay = await fixture.scheduler.armedRetryDelayForTesting
+            XCTAssertEqual(delay, .seconds(scenario.keepsBackoff ? 10 : 5), "\(scenario)")
 
             try fixture.restoreOwner(2)
-            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
-                withIntermediateDirectories: true)
-            try contents.write(to: destination)
+            if scenario == .blockedOwner {
+                try FileManager.default.removeItem(at: targetRoot.deletingLastPathComponent())
+            }
+            try FileManager.default.createDirectory(at: targetRoot, withIntermediateDirectories: true)
+            try Data(line(2).utf8).write(to: destination)
             await fixture.sendEvent(for: 2)
             await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
             await fixture.evaluateDueWork()
-            if !targetInsideOwner {
-                XCTAssertFalse(fixture.probes.paths.contains(fixture.ownerPaths[2]), "Backoff delays the probe")
+            if scenario.keepsBackoff {
+                XCTAssertFalse(fixture.probes.paths.contains(fixture.ownerPaths[2]), "\(scenario)")
                 XCTAssertTrue(fixture.published(2).isEmpty)
                 await fixture.clock.advance(by: .seconds(5))
             }
