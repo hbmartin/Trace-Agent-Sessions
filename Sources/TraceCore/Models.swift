@@ -81,6 +81,9 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     ) {
         let configuredURL = url.standardized
         let scanURL = frozenScanURL.standardized
+        // Record the live link chain as the public initializer does, so a frozen root can
+        // still recognize an alias that a later missing ancestor hides.
+        let resolved = Self.resolveScanURL(configuredURL, recordSymlinkHops: true)
         self.init(
             agent: agent, configuredURL: configuredURL, isDefault: isDefault,
             frozenScanURL: scanURL,
@@ -91,14 +94,15 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 ),
                 isCaseSensitive: frozenCaseSensitive
             ),
-            hasSymlinkedComponent: hasSymlinkedComponent
+            hasSymlinkedComponent: hasSymlinkedComponent,
+            frozenSymlinkHops: resolved.complete ? resolved.symlinkHops : []
         )
     }
 
     private init(
         agent: AgentKind, configuredURL: URL, isDefault: Bool,
         frozenScanURL: URL, frozenScanPath: TraceFileIO.CanonicalPath,
-        hasSymlinkedComponent: Bool, frozenSymlinkHops: [ScanSymlinkHop] = []
+        hasSymlinkedComponent: Bool, frozenSymlinkHops: [ScanSymlinkHop]
     ) {
         self.agent = agent
         self.url = configuredURL
@@ -149,19 +153,30 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         if TraceFileIO.comparisonKey(current.path, caseSensitive: frozen.isCaseSensitive) == frozen.comparisonKey {
             return true
         }
-        // An ejected volume can hide a previously resolved alias. All readable hops
-        // must still match, and the first hidden link must be below the missing ancestor.
-        guard let nextHop = frozenSymlinkHops.dropFirst(resolved.symlinkHops.count).first,
-              frozenSymlinkHops.starts(with: resolved.symlinkHops),
+        // An ejected volume can hide a previously resolved alias. Readable hops must still
+        // match under the frozen case rule, and every remaining hop must be hidden by the
+        // missing ancestor: a readable one outside it could have been retargeted. Stable
+        // top-level aliases such as /var -> /private/var are exempt, as in resolveScanURL.
+        let caseSensitive = frozen.isCaseSensitive
+        let hidden = frozenSymlinkHops.dropFirst(resolved.symlinkHops.count)
+        guard let firstHidden = hidden.first,
+              frozenSymlinkHops.starts(with: resolved.symlinkHops, by: { $0.matches($1, caseSensitive: caseSensitive) }),
               let missing = Self.outermostMissingAncestor(of: resolved.url) else { return false }
-        let ancestor = Self.lexicalComponents(missing.path)
-        let hiddenLink = Self.lexicalComponents(nextHop.linkPath)
-        guard hiddenLink.count > ancestor.count, Self.hasPrefix(hiddenLink, prefix: ancestor) else { return false }
-        return TraceFileIO.canonicalPath(missing.path).contains(frozen, caseSensitive: frozen.isCaseSensitive)
+        let ancestor = Self.comparisonComponents(Self.lexicalComponents(missing.path), caseSensitive: caseSensitive)
+        func isHidden(_ hop: ScanSymlinkHop) -> Bool {
+            let link = Self.comparisonComponents(Self.lexicalComponents(hop.linkPath), caseSensitive: caseSensitive)
+            return link.count > ancestor.count && Self.hasPrefix(link, prefix: ancestor)
+        }
+        guard isHidden(firstHidden),
+              hidden.dropFirst().allSatisfy({ $0.isTopLevelAlias || isHidden($0) }) else { return false }
+        return TraceFileIO.canonicalPath(missing.path).contains(frozen, caseSensitive: caseSensitive)
     }
 
-    /// The outermost missing component of a resolved path. Other lookup errors,
-    /// including a non-directory ancestor, cannot supply missing-volume evidence.
+    /// The outermost missing component of a resolved path. Only absence can come from an
+    /// unmounted volume. A non-directory ancestor means the tree was replaced, so an alias
+    /// below it is gone rather than hidden. A root configured directly below that file
+    /// still matches through the unchanged-path check in `hasCurrentScanPath`. Other
+    /// lookup errors leave the path's state unknown.
     private static func outermostMissingAncestor(of url: URL) -> URL? {
         var candidate = url.standardized
         var missing: URL?
@@ -443,9 +458,19 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         return (target, false)
     }
 
-    private struct ScanSymlinkHop: Equatable, Sendable {
+    private struct ScanSymlinkHop: Sendable {
         let linkPath: String
         let destinationPath: String
+
+        /// A link directly below the filesystem root, such as /var or /tmp.
+        var isTopLevelAlias: Bool { URL(fileURLWithPath: linkPath).pathComponents.count <= 2 }
+
+        func matches(_ other: Self, caseSensitive: Bool) -> Bool {
+            TraceFileIO.comparisonKey(linkPath, caseSensitive: caseSensitive)
+                == TraceFileIO.comparisonKey(other.linkPath, caseSensitive: caseSensitive)
+                && TraceFileIO.comparisonKey(destinationPath, caseSensitive: caseSensitive)
+                    == TraceFileIO.comparisonKey(other.destinationPath, caseSensitive: caseSensitive)
+        }
     }
 
     private static func resolveScanURL(

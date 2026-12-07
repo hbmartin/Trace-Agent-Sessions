@@ -12382,6 +12382,94 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertFalse(chained.hasCurrentScanPath(chained.scanPath), "A changed readable hop invalidates the hidden alias")
     }
 
+    func testHasCurrentScanPathComparesHopsUnderFrozenCaseRule() throws {
+        let parent = try directory()
+        let volume = parent.appendingPathComponent("Offline", isDirectory: true)
+        let manager = FileManager.default
+        try manager.createDirectory(at: volume.appendingPathComponent("root"), withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: volume.appendingPathComponent("alias"),
+            withDestinationURL: volume.appendingPathComponent("root"))
+        let outerLink = parent.appendingPathComponent("outer-root")
+        try manager.createSymbolicLink(at: outerLink, withDestinationURL: volume.appendingPathComponent("alias"))
+        let root = SourceRoot(agent: .claudeCode, url: outerLink, isDefault: false)
+
+        // Build both case rules so the result does not depend on the fixture volume's rule.
+        let path = root.scanPath.path
+        let insensitive = TraceFileIO.CanonicalPath(
+            path: path, comparisonKey: TraceFileIO.comparisonKey(path, caseSensitive: false), isCaseSensitive: false)
+        let sensitive = TraceFileIO.CanonicalPath(path: path, comparisonKey: path, isCaseSensitive: true)
+        try manager.removeItem(at: volume)
+        XCTAssertTrue(root.hasCurrentScanPath(insensitive), "The unchanged link chain leads to a hidden alias")
+        XCTAssertTrue(root.hasCurrentScanPath(sensitive), "The unchanged link chain leads to a hidden alias")
+
+        try manager.removeItem(at: outerLink)
+        try manager.createSymbolicLink(at: outerLink,
+            withDestinationURL: parent.appendingPathComponent("OFFLINE/alias", isDirectory: false))
+        XCTAssertTrue(root.hasCurrentScanPath(insensitive), "A case-only respelling names the same alias")
+        XCTAssertFalse(root.hasCurrentScanPath(sensitive), "A case-sensitive volume treats the respelling as another alias")
+    }
+
+    func testHasCurrentScanPathRequiresLaterHopsHiddenByMissingAncestor() throws {
+        let parent = try directory()
+        let volume = parent.appendingPathComponent("Offline", isDirectory: true)
+        let real = volume.appendingPathComponent("real")
+        let manager = FileManager.default
+        try manager.createDirectory(at: real, withIntermediateDirectories: true)
+        // The hidden alias leaves the volume through a readable link, then returns to it.
+        let readableHop = parent.appendingPathComponent("readable-hop")
+        try manager.createSymbolicLink(at: readableHop, withDestinationURL: real)
+        try manager.createSymbolicLink(at: volume.appendingPathComponent("alias"), withDestinationURL: readableHop)
+        let outerLink = parent.appendingPathComponent("outer-root")
+        try manager.createSymbolicLink(at: outerLink, withDestinationURL: volume.appendingPathComponent("alias"))
+        let root = SourceRoot(agent: .claudeCode, url: outerLink, isDefault: false)
+        XCTAssertEqual(root.scanPath.comparisonKey, TraceFileIO.canonicalPath(real.path).comparisonKey)
+
+        try manager.removeItem(at: volume)
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath),
+            "A readable hop after the hidden alias is not explained by the missing ancestor")
+
+        try manager.removeItem(at: readableHop)
+        try manager.createSymbolicLink(at: readableHop, withDestinationURL: parent.appendingPathComponent("elsewhere"))
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath), "The readable hop was retargeted while the volume was absent")
+    }
+
+    func testHasCurrentScanPathTreatsNonDirectoryAncestorAsReplacement() throws {
+        let parent = try directory()
+        let mount = parent.appendingPathComponent("mnt")
+        let volume = mount.appendingPathComponent("vol")
+        let real = volume.appendingPathComponent("real")
+        let manager = FileManager.default
+        try manager.createDirectory(at: real, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: volume.appendingPathComponent("alias"), withDestinationURL: real)
+        let link = parent.appendingPathComponent("link")
+        try manager.createSymbolicLink(at: link, withDestinationURL: volume.appendingPathComponent("alias"))
+        let aliased = SourceRoot(agent: .claudeCode, url: link, isDefault: false)
+        let direct = SourceRoot(agent: .claudeCode, url: real, isDefault: false)
+        XCTAssertEqual(aliased.scanPath.comparisonKey, direct.scanPath.comparisonKey)
+
+        try manager.removeItem(at: mount)
+        try Data().write(to: mount)
+        XCTAssertTrue(direct.hasCurrentScanPath(direct.scanPath), "The configured path still names the frozen path")
+        XCTAssertFalse(aliased.hasCurrentScanPath(aliased.scanPath),
+            "A file replaced the folder holding the alias, so the alias is gone rather than hidden")
+    }
+
+    func testFrozenSourceRootKeepsHiddenAliasFallback() throws {
+        let parent = try directory()
+        let volume = parent.appendingPathComponent("volume")
+        let real = volume.appendingPathComponent("real/projects")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: volume.appendingPathComponent("alias"),
+            withDestinationURL: volume.appendingPathComponent("real"))
+        let observed = TraceFileIO.canonicalPath(real.path)
+        let root = SourceRoot(agent: .claudeCode, url: volume.appendingPathComponent("alias/projects"), isDefault: false,
+            frozenScanURL: URL(fileURLWithPath: observed.path), frozenCaseSensitive: observed.isCaseSensitive,
+            hasSymlinkedComponent: true)
+
+        try FileManager.default.removeItem(at: volume)
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath), "A frozen test root records its link chain like a configured one")
+    }
+
     func testCanonicalPathProbesCaseSensitivityOncePerVolume() throws {
         let root = try directory()
         TraceFileIO.resetVolumeCaseSensitivityCacheForTesting()
