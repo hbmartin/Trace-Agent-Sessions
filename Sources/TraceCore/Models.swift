@@ -544,64 +544,93 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             if names.count == components.count, matches(components[...], names: names, in: names, probe: &probe) {
                 return true
             }
-            guard let anchor = probe.anchor(names), let parent = anchor.parent,
-                  components.count >= anchor.suffix.count else { return false }
+            guard let anchor = probe.anchor(names), components.count >= anchor.suffix.count else { return false }
             let remaining = components.suffix(anchor.suffix.count)
-            guard remaining.first?.parent == parent else { return false }
+            guard remaining.first?.parent == anchor.parent else { return false }
             return matches(remaining, names: anchor.suffix, in: names, probe: &probe)
         }
 
         func containsMissingDirectory(
             _ boundary: ScanPathProbe.Anchor, strictlyBelow: Bool, probe: inout ScanPathProbe
         ) -> Bool {
+            guard !boundary.suffix.isEmpty else { return false }
             let candidates = strictlyBelow ? components.dropLast() : components[...]
             let depth = boundary.components.count
             if candidates.count >= depth, candidates[depth - 1].wasDirectory,
                matches(candidates.prefix(depth), names: boundary.components, in: boundary.components, probe: &probe) {
                 return true
             }
-            guard let parent = boundary.parent else { return false }
-            return candidates.contains { entry in
-                entry.wasDirectory && entry.parent == parent
-                    && Self.matchesName(entry, at: boundary.suffix.startIndex, in: boundary.components, probe: &probe)
+            return candidates.indices.contains { position in
+                candidates[position].wasDirectory && candidates[position].parent == boundary.parent
+                    && Self.matchesName(candidates, at: position, live: boundary.suffix.startIndex,
+                        in: boundary.components, probe: &probe)
             }
         }
 
+        /// Pairs saved components with live names. Both slices name the same folders, so
+        /// a step up one path is a step up the other.
         private func matches(
             _ saved: ArraySlice<Component>, names: ArraySlice<String>, in path: ArraySlice<String>,
             probe: inout ScanPathProbe
         ) -> Bool {
-            zip(saved, names.indices).allSatisfy { component, index in
-                Self.matchesName(component, at: index, in: path, probe: &probe)
+            zip(saved.indices, names.indices).allSatisfy { position, index in
+                Self.matchesName(saved, at: position, live: index, in: path, probe: &probe)
             }
         }
 
+        /// A case-only difference needs a case-insensitive rule from the volume that holds
+        /// the name. When the holding folder is missing, its deepest live ancestor decides,
+        /// because a re-created folder would land on that volume. The exception is a saved
+        /// path that entered another volume below that ancestor: that volume is absent, so
+        /// the rule saved for it still applies. Unknown saved volumes do not match.
         private static func matchesName(
-            _ saved: Component, at index: Int, in path: ArraySlice<String>, probe: inout ScanPathProbe
+            _ saved: ArraySlice<Component>, at position: Int, live index: Int, in path: ArraySlice<String>,
+            probe: inout ScanPathProbe
         ) -> Bool {
+            let component = saved[position]
             let live = path[index]
-            if saved.name == live { return true }
-            guard !saved.caseSensitive,
-                  TraceFileIO.comparisonKey(saved.name, caseSensitive: false)
+            if component.name == live { return true }
+            guard !component.caseSensitive,
+                  TraceFileIO.comparisonKey(component.name, caseSensitive: false)
                     == TraceFileIO.comparisonKey(live, caseSensitive: false) else { return false }
 
-            switch probe.directory(ScanPathProbe.parentPath(before: index, in: path)) {
-            case .found(let owner): return !owner.caseSensitive
-            case .missing: return true
-            case .unavailable: return false
+            var level = 0
+            while true {
+                switch probe.directory(ScanPathProbe.parentPath(before: index - level, in: path)) {
+                case .found(let owner):
+                    if level == 0 { return !owner.caseSensitive }
+                    // The first saved parent was this ancestor; the others are the missing folders.
+                    let volumes = saved[(position - level)...position].map { $0.parent?.volume }
+                    guard let ancestor = volumes[0], !volumes.contains(nil) else { return false }
+                    return volumes.contains { $0 != ancestor } || !owner.caseSensitive
+                case .missing:
+                    guard position - level > saved.startIndex, index - level > path.startIndex else { return false }
+                    level += 1
+                case .unavailable:
+                    return false
+                }
             }
         }
     }
 
     private struct ScanPathProbe {
-        struct DirectoryID: Equatable, Sendable {
+        /// A mount point, unlike `st_dev`, survives a remount. A reported UUID also rejects
+        /// a different volume mounted at the same point. Network shares and some other
+        /// volumes report none; they compare by mount point, which is no looser than an
+        /// exact path match. A UUID that appears or disappears is a different volume.
+        struct Volume: Equatable, Sendable {
             let mountPoint: String
-            let volumeUUID: UUID
+            let uuid: UUID?
+        }
+
+        /// APFS and HFS+ volume roots are all inode 2, so the volume is part of the identity.
+        struct DirectoryID: Equatable, Sendable {
+            let volume: Volume
             let inode: ino_t
         }
 
         struct DirectoryMetadata {
-            let identity: DirectoryID?
+            let identity: DirectoryID
             let caseSensitive: Bool
         }
 
@@ -617,7 +646,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         }
 
         struct Anchor {
-            let parent: DirectoryID?
+            let parent: DirectoryID
             let components: ArraySlice<String>
             let firstSuffixIndex: Int
 
@@ -650,9 +679,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             guard stat(path, &info) == 0 else { return errno == ENOENT ? .missing : .unavailable }
             guard info.st_mode & S_IFMT == S_IFDIR else { return .unavailable }
             var filesystem = statfs()
-            guard statfs(path, &filesystem) == 0 else {
-                return .found(DirectoryMetadata(identity: nil, caseSensitive: true))
-            }
+            // Without its volume, a folder's identity and case rule are unknown.
+            guard statfs(path, &filesystem) == 0 else { return .unavailable }
 
             // statfs follows links onto the target volume. Cache using the active mount.
             let mount = Mount(path: Self.mountPoint(of: filesystem),
@@ -665,7 +693,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 if let override = overrides.volumeUUID { uuid = override(directory) }
                 if let override = overrides.caseSensitivity { caseSensitive = override(directory) }
             }
-            let identity = uuid.map { DirectoryID(mountPoint: mount.path, volumeUUID: $0, inode: info.st_ino) }
+            let identity = DirectoryID(volume: Volume(mountPoint: mount.path, uuid: uuid), inode: info.st_ino)
             return .found(DirectoryMetadata(identity: identity, caseSensitive: caseSensitive))
         }
 
