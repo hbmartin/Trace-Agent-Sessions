@@ -12575,6 +12575,108 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertTrue(root.hasCurrentScanPath(root.scanPath), "A frozen test root records its link chain like a configured one")
     }
 
+    func testFrozenSourceRootRecordsLinksForAlternateScanSpelling() throws {
+        let manager = FileManager.default
+        let namespace = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("TraceFrozenSpelling-\(UUID())")
+        addTeardownBlock { try? FileManager.default.removeItem(at: namespace) }
+        func fixture(_ name: String) throws -> (volume: URL, configured: URL, observed: TraceFileIO.CanonicalPath) {
+            let volume = namespace.appendingPathComponent(name).appendingPathComponent("volume")
+            let real = volume.appendingPathComponent("real/projects")
+            try manager.createDirectory(at: real, withIntermediateDirectories: true)
+            try manager.createSymbolicLink(at: volume.appendingPathComponent("alias"),
+                withDestinationURL: volume.appendingPathComponent("real"))
+            return (volume, volume.appendingPathComponent("alias/projects"), TraceFileIO.canonicalPath(real.path))
+        }
+
+        var spellings: [(name: String, spell: (String) -> String)] = [("private", { path in
+            path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : "/private" + path
+        })]
+        try manager.createDirectory(at: namespace, withIntermediateDirectories: true)
+        if !TraceFileIO.canonicalPath(namespace.path).isCaseSensitive {
+            spellings.append(("case", { path in
+                URL(fileURLWithPath: path).deletingLastPathComponent()
+                    .appendingPathComponent(URL(fileURLWithPath: path).lastPathComponent.uppercased()).path
+            }))
+        }
+        for (name, spell) in spellings {
+            let (volume, configured, observed) = try fixture(name)
+            let spelled = spell(observed.path)
+            XCTAssertNotEqual(spelled, observed.path)
+            let root = SourceRoot(agent: .claudeCode, url: configured, isDefault: false,
+                frozenScanURL: URL(fileURLWithPath: spelled), frozenCaseSensitive: observed.isCaseSensitive,
+                hasSymlinkedComponent: true)
+            try manager.removeItem(at: volume)
+            XCTAssertTrue(root.hasCurrentScanPath(root.scanPath), "The \(name) spelling \(spelled) still records the chain")
+        }
+    }
+
+    func testHasCurrentScanPathTakesCaseRuleFromLinkedVolume() throws {
+        let manager = FileManager.default
+        let parent = try directory()
+        // Offline stands in for a case-sensitive volume, reached through a folder link.
+        let volume = parent.appendingPathComponent("Offline")
+        let real = volume.appendingPathComponent("real")
+        try manager.createDirectory(at: real, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: volume.appendingPathComponent("alias"), withDestinationURL: real)
+        let volumeLink = parent.appendingPathComponent("ext-link")
+        try manager.createSymbolicLink(at: volumeLink, withDestinationURL: volume)
+        let configured = parent.appendingPathComponent("cfg")
+        try manager.createSymbolicLink(at: configured, withDestinationURL: volumeLink.appendingPathComponent("alias"))
+
+        var asked: [URL] = []
+        let canonical = TraceFileIO.canonicalPath(real.path)
+        let root = SourceRoot(agent: .claudeCode, url: configured, isDefault: false,
+            frozenScanURL: URL(fileURLWithPath: canonical.path), frozenCaseSensitive: true,
+            hasSymlinkedComponent: true, directoryCaseSensitivity: { directory in
+                asked.append(directory)
+                return directory.pathComponents.contains("Offline")
+            })
+        XCTAssertFalse(asked.isEmpty)
+        for directory in asked {
+            var info = stat()
+            XCTAssertEqual(lstat(directory.path, &info), 0)
+            XCTAssertNotEqual(info.st_mode & S_IFMT, S_IFLNK, "\(directory.path) was asked before its link was followed")
+        }
+
+        try manager.removeItem(at: volume)
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath), "The unchanged links lead to a hidden alias")
+        try manager.removeItem(at: configured)
+        try manager.createSymbolicLink(at: configured, withDestinationURL: volumeLink.appendingPathComponent("ALIAS"))
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath), "The linked volume's case rule owns the alias name")
+    }
+
+    func testHasCurrentScanPathAcceptsRecreatedFolderHoldingReadableLink() throws {
+        let manager = FileManager.default
+        let parent = try directory()
+        let work = parent.appendingPathComponent("Work")
+        let ext = parent.appendingPathComponent("Ext")
+        let owner = ext.appendingPathComponent("real/owner")
+        try manager.createDirectory(at: owner, withIntermediateDirectories: true)
+        try manager.createDirectory(at: work, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: ext.appendingPathComponent("alias"),
+            withDestinationURL: ext.appendingPathComponent("real"))
+        let link = work.appendingPathComponent("link")
+        let target = ext.appendingPathComponent("alias/owner")
+        try manager.createSymbolicLink(at: link, withDestinationURL: target)
+        let root = SourceRoot(agent: .claudeCode, url: link, isDefault: false)
+        XCTAssertEqual(root.scanPath.comparisonKey, TraceFileIO.canonicalPath(owner.path).comparisonKey)
+
+        // Build the replacement before removing Work, so it cannot reuse Work's inode.
+        func replaceWork(linkingTo destination: URL) throws {
+            let replacement = parent.appendingPathComponent("Work-replacement")
+            try manager.createDirectory(at: replacement, withIntermediateDirectories: true)
+            try manager.createSymbolicLink(at: replacement.appendingPathComponent("link"), withDestinationURL: destination)
+            try manager.removeItem(at: work)
+            try manager.moveItem(at: replacement, to: work)
+        }
+        try manager.removeItem(at: ext)
+        try replaceWork(linkingTo: target)
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath),
+            "A re-created folder holding the same link still leads to the hidden alias")
+        try replaceWork(linkingTo: ext.appendingPathComponent("other-alias/owner"))
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath), "A re-created folder with a retargeted link does not")
+    }
+
     func testCanonicalPathProbesCaseSensitivityOncePerVolume() throws {
         let root = try directory()
         TraceFileIO.resetVolumeCaseSensitivityCacheForTesting()

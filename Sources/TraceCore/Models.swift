@@ -85,7 +85,10 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         let scanURL = frozenScanURL.standardized
         let resolved = Self.resolveScanURL(configuredURL, recordSymlinkHops: true)
         let observedPath = TraceFileIO.canonicalPath(resolved.url.path).path
-        let frozenLinks = resolved.complete && resolved.encounteredSymlink && observedPath == scanURL.path
+        // Canonicalize both sides, so a /private or case-variant spelling still records the chain.
+        let frozenLinks = resolved.complete && resolved.encounteredSymlink
+            && TraceFileIO.comparisonKey(observedPath, caseSensitive: frozenCaseSensitive)
+                == TraceFileIO.comparisonKey(TraceFileIO.canonicalPath(scanURL.path).path, caseSensitive: frozenCaseSensitive)
             ? FrozenScanLinks(hops: resolved.symlinkHops, scanPath: observedPath,
                 directoryCaseSensitivity: directoryCaseSensitivity) : nil
         self.init(
@@ -520,6 +523,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
 
         private let components: [Component]
 
+        /// A test's `directoryCaseSensitivity` receives each folder after its links are
+        /// followed, so a link into another volume gets that volume's rule.
         init(_ path: String, probe: inout ScanPathProbe, directoryCaseSensitivity: ((URL) -> Bool)?) {
             var parent = URL(fileURLWithPath: "/", isDirectory: true)
             components = SourceRoot.lexicalComponents(path).dropFirst().map { name in
@@ -527,14 +532,19 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 defer { parent = child }
                 let owner = probe.directory(parent.path).identity
                 let sensitive = owner.map { identity in
-                    directoryCaseSensitivity?(parent) ?? probe.caseSensitivity(of: identity, at: parent)
+                    directoryCaseSensitivity.map { $0(Self.resolvedDirectory(parent)) }
+                        ?? probe.caseSensitivity(of: identity)
                 } ?? true
                 return Component(name: name, parent: owner, caseSensitive: sensitive,
                     wasDirectory: probe.directory(child.path).identity != nil)
             }
         }
 
+        /// Identity widens a match to another spelling of the same folder, such as a
+        /// /System/Volumes/Data firmlink. Path text, compared under each component's
+        /// saved case rule, keeps a remounted volume or a re-created folder matching.
         func matches(_ path: String, probe: inout ScanPathProbe) -> Bool {
+            if matchesText(SourceRoot.lexicalComponents(path).dropFirst()) { return true }
             guard let anchor = probe.anchor(path), components.count >= anchor.suffix.count else { return false }
             let remaining = components.suffix(anchor.suffix.count)
             guard remaining.first?.parent == anchor.parent else { return false }
@@ -544,15 +554,31 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         func containsMissingDirectory(_ boundary: ScanPathProbe.Anchor, strictlyBelow: Bool) -> Bool {
             guard let name = boundary.suffix.first else { return false }
             let candidates = strictlyBelow ? components.dropLast() : components[...]
+            let depth = boundary.components.count
+            if depth > 0, candidates.count >= depth, candidates[depth - 1].wasDirectory,
+               matchesText(boundary.components, prefixOnly: true) { return true }
             return candidates.contains { entry in
                 entry.wasDirectory && entry.parent == boundary.parent && entry.matchesName(name)
             }
         }
+
+        private func matchesText<Names: Collection<String>>(_ names: Names, prefixOnly: Bool = false) -> Bool {
+            guard prefixOnly ? names.count <= components.count : names.count == components.count else { return false }
+            return zip(components, names).allSatisfy { $0.matchesName($1) }
+        }
+
+        private static func resolvedDirectory(_ url: URL) -> URL {
+            guard let resolved = realpath(url.path, nil) else { return url }
+            defer { free(resolved) }
+            return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+        }
     }
 
     private struct ScanPathProbe {
+        /// A mount point, unlike `st_dev`, survives a remount, and differs for a drive
+        /// that reuses an ejected drive's device number. APFS and HFS+ roots are all inode 2.
         struct DirectoryID: Equatable, Sendable {
-            let device: dev_t
+            let mountPoint: String
             let inode: ino_t
         }
 
@@ -570,18 +596,23 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         struct Anchor {
             let parent: DirectoryID
             let suffix: [String]
+            /// Every component of the probed path, below the filesystem root.
+            let components: [String]
         }
 
         private var directories: [String: Directory] = [:]
-        private var caseRules: [dev_t: Bool] = [:]
+        private var caseRules: [String: Bool] = [:]
 
         mutating func directory(_ path: String) -> Directory {
             if let cached = directories[path] { return cached }
             var info = stat()
+            var volume = statfs()
             let result: Directory
             if stat(path, &info) == 0 {
-                result = info.st_mode & S_IFMT == S_IFDIR
-                    ? .found(DirectoryID(device: info.st_dev, inode: info.st_ino)) : .unavailable
+                // Both calls follow links. Cache by path, not st_dev: the System and
+                // Data volumes can report the same device.
+                result = info.st_mode & S_IFMT == S_IFDIR && statfs(path, &volume) == 0
+                    ? .found(DirectoryID(mountPoint: Self.mountPoint(of: volume), inode: info.st_ino)) : .unavailable
             } else {
                 result = errno == ENOENT ? .missing : .unavailable
             }
@@ -589,11 +620,20 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             return result
         }
 
-        mutating func caseSensitivity(of directory: DirectoryID, at url: URL) -> Bool {
-            if let cached = caseRules[directory.device] { return cached }
-            let result = TraceFileIO.volumeIsCaseSensitive(at: url)
-            caseRules[directory.device] = result
+        /// The rule of the volume a folder is on, read at its mount point. A mount point
+        /// is a real folder on that volume, so no unresolved link can redirect the lookup.
+        mutating func caseSensitivity(of directory: DirectoryID) -> Bool {
+            if let cached = caseRules[directory.mountPoint] { return cached }
+            let result = TraceFileIO.volumeIsCaseSensitive(
+                at: URL(fileURLWithPath: directory.mountPoint, isDirectory: true))
+            caseRules[directory.mountPoint] = result
             return result
+        }
+
+        private static func mountPoint(of volume: statfs) -> String {
+            withUnsafeBytes(of: volume.f_mntonname) { bytes in
+                String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+            }
         }
 
         /// Use the deepest observable containing directory. Its identity can be
@@ -605,7 +645,9 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 suffix.append(candidate.lastPathComponent)
                 candidate.deleteLastPathComponent()
                 switch directory(candidate.path) {
-                case let .found(parent): return Anchor(parent: parent, suffix: suffix.reversed())
+                case let .found(parent):
+                    return Anchor(parent: parent, suffix: suffix.reversed(),
+                        components: Array(SourceRoot.lexicalComponents(path).dropFirst()))
                 case .missing: continue
                 case .unavailable: return nil
                 }
