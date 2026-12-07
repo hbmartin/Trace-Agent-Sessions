@@ -112,7 +112,7 @@ public enum TraceFileIO {
         )
     }
 
-    private static func volumeIsCaseSensitive(at existingURL: URL) -> Bool {
+    static func volumeIsCaseSensitive(at existingURL: URL) -> Bool {
         let values = try? existingURL.resourceValues(forKeys: [
             .volumeUUIDStringKey,
             .volumeSupportsCaseSensitiveNamesKey,

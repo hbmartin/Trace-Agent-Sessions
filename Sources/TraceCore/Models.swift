@@ -57,7 +57,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     private let cachedScanURL: URL
     private let cachedScanPath: TraceFileIO.CanonicalPath
     private let configuredComponents: [String]
-    private let frozenSymlinkHops: [ScanSymlinkHop]
+    private let frozenLinks: FrozenScanLinks?
     let hasSymlinkedComponent: Bool
 
     public init(agent: AgentKind, url: URL, isDefault: Bool = true) {
@@ -65,25 +65,29 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         // same symlink alternate identities as its target mounted and unmounted.
         let configuredURL = url.standardized
         let resolved = Self.resolveScanURL(configuredURL, recordSymlinkHops: true)
+        let scanPath = TraceFileIO.canonicalPath(resolved.url.path)
         self.init(
             agent: agent, configuredURL: configuredURL, isDefault: isDefault,
-            frozenScanURL: resolved.url,
-            frozenScanPath: TraceFileIO.canonicalPath(resolved.url.path),
+            frozenScanURL: resolved.url, frozenScanPath: scanPath,
             hasSymlinkedComponent: resolved.encounteredSymlink,
-            frozenSymlinkHops: resolved.complete ? resolved.symlinkHops : []
+            frozenLinks: resolved.complete && resolved.encounteredSymlink
+                ? FrozenScanLinks(hops: resolved.symlinkHops, scanPath: scanPath.path) : nil
         )
     }
 
     init(
         agent: AgentKind, url: URL, isDefault: Bool,
         frozenScanURL: URL, frozenCaseSensitive: Bool,
-        hasSymlinkedComponent: Bool = false
+        hasSymlinkedComponent: Bool = false,
+        directoryCaseSensitivity: ((URL) -> Bool)? = nil
     ) {
         let configuredURL = url.standardized
         let scanURL = frozenScanURL.standardized
-        // Record the live link chain as the public initializer does, so a frozen root can
-        // still recognize an alias that a later missing ancestor hides.
         let resolved = Self.resolveScanURL(configuredURL, recordSymlinkHops: true)
+        let observedPath = TraceFileIO.canonicalPath(resolved.url.path).path
+        let frozenLinks = resolved.complete && resolved.encounteredSymlink && observedPath == scanURL.path
+            ? FrozenScanLinks(hops: resolved.symlinkHops, scanPath: observedPath,
+                directoryCaseSensitivity: directoryCaseSensitivity) : nil
         self.init(
             agent: agent, configuredURL: configuredURL, isDefault: isDefault,
             frozenScanURL: scanURL,
@@ -95,14 +99,14 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 isCaseSensitive: frozenCaseSensitive
             ),
             hasSymlinkedComponent: hasSymlinkedComponent,
-            frozenSymlinkHops: resolved.complete ? resolved.symlinkHops : []
+            frozenLinks: frozenLinks
         )
     }
 
     private init(
         agent: AgentKind, configuredURL: URL, isDefault: Bool,
         frozenScanURL: URL, frozenScanPath: TraceFileIO.CanonicalPath,
-        hasSymlinkedComponent: Bool, frozenSymlinkHops: [ScanSymlinkHop]
+        hasSymlinkedComponent: Bool, frozenLinks: FrozenScanLinks?
     ) {
         self.agent = agent
         self.url = configuredURL
@@ -110,7 +114,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         cachedScanURL = frozenScanURL
         cachedScanPath = frozenScanPath
         configuredComponents = Self.lexicalComponents(self.url.path)
-        self.frozenSymlinkHops = frozenSymlinkHops
+        self.frozenLinks = frozenLinks
         self.hasSymlinkedComponent = hasSymlinkedComponent
     }
 
@@ -145,31 +149,40 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     }
 
     func hasCurrentScanPath(_ frozen: TraceFileIO.CanonicalPath) -> Bool {
-        let resolved = Self.resolveScanURL(url, recordSymlinkHops: !frozenSymlinkHops.isEmpty)
+        let resolved = Self.resolveScanURL(url, recordSymlinkHops: frozenLinks != nil)
         guard resolved.complete else { return false }
-        // Compare under the frozen case rule, as mappingContext does. An unmounted
-        // volume's path re-resolves under the boot volume's rule.
         let current = TraceFileIO.canonicalPath(resolved.url.path)
-        if TraceFileIO.comparisonKey(current.path, caseSensitive: frozen.isCaseSensitive) == frozen.comparisonKey {
-            return true
+        if current.path == frozen.path { return true }
+        guard let frozenLinks else {
+            return TraceFileIO.comparisonKey(current.path, caseSensitive: frozen.isCaseSensitive) == frozen.comparisonKey
         }
-        // An ejected volume can hide a previously resolved alias. Readable hops must still
-        // match under the frozen case rule, and every remaining hop must be hidden by the
-        // missing ancestor: a readable one outside it could have been retargeted. Stable
-        // top-level aliases such as /var -> /private/var are exempt, as in resolveScanURL.
-        let caseSensitive = frozen.isCaseSensitive
-        let hidden = frozenSymlinkHops.dropFirst(resolved.symlinkHops.count)
+
+        var probe = ScanPathProbe()
+        guard frozenLinks.scanPath.matches(frozen.path, probe: &probe) else { return false }
+        if frozenLinks.scanPath.matches(current.path, probe: &probe) { return true }
+
+        let observed = resolved.symlinkHops
+        let hidden = frozenLinks.hops.dropFirst(observed.count)
         guard let firstHidden = hidden.first,
-              frozenSymlinkHops.starts(with: resolved.symlinkHops, by: { $0.matches($1, caseSensitive: caseSensitive) }),
-              let missing = Self.outermostMissingAncestor(of: resolved.url) else { return false }
-        let ancestor = Self.comparisonComponents(Self.lexicalComponents(missing.path), caseSensitive: caseSensitive)
-        func isHidden(_ hop: ScanSymlinkHop) -> Bool {
-            let link = Self.comparisonComponents(Self.lexicalComponents(hop.linkPath), caseSensitive: caseSensitive)
-            return link.count > ancestor.count && Self.hasPrefix(link, prefix: ancestor)
+              let missing = Self.outermostMissingAncestor(of: resolved.url),
+              let boundary = probe.anchor(missing.path),
+              boundary.suffix.count == 1,
+              frozenLinks.scanPath.containsMissingDirectory(boundary, strictlyBelow: false),
+              firstHidden.location.containsMissingDirectory(boundary, strictlyBelow: true) else { return false }
+
+        for (saved, live) in zip(frozenLinks.hops, observed) {
+            guard saved.matches(live, probe: &probe) else { return false }
         }
-        guard isHidden(firstHidden),
-              hidden.dropFirst().allSatisfy({ $0.isTopLevelAlias || isHidden($0) }) else { return false }
-        return TraceFileIO.canonicalPath(missing.path).contains(frozen, caseSensitive: caseSensitive)
+        for hop in hidden.dropFirst() {
+            if hop.location.containsMissingDirectory(boundary, strictlyBelow: true) { continue }
+            // macOS top-level aliases can occur again after a hidden hop. Check the
+            // readable link before allowing it outside the missing directory.
+            guard hop.reference.isTopLevelAlias,
+                  let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: hop.reference.linkPath),
+                  hop.destination.matches(Self.absoluteSymlinkDestination(destination,
+                      at: URL(fileURLWithPath: hop.reference.linkPath)).path, probe: &probe) else { return false }
+        }
+        return true
     }
 
     /// The outermost missing component of a resolved path. Only absence can come from an
@@ -464,13 +477,147 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
 
         /// A link directly below the filesystem root, such as /var or /tmp.
         var isTopLevelAlias: Bool { URL(fileURLWithPath: linkPath).pathComponents.count <= 2 }
+    }
 
-        func matches(_ other: Self, caseSensitive: Bool) -> Bool {
-            TraceFileIO.comparisonKey(linkPath, caseSensitive: caseSensitive)
-                == TraceFileIO.comparisonKey(other.linkPath, caseSensitive: caseSensitive)
-                && TraceFileIO.comparisonKey(destinationPath, caseSensitive: caseSensitive)
-                    == TraceFileIO.comparisonKey(other.destinationPath, caseSensitive: caseSensitive)
+    private struct FrozenScanLinks: Sendable {
+        struct Hop: Sendable {
+            let reference: ScanSymlinkHop
+            let location: SavedScanPath
+            let destination: SavedScanPath
+
+            func matches(_ live: ScanSymlinkHop, probe: inout ScanPathProbe) -> Bool {
+                location.matches(live.linkPath, probe: &probe)
+                    && destination.matches(live.destinationPath, probe: &probe)
+            }
         }
+
+        let hops: [Hop]
+        let scanPath: SavedScanPath
+
+        init(hops: [ScanSymlinkHop], scanPath: String, directoryCaseSensitivity: ((URL) -> Bool)? = nil) {
+            var probe = ScanPathProbe()
+            self.hops = hops.map { hop in
+                Hop(reference: hop,
+                    location: SavedScanPath(hop.linkPath, probe: &probe, directoryCaseSensitivity: directoryCaseSensitivity),
+                    destination: SavedScanPath(hop.destinationPath, probe: &probe, directoryCaseSensitivity: directoryCaseSensitivity))
+            }
+            self.scanPath = SavedScanPath(scanPath, probe: &probe, directoryCaseSensitivity: directoryCaseSensitivity)
+        }
+    }
+
+    private struct SavedScanPath: Sendable {
+        private struct Component: Sendable {
+            let name: String
+            let parent: ScanPathProbe.DirectoryID?
+            let caseSensitive: Bool
+            let wasDirectory: Bool
+
+            func matchesName(_ other: String) -> Bool {
+                TraceFileIO.comparisonKey(name, caseSensitive: caseSensitive)
+                    == TraceFileIO.comparisonKey(other, caseSensitive: caseSensitive)
+            }
+        }
+
+        private let components: [Component]
+
+        init(_ path: String, probe: inout ScanPathProbe, directoryCaseSensitivity: ((URL) -> Bool)?) {
+            var parent = URL(fileURLWithPath: "/", isDirectory: true)
+            components = SourceRoot.lexicalComponents(path).dropFirst().map { name in
+                let child = parent.appendingPathComponent(name, isDirectory: false)
+                defer { parent = child }
+                let owner = probe.directory(parent.path).identity
+                let sensitive = owner.map { identity in
+                    directoryCaseSensitivity?(parent) ?? probe.caseSensitivity(of: identity, at: parent)
+                } ?? true
+                return Component(name: name, parent: owner, caseSensitive: sensitive,
+                    wasDirectory: probe.directory(child.path).identity != nil)
+            }
+        }
+
+        func matches(_ path: String, probe: inout ScanPathProbe) -> Bool {
+            guard let anchor = probe.anchor(path), components.count >= anchor.suffix.count else { return false }
+            let remaining = components.suffix(anchor.suffix.count)
+            guard remaining.first?.parent == anchor.parent else { return false }
+            return zip(remaining, anchor.suffix).allSatisfy { $0.matchesName($1) }
+        }
+
+        func containsMissingDirectory(_ boundary: ScanPathProbe.Anchor, strictlyBelow: Bool) -> Bool {
+            guard let name = boundary.suffix.first else { return false }
+            let candidates = strictlyBelow ? components.dropLast() : components[...]
+            return candidates.contains { entry in
+                entry.wasDirectory && entry.parent == boundary.parent && entry.matchesName(name)
+            }
+        }
+    }
+
+    private struct ScanPathProbe {
+        struct DirectoryID: Equatable, Sendable {
+            let device: dev_t
+            let inode: ino_t
+        }
+
+        enum Directory {
+            case found(DirectoryID)
+            case missing
+            case unavailable
+
+            var identity: DirectoryID? {
+                if case let .found(identity) = self { return identity }
+                return nil
+            }
+        }
+
+        struct Anchor {
+            let parent: DirectoryID
+            let suffix: [String]
+        }
+
+        private var directories: [String: Directory] = [:]
+        private var caseRules: [dev_t: Bool] = [:]
+
+        mutating func directory(_ path: String) -> Directory {
+            if let cached = directories[path] { return cached }
+            var info = stat()
+            let result: Directory
+            if stat(path, &info) == 0 {
+                result = info.st_mode & S_IFMT == S_IFDIR
+                    ? .found(DirectoryID(device: info.st_dev, inode: info.st_ino)) : .unavailable
+            } else {
+                result = errno == ENOENT ? .missing : .unavailable
+            }
+            directories[path] = result
+            return result
+        }
+
+        mutating func caseSensitivity(of directory: DirectoryID, at url: URL) -> Bool {
+            if let cached = caseRules[directory.device] { return cached }
+            let result = TraceFileIO.volumeIsCaseSensitive(at: url)
+            caseRules[directory.device] = result
+            return result
+        }
+
+        /// Use the deepest observable containing directory. Its identity can be
+        /// reached through a macOS firmlink as well as through the saved spelling.
+        mutating func anchor(_ path: String) -> Anchor? {
+            var candidate = URL(fileURLWithPath: path).standardized
+            var suffix: [String] = []
+            while candidate.path != "/" {
+                suffix.append(candidate.lastPathComponent)
+                candidate.deleteLastPathComponent()
+                switch directory(candidate.path) {
+                case let .found(parent): return Anchor(parent: parent, suffix: suffix.reversed())
+                case .missing: continue
+                case .unavailable: return nil
+                }
+            }
+            return nil
+        }
+    }
+
+    private static func absoluteSymlinkDestination(_ destination: String, at link: URL) -> URL {
+        (destination.hasPrefix("/")
+            ? URL(fileURLWithPath: destination)
+            : link.deletingLastPathComponent().appendingPathComponent(destination)).standardized
     }
 
     private static func resolveScanURL(
@@ -497,9 +644,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 // an otherwise optional default root an unavailable mount.
                 if candidate.pathComponents.count > 2 { encounteredSymlink = true }
                 hops += 1
-                let resolved = (destination.hasPrefix("/")
-                    ? URL(fileURLWithPath: destination)
-                    : candidate.deletingLastPathComponent().appendingPathComponent(destination)).standardized
+                let resolved = absoluteSymlinkDestination(destination, at: candidate)
                 if recordSymlinkHops {
                     symlinkHops.append(.init(linkPath: candidate.path, destinationPath: resolved.path))
                 }
