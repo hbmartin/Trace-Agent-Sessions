@@ -12937,8 +12937,93 @@ final class IndexingRegressionTests: XCTestCase {
                     "The saved spelling names a dangling link on the backing filesystem")
                 XCTAssertFalse(unlinked.hasCurrentScanPath(unlinked.scanPath, probeOverrides: danglingBacking),
                     "The saved spelling names a dangling link on the backing filesystem")
+                danglingBacking.entry = nil
+                XCTAssertFalse(linked.hasCurrentScanPath(linked.scanPath, probeOverrides: danglingBacking),
+                    "The filesystem lookup finds a dangling link at the saved spelling")
             }
         }
+    }
+
+    func testHasCurrentScanPathDistinguishesUnicodeBackingEntries() throws {
+        let manager = FileManager.default
+        let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+        let work = parent.appendingPathComponent("Work")
+        let kelvinName = "\u{212A}not"
+        let hiddenFolder = work.appendingPathComponent(kelvinName)
+        let hiddenLink = hiddenFolder.appendingPathComponent("hop")
+        let logs = work.appendingPathComponent("Knot/Logs")
+        let source = parent.appendingPathComponent("source")
+        try manager.createDirectory(at: logs, withIntermediateDirectories: true)
+        try manager.createDirectory(at: hiddenFolder, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: hiddenLink.path)
+        try manager.createSymbolicLink(atPath: hiddenLink.path, withDestinationPath: logs.path)
+
+        // Include the fixture links in the hop chain and use one spelling of the temporary directory.
+        let readFixtureLink: (String) -> String? = { path in
+            guard path == source.path || path.utf8.elementsEqual(hiddenLink.path.utf8) else { return nil }
+            return try? manager.destinationOfSymbolicLink(atPath: path)
+        }
+        let containingVolume = UUID()
+        let mountedVolume = UUID()
+        let capture = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { !$0.pathComponents.contains("Work") },
+            volumeUUID: { $0.pathComponents.contains("Work") ? mountedVolume : containingVolume },
+            linkDestination: readFixtureLink)
+        let canonical = TraceFileIO.canonicalPath(logs.path)
+        let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+            frozenScanURL: URL(fileURLWithPath: canonical.path), frozenCaseSensitive: false,
+            hasSymlinkedComponent: true, probeOverrides: capture)
+        for child in try manager.contentsOfDirectory(at: work, includingPropertiesForKeys: nil) {
+            try manager.removeItem(at: child)
+        }
+        try manager.removeItem(at: source)
+        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: work.appendingPathComponent("knot/hop").path)
+
+        // Simulate a backing filesystem that distinguishes the Kelvin sign from ASCII K.
+        var backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true },
+            volumeUUID: { _ in containingVolume }, linkDestination: readFixtureLink,
+            entry: { _ in .missing })
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing))
+        backing.entry = { url in
+            url.lastPathComponent.utf8.elementsEqual(kelvinName.utf8) ? .found : .missing
+        }
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing),
+            "The hidden hop's spelling names a live backing entry")
+    }
+
+    func testHasCurrentScanPathCachesBackingEntriesOnlyDuringComparison() throws {
+        let manager = FileManager.default
+        let parent = try directory()
+        let work = parent.appendingPathComponent("Work")
+        let logs = work.appendingPathComponent("Team/Logs")
+        let source = parent.appendingPathComponent("source")
+        try manager.createDirectory(at: logs, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: source, withDestinationURL: logs)
+        let containingVolume = UUID()
+        let mountedVolume = UUID()
+        let capture = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { !$0.pathComponents.contains("Work") },
+            volumeUUID: { $0.pathComponents.contains("Work") ? mountedVolume : containingVolume })
+        let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+            frozenScanURL: work.appendingPathComponent("TEAM/LOGS"), frozenCaseSensitive: false,
+            hasSymlinkedComponent: true, probeOverrides: capture)
+        try manager.removeItem(at: work.appendingPathComponent("Team"))
+        try manager.removeItem(at: source)
+        try manager.createSymbolicLink(at: source, withDestinationURL: work.appendingPathComponent("TEAM/Logs"))
+
+        var lookups: [String: Int] = [:]
+        var liveEntry = false
+        let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true },
+            volumeUUID: { _ in containingVolume }, entry: { url in
+                let name = url.lastPathComponent
+                lookups[name, default: 0] += 1
+                return liveEntry && name == "TEAM" ? .found : .missing
+            })
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing))
+        XCTAssertEqual(lookups, ["Team": 1, "TEAM": 1])
+
+        lookups.removeAll()
+        liveEntry = true
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing))
+        XCTAssertEqual(lookups, ["Team": 1, "TEAM": 1])
     }
 
     func testHasCurrentScanPathChecksLiveCaseAfterUnlinkedRootGainsSymlink() throws {

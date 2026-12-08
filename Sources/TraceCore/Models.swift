@@ -720,7 +720,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         private var resolvedDirectories: [String: URL?] = [:]
         private var deepestDirectories: [String: ExistingDirectory?] = [:]
         private var boundaryDistances: [String: Int?] = [:]
-        private var entries: [String: ScanPathEntry] = [:]
+        private var entries: [Data: ScanPathEntry] = [:]
 
         init(overrides: ScanPathProbeOverrides) {
             self.overrides = overrides
@@ -750,9 +750,12 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         /// than ENOENT leave the name's state unknown.
         mutating func entry(named name: String, in directory: URL) -> ScanPathEntry {
             let url = directory.appendingPathComponent(name, isDirectory: false)
-            if let cached = entries[url.path] { return cached }
-            let result = overrides.entry?(url) ?? Self.observeEntry(url.path)
-            entries[url.path] = result
+            let path = url.path
+            // A normalization-sensitive filesystem can distinguish paths that Swift String equates.
+            let key = Data(path.utf8)
+            if let cached = entries[key] { return cached }
+            let result = overrides.entry?(url) ?? Self.observeEntry(path)
+            entries[key] = result
             return result
         }
 
