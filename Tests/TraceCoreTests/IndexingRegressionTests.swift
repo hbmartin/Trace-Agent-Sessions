@@ -12938,56 +12938,214 @@ final class IndexingRegressionTests: XCTestCase {
                 XCTAssertFalse(unlinked.hasCurrentScanPath(unlinked.scanPath, probeOverrides: danglingBacking),
                     "The saved spelling names a dangling link on the backing filesystem")
                 danglingBacking.entry = nil
-                XCTAssertFalse(linked.hasCurrentScanPath(linked.scanPath, probeOverrides: danglingBacking),
-                    "The filesystem lookup finds a dangling link at the saved spelling")
+                for (name, root) in [("linked", linked), ("unlinked", unlinked)] {
+                    XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: danglingBacking),
+                        "The filesystem lookup finds a dangling link at the saved spelling (\(name))")
+                }
+                // The case-insensitive test host also finds the Team link through TEAM. Hide
+                // that spelling so only the saved spelling's filesystem lookup finds the link.
+                danglingBacking.entry = { $0.lastPathComponent == "TEAM" ? .missing : nil }
+                for (name, root) in [("linked", linked), ("unlinked", unlinked)] {
+                    XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: danglingBacking),
+                        "Only the saved spelling's lookup finds the dangling link (\(name))")
+                }
             }
         }
     }
 
     func testHasCurrentScanPathDistinguishesUnicodeBackingEntries() throws {
-        let manager = FileManager.default
-        let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
-        let work = parent.appendingPathComponent("Work")
-        let kelvinName = "\u{212A}not"
-        let hiddenFolder = work.appendingPathComponent(kelvinName)
-        let hiddenLink = hiddenFolder.appendingPathComponent("hop")
-        let logs = work.appendingPathComponent("Knot/Logs")
-        let source = parent.appendingPathComponent("source")
-        try manager.createDirectory(at: logs, withIntermediateDirectories: true)
-        try manager.createDirectory(at: hiddenFolder, withIntermediateDirectories: true)
-        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: hiddenLink.path)
-        try manager.createSymbolicLink(atPath: hiddenLink.path, withDestinationPath: logs.path)
+        // Knot differs from the saved Kelvin-sign spelling by case. ASCII Knot is canonically
+        // equivalent to it, so String equality cannot skip the backing-entry proof.
+        for retarget in ["knot/hop", "Knot/hop"] {
+            let manager = FileManager.default
+            let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+            let work = parent.appendingPathComponent("Work")
+            let kelvinName = "\u{212A}not"
+            let hiddenFolder = work.appendingPathComponent(kelvinName)
+            let hiddenLink = hiddenFolder.appendingPathComponent("hop")
+            let logs = work.appendingPathComponent("Knot/Logs")
+            let source = parent.appendingPathComponent("source")
+            try manager.createDirectory(at: logs, withIntermediateDirectories: true)
+            try manager.createDirectory(at: hiddenFolder, withIntermediateDirectories: true)
+            try manager.createSymbolicLink(atPath: source.path, withDestinationPath: hiddenLink.path)
+            try manager.createSymbolicLink(atPath: hiddenLink.path, withDestinationPath: logs.path)
 
-        // Include the fixture links in the hop chain and use one spelling of the temporary directory.
-        let readFixtureLink: (String) -> String? = { path in
-            guard path == source.path || path.utf8.elementsEqual(hiddenLink.path.utf8) else { return nil }
-            return try? manager.destinationOfSymbolicLink(atPath: path)
+            // Include the fixture links in the hop chain and use one spelling of the temporary directory.
+            let readFixtureLink: (String) -> String? = { path in
+                guard path == source.path || path.utf8.elementsEqual(hiddenLink.path.utf8) else { return nil }
+                return try? manager.destinationOfSymbolicLink(atPath: path)
+            }
+            let containingVolume = UUID()
+            let mountedVolume = UUID()
+            let capture = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { !$0.pathComponents.contains("Work") },
+                volumeUUID: { $0.pathComponents.contains("Work") ? mountedVolume : containingVolume },
+                linkDestination: readFixtureLink)
+            let canonical = TraceFileIO.canonicalPath(logs.path)
+            let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+                frozenScanURL: URL(fileURLWithPath: canonical.path), frozenCaseSensitive: false,
+                hasSymlinkedComponent: true, probeOverrides: capture)
+            for child in try manager.contentsOfDirectory(at: work, includingPropertiesForKeys: nil) {
+                try manager.removeItem(at: child)
+            }
+            try manager.removeItem(at: source)
+            try manager.createSymbolicLink(atPath: source.path,
+                withDestinationPath: work.appendingPathComponent(retarget).path)
+
+            // Simulate a backing filesystem that distinguishes the Kelvin sign from ASCII K.
+            var backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true },
+                volumeUUID: { _ in containingVolume }, linkDestination: readFixtureLink,
+                entry: { _ in .missing })
+            XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing), retarget)
+            backing.entry = { url in
+                url.lastPathComponent.utf8.elementsEqual(kelvinName.utf8) ? .found : .missing
+            }
+            XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing),
+                "The hidden hop's spelling names a live backing entry: \(retarget)")
         }
+    }
+
+    func testHasCurrentScanPathRejectsEquivalentRetargetToLiveBackingFolder() throws {
+        let manager = FileManager.default
         let containingVolume = UUID()
         let mountedVolume = UUID()
         let capture = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { !$0.pathComponents.contains("Work") },
-            volumeUUID: { $0.pathComponents.contains("Work") ? mountedVolume : containingVolume },
-            linkDestination: readFixtureLink)
-        let canonical = TraceFileIO.canonicalPath(logs.path)
-        let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
-            frozenScanURL: URL(fileURLWithPath: canonical.path), frozenCaseSensitive: false,
-            hasSymlinkedComponent: true, probeOverrides: capture)
-        for child in try manager.contentsOfDirectory(at: work, includingPropertiesForKeys: nil) {
-            try manager.removeItem(at: child)
+            volumeUUID: { $0.pathComponents.contains("Work") ? mountedVolume : containingVolume })
+        // The test host joins the Kelvin sign and ASCII K. Match listed names by bytes, as a
+        // normalization-sensitive backing filesystem would.
+        let exactBytes: (URL) -> SourceRoot.ScanPathEntry? = { entry in
+            guard let names = try? manager.contentsOfDirectory(atPath: entry.deletingLastPathComponent().path) else {
+                return .unavailable
+            }
+            return names.contains { $0.utf8.elementsEqual(entry.lastPathComponent.utf8) } ? .found : .missing
         }
-        try manager.removeItem(at: source)
-        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: work.appendingPathComponent("knot/hop").path)
+        let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true },
+            volumeUUID: { _ in containingVolume }, entry: exactBytes)
 
-        // Simulate a backing filesystem that distinguishes the Kelvin sign from ASCII K.
-        var backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true },
-            volumeUUID: { _ in containingVolume }, linkDestination: readFixtureLink,
-            entry: { _ in .missing })
-        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing))
-        backing.entry = { url in
-            url.lastPathComponent.utf8.elementsEqual(kelvinName.utf8) ? .found : .missing
+        let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+        let work = parent.appendingPathComponent("Work")
+        let saved = work.appendingPathComponent("\u{212A}not/Logs")
+        let live = work.appendingPathComponent("Knot/Logs")
+        let source = parent.appendingPathComponent("source")
+        try manager.createDirectory(at: saved, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: saved.path)
+        let frozen = URL(fileURLWithPath: TraceFileIO.canonicalPath(saved.path).path)
+        let linked = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+            frozenScanURL: frozen, frozenCaseSensitive: false, hasSymlinkedComponent: true, probeOverrides: capture)
+        // A root without links compares its configured spelling as text.
+        let unlinked = SourceRoot(agent: .claudeCode, url: live, isDefault: false,
+            frozenScanURL: frozen, frozenCaseSensitive: false, probeOverrides: capture)
+
+        // The volume is ejected and its mount point exposes a backing folder that holds the
+        // ASCII spelling, which the link now names.
+        try manager.removeItem(at: work.appendingPathComponent("\u{212A}not"))
+        try manager.createDirectory(at: live, withIntermediateDirectories: true)
+        try manager.removeItem(at: source)
+        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: live.path)
+        let current = TraceFileIO.canonicalPath(live.path).path
+        XCTAssertEqual(current, frozen.path, "String equality joins the two spellings")
+        XCTAssertFalse(current.utf8.elementsEqual(frozen.path.utf8), "The live folder has the other spelling")
+
+        for (name, root) in [("linked", linked), ("unlinked", unlinked)] {
+            XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing),
+                "The \(name) root reaches a live backing folder at the other spelling")
         }
-        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing),
-            "The hidden hop's spelling names a live backing entry")
+    }
+
+    func testHasCurrentScanPathAcceptsEquivalentSpellingOnSameVolume() throws {
+        let manager = FileManager.default
+        // No mount changes, and the volume's case rule is sensitive. Canonically equivalent
+        // spellings still name one folder, as on a normalization-insensitive volume.
+        let sensitive = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true })
+        let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+        let saved = parent.appendingPathComponent("\u{212A}not/Logs")
+        let live = parent.appendingPathComponent("Knot/Logs")
+        let source = parent.appendingPathComponent("source")
+        try manager.createDirectory(at: saved, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: saved.path)
+        let frozen = URL(fileURLWithPath: TraceFileIO.canonicalPath(saved.path).path)
+        let linked = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+            frozenScanURL: frozen, frozenCaseSensitive: true, hasSymlinkedComponent: true, probeOverrides: sensitive)
+        // Nothing is saved for a case-sensitive root without links.
+        let unlinked = SourceRoot(agent: .claudeCode, url: live, isDefault: false,
+            frozenScanURL: frozen, frozenCaseSensitive: true, probeOverrides: sensitive)
+
+        // Re-create the folder under the ASCII spelling so the resolved path changes bytes.
+        try manager.removeItem(at: parent.appendingPathComponent("\u{212A}not"))
+        try manager.createDirectory(at: live, withIntermediateDirectories: true)
+        try manager.removeItem(at: source)
+        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: live.path)
+        XCTAssertFalse(TraceFileIO.canonicalPath(live.path).path.utf8.elementsEqual(frozen.path.utf8))
+
+        for (name, root) in [("linked", linked), ("unlinked", unlinked)] {
+            XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: sensitive),
+                "The \(name) root names the same folder in an equivalent spelling")
+        }
+    }
+
+    func testHasCurrentScanPathFollowsLinksWithEquivalentSpellings() throws {
+        let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+        let target = parent.appendingPathComponent("Target")
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        let kelvin = parent.appendingPathComponent("\u{212A}").path
+        let ascii = parent.appendingPathComponent("K").path
+        // The test host cannot hold both links. A normalization-sensitive filesystem can.
+        let chain = SourceRoot.ScanPathProbeOverrides(linkDestination: { path in
+            if path.utf8.elementsEqual(kelvin.utf8) { return ascii }
+            if path.utf8.elementsEqual(ascii.utf8) { return target.path }
+            return nil
+        })
+        let root = SourceRoot(agent: .claudeCode, url: URL(fileURLWithPath: kelvin), isDefault: false,
+            frozenScanURL: target, frozenCaseSensitive: false, hasSymlinkedComponent: true, probeOverrides: chain)
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: chain),
+            "Two links whose names String equates are not a cycle")
+
+        let loop = SourceRoot.ScanPathProbeOverrides(linkDestination: { path in
+            path.utf8.elementsEqual(kelvin.utf8) ? kelvin : nil
+        })
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: loop),
+            "A link that names itself is still a cycle")
+    }
+
+    func testHasCurrentScanPathProbesEachSpellingOfBackingFolder() throws {
+        let manager = FileManager.default
+        let containingVolume = UUID()
+        let mountedVolume = UUID()
+        let capture = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { !$0.pathComponents.contains("Key") },
+            volumeUUID: { $0.pathComponents.contains("Key") ? mountedVolume : containingVolume })
+        let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+        let mountPoint = parent.appendingPathComponent("Key")
+        let kelvinMountPoint = parent.appendingPathComponent("\u{212A}ey")
+        let logs = mountPoint.appendingPathComponent("Team/Logs")
+        let source = parent.appendingPathComponent("source")
+        try manager.createDirectory(at: logs, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: source, withDestinationURL: logs)
+        // The frozen path spells the mount point with the Kelvin sign; the live path uses its
+        // ASCII spelling on disk. Both have a case-only change directly below it.
+        let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+            frozenScanURL: kelvinMountPoint.appendingPathComponent("TEAM/Logs"), frozenCaseSensitive: false,
+            hasSymlinkedComponent: true, probeOverrides: capture)
+        try manager.removeItem(at: mountPoint.appendingPathComponent("Team"))
+        try manager.removeItem(at: source)
+        try manager.createSymbolicLink(at: source, withDestinationURL: mountPoint.appendingPathComponent("TEAM/Logs"))
+
+        // Lookups arrive in the resolved folder, below /private/var rather than /var.
+        var folders: Set<[UInt8]> = []
+        let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true },
+            volumeUUID: { _ in containingVolume }, entry: { url in
+                folders.insert(Array(url.deletingLastPathComponent().lastPathComponent.utf8))
+                return .missing
+            })
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing))
+        XCTAssertEqual(folders, [Array(kelvinMountPoint.lastPathComponent.utf8), Array(mountPoint.lastPathComponent.utf8)],
+            "Each spelling of the mount point is resolved and looked up on its own")
+    }
+
+    func testExactPathKeepsCanonicallyEquivalentSpellingsApart() {
+        let kelvin = SourceRoot.ExactPath("/Volumes/Work/\u{212A}not")
+        let ascii = SourceRoot.ExactPath("/Volumes/Work/Knot")
+        XCTAssertEqual(kelvin.path, ascii.path, "String equality joins the two spellings")
+        XCTAssertNotEqual(kelvin, ascii)
+        XCTAssertEqual(Set([kelvin, ascii, SourceRoot.ExactPath("/Volumes/Work/\u{212A}not")]).count, 2)
     }
 
     func testHasCurrentScanPathCachesBackingEntriesOnlyDuringComparison() throws {
