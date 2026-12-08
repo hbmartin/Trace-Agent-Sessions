@@ -689,7 +689,11 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             let parent = ScanPathProbe.parentPath(before: index, in: path)
             switch probe.directory(parent) {
             case .found(let owner):
-                guard owner.caseSensitive else { return true }
+                // comparisonKey folds more names than some volumes do: HFS+, exFAT and SMB keep ß
+                // and SS apart. As for Unicode spellings, both names must reach one entry or be absent.
+                guard owner.caseSensitive else {
+                    return probe.matchesEquivalentName(saved.name, live: index, in: path, savedParent: savedParent)
+                }
                 // A name directly inside an ejected volume keeps its saved rule only while
                 // both spellings are proven absent from the exposed backing folder. A live
                 // entry, a dangling link or an unreadable folder keeps the live rule.
@@ -699,7 +703,10 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                       probe.isOnContainingVolume(mountPoint) else { return false }
                 return probe.entry(named: saved.name, in: mountPoint.url) == .missing
                     && probe.entry(named: live, in: mountPoint.url) == .missing
-            case .notDirectory, .unavailable:
+            case .notDirectory:
+                // Below a file, a case-only spelling follows the shared-blocker rule for Unicode spellings.
+                return probe.matchesEquivalentName(saved.name, live: index, in: path, savedParent: savedParent)
+            case .unavailable:
                 return false
             case .missing:
                 guard let live = probe.deepestExistingDirectory(parent) else { return false }
@@ -745,6 +752,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             case found(DirectoryMetadata)
             case missing
             /// A known non-directory at the path, or ENOTDIR when the blocking entry is higher up.
+            /// The blocker is what stat reaches, following a final link. `blockingEntry` rejects it
+            /// when lstat finds another entry, so a link to a file never counts as a shared blocker.
             case notDirectory(blocker: ScanPathEntry?)
             case unavailable
 
@@ -802,8 +811,10 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             return result
         }
 
-        /// Unicode normalization and case sensitivity are independent filesystem rules.
-        /// Existing entries can confirm that both spellings reach the same object.
+        /// Names that the comparison key joins, canonically equivalent or case-folded, can still
+        /// be separate entries: Unicode normalization and case sensitivity are independent
+        /// filesystem rules, and HFS+ folds fewer names than Foundation. Existing entries can
+        /// confirm that both spellings reach the same object.
         ///
         /// Absence cannot tell the spellings apart. When neither has an entry, or the parent
         /// is missing, they count as one name. A non-directory can also explain both missing
