@@ -628,16 +628,14 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             let parent = ScanPathProbe.parentPath(before: index, in: path)
             switch probe.directory(parent) {
             case .found(let owner):
-                // Ejecting a volume can expose the folder it was mounted on. A name saved directly
-                // inside that volume keeps the volume's rule once the folder belongs to the
-                // containing filesystem, as the missing case below does deeper in the path.
-                if saved.mountBoundaryDistance == 0, let savedVolume = saved.parent?.volume,
-                   savedVolume != owner.identity.volume,
-                   let mountPoint = probe.deepestExistingDirectory(parent), mountPoint.missingCount == 0,
-                   probe.isOnContainingVolume(mountPoint) {
-                    return true
-                }
-                return !owner.caseSensitive
+                guard owner.caseSensitive else { return true }
+                // A name directly inside an ejected volume keeps its saved rule only
+                // while both spellings are absent from the exposed backing folder.
+                guard saved.mountBoundaryDistance == 0, let savedVolume = saved.parent?.volume,
+                      savedVolume != owner.identity.volume,
+                      let mountPoint = probe.deepestExistingDirectory(parent), mountPoint.missingCount == 0,
+                      probe.isOnContainingVolume(mountPoint) else { return false }
+                return isEntryAbsent(saved.name, under: mountPoint.url) && isEntryAbsent(live, under: mountPoint.url)
             case .unavailable:
                 return false
             case .missing:
@@ -651,6 +649,12 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 }
                 return !live.metadata.caseSensitive
             }
+        }
+
+        private static func isEntryAbsent(_ name: String, under parent: URL) -> Bool {
+            let path = parent.appendingPathComponent(name, isDirectory: false).path
+            var info = stat()
+            return lstat(path, &info) != 0 && errno == ENOENT
         }
     }
 
