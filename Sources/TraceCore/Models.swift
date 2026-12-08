@@ -169,10 +169,11 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             linkDestination: probeOverrides.linkDestination)
         guard resolved.complete else { return false }
         let current = TraceFileIO.canonicalPath(resolved.url.path)
-        if current.path == frozen.path { return true }
+        if current.path.utf8.elementsEqual(frozen.path.utf8) { return true }
         // Nothing is saved for an incomplete link chain or a case-sensitive path without
-        // links. Only the exact match above can confirm those.
-        guard let savedScanPath else { return false }
+        // links. Only the unchanged path can confirm those, in any equivalent spelling.
+        // A saved path checks an equivalent spelling at an exposed mount point below.
+        guard let savedScanPath else { return current.path == frozen.path }
 
         var probe = ScanPathProbe(overrides: probeOverrides)
         if frozenHops.isEmpty {
@@ -514,6 +515,22 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         var entry: ((URL) -> ScanPathEntry?)?
     }
 
+    /// A path's exact UTF-8 bytes, as stat, lstat, realpath and readlink receive them.
+    /// String equality and hashing join canonically equivalent spellings, which a
+    /// normalization-sensitive filesystem keeps apart.
+    struct ExactPath: Hashable, Sendable {
+        let path: String
+
+        init(_ path: String) { self.path = path }
+
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.path.utf8.elementsEqual(rhs.path.utf8) }
+
+        func hash(into hasher: inout Hasher) {
+            var path = path
+            path.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
+        }
+    }
+
     /// What a lookup that does not follow a final link found at a name inside a folder.
     enum ScanPathEntry: Sendable {
         case found
@@ -629,10 +646,15 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             _ saved: Component, live index: Int, in path: ArraySlice<String>, probe: inout ScanPathProbe
         ) -> Bool {
             let live = path[index]
-            if saved.name == live { return true }
-            guard !saved.caseSensitive,
-                  TraceFileIO.comparisonKey(saved.name, caseSensitive: false)
-                    == TraceFileIO.comparisonKey(live, caseSensitive: false) else { return false }
+            if saved.name.utf8.elementsEqual(live.utf8) { return true }
+            // String equality joins canonically equivalent spellings, as a normalization-insensitive
+            // volume does. Only a name directly inside an ejected volume can reach a backing folder
+            // that keeps them apart, so only there does such a spelling need the entry proof below.
+            let equivalent = saved.name == live
+            if equivalent, saved.mountBoundaryDistance != 0 { return true }
+            guard equivalent || (!saved.caseSensitive
+                && TraceFileIO.comparisonKey(saved.name, caseSensitive: false)
+                    == TraceFileIO.comparisonKey(live, caseSensitive: false)) else { return false }
 
             let parent = ScanPathProbe.parentPath(before: index, in: path)
             switch probe.directory(parent) {
@@ -644,12 +666,13 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 guard saved.mountBoundaryDistance == 0, let savedVolume = saved.parent?.volume,
                       savedVolume != owner.identity.volume,
                       let mountPoint = probe.deepestExistingDirectory(parent), mountPoint.missingCount == 0,
-                      probe.isOnContainingVolume(mountPoint) else { return false }
+                      probe.isOnContainingVolume(mountPoint) else { return equivalent }
                 return probe.entry(named: saved.name, in: mountPoint.url) == .missing
                     && probe.entry(named: live, in: mountPoint.url) == .missing
             case .unavailable:
-                return false
+                return equivalent
             case .missing:
+                if equivalent { return true }
                 guard let live = probe.deepestExistingDirectory(parent) else { return false }
                 // A mount below the live directory has disappeared. If its mount point
                 // is still present, it must now belong to the containing filesystem.
@@ -715,34 +738,36 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         }
 
         private let overrides: ScanPathProbeOverrides
-        private var directories: [String: Directory] = [:]
+        private var directories: [ExactPath: Directory] = [:]
         private var volumes: [Mount: (uuid: UUID?, caseSensitive: Bool)] = [:]
-        private var resolvedDirectories: [String: URL?] = [:]
-        private var deepestDirectories: [String: ExistingDirectory?] = [:]
-        private var boundaryDistances: [String: Int?] = [:]
-        private var entries: [Data: ScanPathEntry] = [:]
+        private var resolvedDirectories: [ExactPath: URL?] = [:]
+        private var deepestDirectories: [ExactPath: ExistingDirectory?] = [:]
+        private var boundaryDistances: [ExactPath: Int?] = [:]
+        private var entries: [ExactPath: ScanPathEntry] = [:]
 
         init(overrides: ScanPathProbeOverrides) {
             self.overrides = overrides
         }
 
         mutating func directory(_ path: String) -> Directory {
-            if let cached = directories[path] { return cached }
+            let key = ExactPath(path)
+            if let cached = directories[key] { return cached }
             let result = observeDirectory(path)
-            directories[path] = result
+            directories[key] = result
             return result
         }
 
         /// The deepest folder on a path after its readable links are followed. A folder
         /// that exists is its own answer.
         mutating func deepestExistingDirectory(_ path: String) -> ExistingDirectory? {
-            if let cached = deepestDirectories[path] { return cached }
+            let key = ExactPath(path)
+            if let cached = deepestDirectories[key] { return cached }
             // stat follows a symlink, but ENOENT at a dangling symlink gives no
             // evidence about its lexical parent. First follow the readable hops.
             let resolved = SourceRoot.resolveScanURL(URL(fileURLWithPath: path, isDirectory: true),
                 linkDestination: overrides.linkDestination)
             let result = resolved.complete ? deepestDirectory(at: resolved.url) : nil
-            deepestDirectories.updateValue(result, forKey: path)
+            deepestDirectories.updateValue(result, forKey: key)
             return result
         }
 
@@ -750,11 +775,9 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         /// than ENOENT leave the name's state unknown.
         mutating func entry(named name: String, in directory: URL) -> ScanPathEntry {
             let url = directory.appendingPathComponent(name, isDirectory: false)
-            let path = url.path
-            // A normalization-sensitive filesystem can distinguish paths that Swift String equates.
-            let key = Data(path.utf8)
+            let key = ExactPath(url.path)
             if let cached = entries[key] { return cached }
-            let result = overrides.entry?(url) ?? Self.observeEntry(path)
+            let result = overrides.entry?(url) ?? Self.observeEntry(key.path)
             entries[key] = result
             return result
         }
@@ -797,13 +820,14 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         }
 
         private mutating func mountBoundaryDistance(from url: URL, on volume: Volume) -> Int? {
-            if let cached = boundaryDistances[url.path] { return cached }
+            let key = ExactPath(url.path)
+            if let cached = boundaryDistances[key] { return cached }
             let parent = url.deletingLastPathComponent()
             guard parent.path != url.path, let parentVolume = directory(parent.path).metadata?.identity.volume else {
                 return nil
             }
             let distance = parentVolume == volume ? mountBoundaryDistance(from: parent, on: volume).map { $0 + 1 } : 0
-            boundaryDistances.updateValue(distance, forKey: url.path)
+            boundaryDistances.updateValue(distance, forKey: key)
             return distance
         }
 
@@ -845,7 +869,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         }
 
         private mutating func resolvedDirectory(_ path: String) -> URL? {
-            if let cached = resolvedDirectories[path] { return cached }
+            let key = ExactPath(path)
+            if let cached = resolvedDirectories[key] { return cached }
             let url: URL?
             if let resolved = realpath(path, nil) {
                 url = URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
@@ -853,7 +878,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             } else {
                 url = nil
             }
-            resolvedDirectories.updateValue(url, forKey: path)
+            resolvedDirectories.updateValue(url, forKey: key)
             return url
         }
 
@@ -898,7 +923,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         let readLink = linkReader(linkDestination)
         var pending = Array(configuredURL.standardized.pathComponents.dropFirst())
         var candidate = URL(fileURLWithPath: "/", isDirectory: true)
-        var visited: Set<String> = []
+        // A cycle repeats a state byte for byte. Distinct links can have spellings that String equates.
+        var visited: Set<ExactPath> = []
         var encounteredSymlink = false
         var symlinkHops: [ScanSymlinkHop] = []
         var hops = 0
@@ -907,7 +933,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             candidate.appendPathComponent(pending.removeFirst())
             while hops < 32,
                   let destination = readLink(candidate.path) {
-                let resolutionState = candidate.path + "\u{0}" + pending.joined(separator: "/")
+                let resolutionState = ExactPath(candidate.path + "\u{0}" + pending.joined(separator: "/"))
                 guard visited.insert(resolutionState).inserted else {
                     return (candidate.standardized, encounteredSymlink, false, symlinkHops)
                 }
