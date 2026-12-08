@@ -12823,39 +12823,48 @@ final class IndexingRegressionTests: XCTestCase {
 
     func testHasCurrentScanPathDistinguishesBackingDirectoryFromReplacementMount() throws {
         let manager = FileManager.default
-        let parent = try directory()
-        let work = parent.appendingPathComponent("Work")
-        let logs = work.appendingPathComponent("Team/Logs")
-        let source = parent.appendingPathComponent("source")
-        try manager.createDirectory(at: logs, withIntermediateDirectories: true)
-        try manager.createSymbolicLink(at: source, withDestinationURL: logs)
-
         let containingVolume = UUID()
         let mountedVolume = UUID()
+        let replacementVolume = UUID()
         let capture = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { directory in
             !directory.pathComponents.contains("Work")
         }, volumeUUID: { directory in
             directory.pathComponents.contains("Work") ? mountedVolume : containingVolume
         })
-        let canonical = TraceFileIO.canonicalPath(logs.path)
-        let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
-            frozenScanURL: URL(fileURLWithPath: canonical.path), frozenCaseSensitive: false,
-            hasSymlinkedComponent: true, probeOverrides: capture)
-        try manager.removeItem(at: work.appendingPathComponent("Team"))
-        try manager.removeItem(at: source)
-        try manager.createSymbolicLink(at: source, withDestinationURL: work.appendingPathComponent("Team/LOGS"))
-
         let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true }, volumeUUID: { _ in containingVolume })
-        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing))
-
-        let replacementVolume = UUID()
         let replacement = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true }, volumeUUID: { directory in
             directory.pathComponents.contains("Work") ? replacementVolume : containingVolume
         })
-        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: replacement))
-
         let movedMount = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true }, volumeUUID: { _ in mountedVolume })
-        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: movedMount))
+
+        // Work stands in for an insensitive volume mounted on a sensitive one. The case-only
+        // change is directly below the mount point or one folder deeper.
+        for retarget in ["Team/LOGS", "TEAM/Logs"] {
+            let parent = try directory()
+            let work = parent.appendingPathComponent("Work")
+            let logs = work.appendingPathComponent("Team/Logs")
+            let source = parent.appendingPathComponent("source")
+            try manager.createDirectory(at: logs, withIntermediateDirectories: true)
+            try manager.createSymbolicLink(at: source, withDestinationURL: logs)
+            let canonical = TraceFileIO.canonicalPath(logs.path)
+            let linked = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+                frozenScanURL: URL(fileURLWithPath: canonical.path), frozenCaseSensitive: false,
+                hasSymlinkedComponent: true, probeOverrides: capture)
+            // A root without links compares its configured spelling as text.
+            let unlinked = SourceRoot(agent: .claudeCode, url: work.appendingPathComponent(retarget), isDefault: false,
+                frozenScanURL: URL(fileURLWithPath: canonical.path), frozenCaseSensitive: false,
+                probeOverrides: capture)
+            try manager.removeItem(at: work.appendingPathComponent("Team"))
+            try manager.removeItem(at: source)
+            try manager.createSymbolicLink(at: source, withDestinationURL: work.appendingPathComponent(retarget))
+
+            for (name, root) in [("linked", linked), ("unlinked", unlinked)] {
+                let label = "\(name) root at \(retarget)"
+                XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing), label)
+                XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: replacement), label)
+                XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: movedMount), label)
+            }
+        }
     }
 
     func testHasCurrentScanPathChecksLiveCaseAfterUnlinkedRootGainsSymlink() throws {
@@ -12888,28 +12897,32 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: insensitive))
     }
 
-    func testHasCurrentScanPathRejectsReusedInodeAcrossUnidentifiedShares() throws {
+    func testHasCurrentScanPathRejectsReusedInodeAtAnotherSpelling() throws {
         let manager = FileManager.default
-        let parent = try directory()
-        let old = parent.appendingPathComponent("Old")
-        let replacement = parent.appendingPathComponent("Replacement")
-        let logs = old.appendingPathComponent("Team/Logs")
-        let source = parent.appendingPathComponent("source")
-        try manager.createDirectory(at: logs, withIntermediateDirectories: true)
-        try manager.createSymbolicLink(at: source, withDestinationURL: logs)
-        let unknown = SourceRoot.ScanPathProbeOverrides(volumeUUID: { _ in nil }, directoryInode: { directory in
-            ["Old", "Replacement"].contains(directory.lastPathComponent) ? 42 : nil
-        })
-        let canonical = TraceFileIO.canonicalPath(logs.path)
-        let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
-            frozenScanURL: URL(fileURLWithPath: canonical.path), frozenCaseSensitive: canonical.isCaseSensitive,
-            hasSymlinkedComponent: true, probeOverrides: unknown)
+        // UUID-less mounts can collide. FAT, exFAT and NTFS volumes report a UUID but reuse file IDs.
+        for volume in [nil, UUID()] as [UUID?] {
+            let parent = try directory()
+            let old = parent.appendingPathComponent("Old")
+            let replacement = parent.appendingPathComponent("Replacement")
+            let logs = old.appendingPathComponent("Team/Logs")
+            let source = parent.appendingPathComponent("source")
+            try manager.createDirectory(at: logs, withIntermediateDirectories: true)
+            try manager.createSymbolicLink(at: source, withDestinationURL: logs)
+            let reused = SourceRoot.ScanPathProbeOverrides(volumeUUID: { _ in volume }, directoryInode: { directory in
+                ["Old", "Replacement"].contains(directory.lastPathComponent) ? 42 : nil
+            })
+            let canonical = TraceFileIO.canonicalPath(logs.path)
+            let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+                frozenScanURL: URL(fileURLWithPath: canonical.path), frozenCaseSensitive: canonical.isCaseSensitive,
+                hasSymlinkedComponent: true, probeOverrides: reused)
 
-        try manager.removeItem(at: old)
-        try manager.createDirectory(at: replacement, withIntermediateDirectories: true)
-        try manager.removeItem(at: source)
-        try manager.createSymbolicLink(at: source, withDestinationURL: replacement.appendingPathComponent("Team/Logs"))
-        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: unknown))
+            try manager.removeItem(at: old)
+            try manager.createDirectory(at: replacement, withIntermediateDirectories: true)
+            try manager.removeItem(at: source)
+            try manager.createSymbolicLink(at: source, withDestinationURL: replacement.appendingPathComponent("Team/Logs"))
+            XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: reused),
+                volume == nil ? "Volume without a UUID" : "Volume with a UUID")
+        }
     }
 
     func testHasCurrentScanPathRequiresSameVolumeForFirmlinkAlias() throws {

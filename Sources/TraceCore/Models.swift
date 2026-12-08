@@ -85,7 +85,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     ) {
         let configuredURL = url.standardized
         let scanURL = frozenScanURL.standardized
-        let resolved = Self.resolveScanURL(configuredURL, recordSymlinkHops: true)
+        let resolved = Self.resolveScanURL(configuredURL, recordSymlinkHops: true,
+            linkDestination: probeOverrides.linkDestination)
         let observedPath = TraceFileIO.canonicalPath(resolved.url.path).path
         // Canonicalize both sides so a /private or case-variant spelling still records the path.
         let capture = resolved.complete && (resolved.encounteredSymlink || !frozenCaseSensitive)
@@ -169,6 +170,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         guard resolved.complete else { return false }
         let current = TraceFileIO.canonicalPath(resolved.url.path)
         if current.path == frozen.path { return true }
+        // Nothing is saved for an incomplete link chain or a case-sensitive path without
+        // links. Only the exact match above can confirm those.
         guard let savedScanPath else { return false }
 
         var probe = ScanPathProbe(overrides: probeOverrides)
@@ -198,7 +201,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             // macOS top-level aliases can occur again after a hidden hop. Check the
             // readable link before allowing it outside the missing directory.
             guard hop.reference.isTopLevelAlias,
-                  let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: hop.reference.linkPath),
+                  let destination = Self.linkReader(probeOverrides.linkDestination)(hop.reference.linkPath),
                   hop.destination.matches(Self.absoluteSymlinkDestination(destination,
                       at: URL(fileURLWithPath: hop.reference.linkPath)).path, probe: &probe) else { return false }
         }
@@ -499,7 +502,9 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         var isTopLevelAlias: Bool { URL(fileURLWithPath: linkPath).pathComponents.count <= 2 }
     }
 
-    /// Overrides apply to one capture or comparison. Each receives the resolved directory.
+    /// Overrides apply to one capture or comparison. Each receives the resolved directory,
+    /// except `linkDestination`, which replaces readlink while links are followed.
+    /// `stat` and `lstat` checks still read the real filesystem.
     struct ScanPathProbeOverrides {
         var caseSensitivity: ((URL) -> Bool)?
         var volumeUUID: ((URL) -> UUID?)?
@@ -544,7 +549,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 let owner = directory.metadata
                 let caseSensitive: Bool
                 if case .missing = directory, inheritMissingCaseRule {
-                    caseSensitive = probe.deepestDirectory(forMissingPath: parent.path)?.metadata.caseSensitive ?? true
+                    caseSensitive = probe.deepestExistingDirectory(parent.path)?.metadata.caseSensitive ?? true
                 } else {
                     caseSensitive = owner?.caseSensitive ?? true
                 }
@@ -595,9 +600,9 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             guard let saved = components[position].parent, saved.volume == live.volume, saved.inode == live.inode else {
                 return false
             }
-            if saved.volume.uuid != nil { return true }
-            // Inodes can collide across UUID-less mounts. Prove that both spellings reach
-            // the same directory on the active filesystem.
+            // Another folder can take a deleted folder's inode: UUID-less mounts collide, and
+            // FAT, exFAT and NTFS volumes report a UUID but reuse file IDs. Prove that the saved
+            // spelling still reaches this directory, as a firmlink or top-level alias does.
             let savedParent = "/" + components[..<position].map(\.name).joined(separator: "/")
             return probe.directory(savedParent).metadata?.identity == live
         }
@@ -623,11 +628,20 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             let parent = ScanPathProbe.parentPath(before: index, in: path)
             switch probe.directory(parent) {
             case .found(let owner):
+                // Ejecting a volume can expose the folder it was mounted on. A name saved directly
+                // inside that volume keeps the volume's rule once the folder belongs to the
+                // containing filesystem, as the missing case below does deeper in the path.
+                if saved.mountBoundaryDistance == 0, let savedVolume = saved.parent?.volume,
+                   savedVolume != owner.identity.volume,
+                   let mountPoint = probe.deepestExistingDirectory(parent), mountPoint.missingCount == 0,
+                   probe.isOnContainingVolume(mountPoint) {
+                    return true
+                }
                 return !owner.caseSensitive
             case .unavailable:
                 return false
             case .missing:
-                guard let live = probe.deepestDirectory(forMissingPath: parent) else { return false }
+                guard let live = probe.deepestExistingDirectory(parent) else { return false }
                 // A mount below the live directory has disappeared. If its mount point
                 // is still present, it must now belong to the containing filesystem.
                 if let boundary = saved.mountBoundaryDistance, let savedVolume = saved.parent?.volume,
@@ -709,7 +723,9 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             return result
         }
 
-        mutating func deepestDirectory(forMissingPath path: String) -> ExistingDirectory? {
+        /// The deepest folder on a path after its readable links are followed. A folder
+        /// that exists is its own answer.
+        mutating func deepestExistingDirectory(_ path: String) -> ExistingDirectory? {
             if let cached = deepestDirectories[path] { return cached }
             // stat follows a symlink, but ENOENT at a dangling symlink gives no
             // evidence about its lexical parent. First follow the readable hops.
@@ -843,11 +859,14 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             : link.deletingLastPathComponent().appendingPathComponent(destination)).standardized
     }
 
+    private static func linkReader(_ override: ((String) -> String?)?) -> (String) -> String? {
+        override ?? { try? FileManager.default.destinationOfSymbolicLink(atPath: $0) }
+    }
+
     private static func resolveScanURL(
         _ configuredURL: URL, recordSymlinkHops: Bool = false, linkDestination: ((String) -> String?)? = nil
     ) -> (url: URL, encounteredSymlink: Bool, complete: Bool, symlinkHops: [ScanSymlinkHop]) {
-        let manager = FileManager.default
-        let readLink = linkDestination ?? { try? manager.destinationOfSymbolicLink(atPath: $0) }
+        let readLink = linkReader(linkDestination)
         var pending = Array(configuredURL.standardized.pathComponents.dropFirst())
         var candidate = URL(fileURLWithPath: "/", isDirectory: true)
         var visited: Set<String> = []
