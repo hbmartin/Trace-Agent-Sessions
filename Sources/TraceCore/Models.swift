@@ -175,22 +175,34 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             guard current.path == frozen.path else { return false }
             let live = Self.lexicalComponents(current.path).dropFirst()
             let saved = Self.lexicalComponents(frozen.path).dropFirst()
-            return zip(saved, live.indices).allSatisfy { name, index in
-                name.utf8.elementsEqual(live[index].utf8)
-                    || probe.matchesEquivalentName(name, live: index, in: live)
+            return zip(saved.indices, live.indices).allSatisfy { savedIndex, liveIndex in
+                saved[savedIndex].utf8.elementsEqual(live[liveIndex].utf8)
+                    || probe.matchesEquivalentName(saved[savedIndex], live: liveIndex, in: live, savedParent: {
+                        ScanPathProbe.parentPath(before: savedIndex, in: saved)
+                    })
             }
         }
 
         if frozenHops.isEmpty {
             guard !frozen.isCaseSensitive,
                   TraceFileIO.comparisonKey(current.path, caseSensitive: false) == frozen.comparisonKey,
-                  savedScanPath.matchesText(frozen.path, probe: &probe) else { return false }
-            return savedScanPath.matchesText(current.path, probe: &probe)
+                  savedScanPath.matchesText(frozen.path, allowingSharedBlocker: true, probe: &probe) else { return false }
+            return savedScanPath.matchesText(current.path, allowingSharedBlocker: true, probe: &probe)
         }
-        guard savedScanPath.matches(frozen.path, probe: &probe) else { return false }
-        if savedScanPath.matches(current.path, probe: &probe) { return true }
+        let matchesFrozen = savedScanPath.matches(frozen.path, probe: &probe)
+        if matchesFrozen, savedScanPath.matches(current.path, probe: &probe) { return true }
 
         let observed = resolved.symlinkHops
+        // A file can explain an unreachable target after every saved link was followed.
+        // A link that was itself below the file has been lost.
+        if frozenHops.count == observed.count,
+           matchesFrozen || savedScanPath.matchesText(frozen.path, allowingSharedBlocker: true, probe: &probe),
+           savedScanPath.matchesText(current.path, allowingSharedBlocker: true, probe: &probe),
+           zip(frozenHops, observed).allSatisfy({ saved, live in
+               saved.matches(live, allowingSharedBlocker: true, probe: &probe)
+           }) { return true }
+
+        guard matchesFrozen else { return false }
         let hidden = frozenHops.dropFirst(observed.count)
         guard let firstHidden = hidden.first,
               let missing = Self.outermostMissingAncestor(of: resolved.url),
@@ -541,6 +553,11 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         case found(device: dev_t, inode: ino_t)
         case missing
         case unavailable
+
+        fileprivate func identifiesSameEntry(as other: Self) -> Bool {
+            guard case let .found(_, inode) = self, inode != 0 else { return false }
+            return self == other
+        }
     }
 
     private struct FrozenScanHop: Sendable {
@@ -554,9 +571,13 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             destination = SavedScanPath(hop.destinationPath, probe: &probe)
         }
 
-        func matches(_ live: ScanSymlinkHop, probe: inout ScanPathProbe) -> Bool {
-            location.matches(live.linkPath, probe: &probe)
-                && destination.matches(live.destinationPath, probe: &probe)
+        func matches(
+            _ live: ScanSymlinkHop, allowingSharedBlocker: Bool = false, probe: inout ScanPathProbe
+        ) -> Bool {
+            guard location.matches(live.linkPath, probe: &probe) else { return false }
+            return destination.matches(live.destinationPath, probe: &probe)
+                || (allowingSharedBlocker
+                    && destination.matchesText(live.destinationPath, allowingSharedBlocker: true, probe: &probe))
         }
     }
 
@@ -590,20 +611,21 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             }
         }
 
-        func matchesText(_ path: String, probe: inout ScanPathProbe) -> Bool {
+        func matchesText(
+            _ path: String, allowingSharedBlocker: Bool = false, probe: inout ScanPathProbe
+        ) -> Bool {
             let names = SourceRoot.lexicalComponents(path).dropFirst()
-            return matchesText(names, probe: &probe)
-        }
-
-        private func matchesText(_ names: ArraySlice<String>, probe: inout ScanPathProbe) -> Bool {
-            names.count == components.count && matches(components[...], names: names, in: names, probe: &probe)
+            return names.count == components.count && matches(components[...], names: names, in: names,
+                allowingSharedBlocker: allowingSharedBlocker, probe: &probe)
         }
 
         /// Text supports remounted volumes and re-created folders. Directory identity
         /// also allows alternate spellings through firmlinks.
         func matches(_ path: String, probe: inout ScanPathProbe) -> Bool {
             let names = SourceRoot.lexicalComponents(path).dropFirst()
-            if matchesText(names, probe: &probe) { return true }
+            if names.count == components.count, matches(components[...], names: names, in: names, probe: &probe) {
+                return true
+            }
             guard let anchor = probe.anchor(names), components.count >= anchor.suffix.count else { return false }
             let remaining = components.suffix(anchor.suffix.count)
             guard matchesAnchor(anchor.parent, at: remaining.startIndex, probe: &probe) else { return false }
@@ -640,20 +662,25 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
 
         private func matches(
             _ saved: ArraySlice<Component>, names: ArraySlice<String>, in path: ArraySlice<String>,
+            allowingSharedBlocker: Bool = false,
             probe: inout ScanPathProbe
         ) -> Bool {
-            zip(saved, names.indices).allSatisfy { component, index in
-                Self.matchesName(component, live: index, in: path, probe: &probe)
+            zip(saved.indices, names.indices).allSatisfy { savedIndex, liveIndex in
+                Self.matchesName(saved[savedIndex], live: liveIndex, in: path, probe: &probe,
+                    savedParent: allowingSharedBlocker ? {
+                        "/" + self.components[..<savedIndex].lazy.map(\.name).joined(separator: "/")
+                    } : nil)
             }
         }
 
         private static func matchesName(
-            _ saved: Component, live index: Int, in path: ArraySlice<String>, probe: inout ScanPathProbe
+            _ saved: Component, live index: Int, in path: ArraySlice<String>, probe: inout ScanPathProbe,
+            savedParent: (() -> String)? = nil
         ) -> Bool {
             let live = path[index]
             if saved.name.utf8.elementsEqual(live.utf8) { return true }
             if saved.name == live {
-                return probe.matchesEquivalentName(saved.name, live: index, in: path)
+                return probe.matchesEquivalentName(saved.name, live: index, in: path, savedParent: savedParent)
             }
             guard !saved.caseSensitive,
                   TraceFileIO.comparisonKey(saved.name, caseSensitive: false)
@@ -717,8 +744,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         enum Directory {
             case found(DirectoryMetadata)
             case missing
-            /// A file at the path, or an ancestor that is not a folder. Nothing exists below it.
-            case notDirectory
+            /// A known non-directory at the path, or ENOTDIR when the blocking entry is higher up.
+            case notDirectory(blocker: ScanPathEntry?)
             case unavailable
 
             var metadata: DirectoryMetadata? {
@@ -779,31 +806,44 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         /// Existing entries can confirm that both spellings reach the same object.
         ///
         /// Absence cannot tell the spellings apart. When neither has an entry, or the parent
-        /// is missing or not a folder, they count as one name. HFS+ stores decomposed names
-        /// and APFS joins equivalent spellings, so a root on an ejected drive keeps its
-        /// backoff. On a volume that keeps the spellings apart, a link retargeted to the
-        /// other spelling while both are absent therefore still counts as the same root.
+        /// is missing, they count as one name. A non-directory can also explain both missing
+        /// spellings when both paths reach that same obstruction and the root's links survive.
         ///
         /// Identity is the device and inode that lstat reports. Volumes that number entries
         /// by lookup path, such as macFUSE without `use_ino` or SMB servers without file IDs,
-        /// can report two inodes for one folder. There an equivalent spelling is rejected,
-        /// so a missing root below it is treated as changed and gets no absence backoff.
-        mutating func matchesEquivalentName(_ saved: String, live index: Int, in path: ArraySlice<String>) -> Bool {
+        /// can report two inodes for one folder. A rejected root match can leave a descendant
+        /// link failure classified as an ordinary failure for retry scheduling.
+        mutating func matchesEquivalentName(
+            _ saved: String, live index: Int, in path: ArraySlice<String>, savedParent: (() -> String)? = nil
+        ) -> Bool {
             let parentPath = Self.parentPath(before: index, in: path)
-            if case .notDirectory = directory(parentPath) { return true }
+            if let savedParent, case .notDirectory = directory(parentPath) {
+                let savedPath = savedParent()
+                if savedPath.utf8.elementsEqual(parentPath.utf8) { return true }
+                let savedBlocker = blockingEntry(at: savedPath)
+                return savedBlocker.identifiesSameEntry(as: blockingEntry(at: parentPath))
+            }
             guard let parent = deepestExistingDirectory(parentPath) else { return false }
             if parent.missingCount > 0 { return true }
 
             let savedEntry = entry(named: saved, in: parent.url)
             let liveEntry = entry(named: path[index], in: parent.url)
-            switch (savedEntry, liveEntry) {
-            case (.missing, .missing):
-                return true
-            case let (.found(savedDevice, savedInode), .found(liveDevice, liveInode)):
-                return savedDevice == liveDevice && savedInode != 0 && savedInode == liveInode
-            default:
-                return false
+            return (savedEntry == .missing && liveEntry == .missing) || savedEntry.identifiesSameEntry(as: liveEntry)
+        }
+
+        private mutating func blockingEntry(at path: String) -> ScanPathEntry {
+            var candidate = URL(fileURLWithPath: path, isDirectory: true)
+            while case let .notDirectory(blocker) = directory(candidate.path) {
+                let parent = candidate.deletingLastPathComponent()
+                guard parent.path != candidate.path else { break }
+                if let blocker {
+                    // Reuse the exact-name observation and reject a replacement between lookups.
+                    let observed = entry(named: candidate.lastPathComponent, in: parent)
+                    return blocker.identifiesSameEntry(as: observed) ? blocker : .unavailable
+                }
+                candidate = parent
             }
+            return .unavailable
         }
 
         /// A name inside an existing folder. A dangling link is an entry. Errors other
@@ -871,11 +911,13 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             guard stat(path, &info) == 0 else {
                 switch errno {
                 case ENOENT: return .missing
-                case ENOTDIR: return .notDirectory
+                case ENOTDIR: return .notDirectory(blocker: nil)
                 default: return .unavailable
                 }
             }
-            guard info.st_mode & S_IFMT == S_IFDIR else { return .notDirectory }
+            guard info.st_mode & S_IFMT == S_IFDIR else {
+                return .notDirectory(blocker: .found(device: info.st_dev, inode: info.st_ino))
+            }
             var filesystem = statfs()
             // Without its volume, a folder's identity and case rule are unknown.
             guard statfs(path, &filesystem) == 0 else { return .unavailable }
