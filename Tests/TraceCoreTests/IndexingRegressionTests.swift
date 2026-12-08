@@ -12601,6 +12601,37 @@ final class IndexingRegressionTests: XCTestCase {
             "A file replaced the folder holding the alias, so the alias is gone rather than hidden")
     }
 
+    func testHasCurrentScanPathRejectsLostEquivalentSpellingHopBelowFile() throws {
+        let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+        let work = parent.appendingPathComponent("Work")
+        let alias = work.appendingPathComponent("\u{212A}not/hop")
+        let target = work.appendingPathComponent("Knot/hop")
+        let source = parent.appendingPathComponent("source")
+        let manager = FileManager.default
+        try manager.createDirectory(at: target, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: alias.path)
+        // Model the separate alias entry even on volumes that join the two spellings.
+        var capturedInnerHop = false
+        let capture = SourceRoot.ScanPathProbeOverrides(linkDestination: { path in
+            if path.utf8.elementsEqual(alias.path.utf8)
+                || path.utf8.elementsEqual(("/private" + alias.path).utf8) {
+                capturedInnerHop = true
+                return target.path
+            }
+            return try? manager.destinationOfSymbolicLink(atPath: path)
+        })
+        let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+            frozenScanURL: target, frozenCaseSensitive: true, hasSymlinkedComponent: true, probeOverrides: capture)
+        XCTAssertTrue(capturedInnerHop, "The frozen chain recorded the modeled inner link")
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: capture))
+
+        try manager.removeItem(at: work)
+        try Data().write(to: work)
+        XCTAssertEqual(NestedDirectoryStatus.observe(root.scanPath.path), .ancestorNotDirectory)
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath),
+            "Equivalent spellings below the file cannot replace the lost inner link")
+    }
+
     func testFrozenSourceRootKeepsHiddenAliasFallback() throws {
         let parent = try directory()
         let volume = parent.appendingPathComponent("volume")
@@ -13145,10 +13176,11 @@ final class IndexingRegressionTests: XCTestCase {
                 "The fixture volume must resolve canonically equivalent names")
             try manager.createSymbolicLink(atPath: source.path, withDestinationPath: configured.path)
 
-            let saved = SourceRoot(agent: .claudeCode, url: configured, isDefault: false)
-            let frozen = URL(fileURLWithPath: saved.scanPath.path)
+            let frozen = URL(fileURLWithPath: TraceFileIO.canonicalPath(configured.path).path)
             XCTAssertFalse(frozen.path.utf8.elementsEqual(configured.path.utf8),
                 "The frozen path takes the stored spelling")
+            let saved = SourceRoot(agent: .claudeCode, url: configured, isDefault: false,
+                frozenScanURL: frozen, frozenCaseSensitive: false)
             // Nothing is saved for a case-sensitive root without links.
             let unsaved = SourceRoot(agent: .claudeCode, url: configured, isDefault: false,
                 frozenScanURL: frozen, frozenCaseSensitive: true)
@@ -13190,6 +13222,45 @@ final class IndexingRegressionTests: XCTestCase {
                     "The \(name) root names its unchanged path: \(absence)")
             }
         }
+    }
+
+    func testHasCurrentScanPathRequiresSharedBlockerBelowDistinctParentSpellings() throws {
+        let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+        let savedParent = parent.appendingPathComponent("Straße")
+        let liveParent = parent.appendingPathComponent("STRASSE")
+        let saved = savedParent.appendingPathComponent("\u{212A}not/Logs")
+        let live = liveParent.appendingPathComponent("Knot/Logs")
+        let source = parent.appendingPathComponent("source")
+        let manager = FileManager.default
+        try manager.createDirectory(at: saved, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: saved.path)
+        var probe = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in false })
+        let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+            frozenScanURL: saved, frozenCaseSensitive: false, hasSymlinkedComponent: true, probeOverrides: probe)
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: probe))
+
+        try manager.removeItem(at: savedParent)
+        try Data().write(to: liveParent)
+        if !manager.fileExists(atPath: savedParent.path) {
+            try manager.linkItem(at: liveParent, to: savedParent)
+        }
+        try manager.removeItem(at: source)
+        try manager.createSymbolicLink(atPath: source.path, withDestinationPath: live.path)
+        XCTAssertEqual(NestedDirectoryStatus.observe(root.scanPath.path), .ancestorNotDirectory)
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: probe),
+            "Both spellings reach the same blocking file")
+
+        var blocker = stat()
+        XCTAssertEqual(lstat(liveParent.path, &blocker), 0)
+        let device = blocker.st_dev
+        let distinctInode: ino_t = blocker.st_ino == 1 ? 2 : 1
+        probe.entry = { entry in
+            // Model a filesystem that keeps the folded names separate even when APFS joins them.
+            guard entry.path.utf8.elementsEqual(savedParent.path.utf8) else { return nil }
+            return .found(device: device, inode: distinctInode)
+        }
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: probe),
+            "The live file cannot establish that a distinct saved parent is also blocked by it")
     }
 
     func testHasCurrentScanPathAcceptsEquivalentSpellingOnSameVolume() throws {
