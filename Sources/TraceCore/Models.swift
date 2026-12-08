@@ -170,12 +170,17 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         guard resolved.complete else { return false }
         let current = TraceFileIO.canonicalPath(resolved.url.path)
         if current.path.utf8.elementsEqual(frozen.path.utf8) { return true }
-        // Nothing is saved for an incomplete link chain or a case-sensitive path without
-        // links. Only the unchanged path can confirm those, in any equivalent spelling.
-        // A saved path checks an equivalent spelling at an exposed mount point below.
-        guard let savedScanPath else { return current.path == frozen.path }
-
         var probe = ScanPathProbe(overrides: probeOverrides)
+        guard let savedScanPath else {
+            guard current.path == frozen.path else { return false }
+            let live = Self.lexicalComponents(current.path).dropFirst()
+            let saved = Self.lexicalComponents(frozen.path).dropFirst()
+            return zip(saved, live.indices).allSatisfy { name, index in
+                name.utf8.elementsEqual(live[index].utf8)
+                    || probe.matchesEquivalentName(name, live: index, in: live)
+            }
+        }
+
         if frozenHops.isEmpty {
             guard !frozen.isCaseSensitive,
                   TraceFileIO.comparisonKey(current.path, caseSensitive: false) == frozen.comparisonKey,
@@ -532,8 +537,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// What a lookup that does not follow a final link found at a name inside a folder.
-    enum ScanPathEntry: Sendable {
-        case found
+    enum ScanPathEntry: Equatable, Sendable {
+        case found(device: dev_t, inode: ino_t)
         case missing
         case unavailable
     }
@@ -647,14 +652,12 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         ) -> Bool {
             let live = path[index]
             if saved.name.utf8.elementsEqual(live.utf8) { return true }
-            // String equality joins canonically equivalent spellings, as a normalization-insensitive
-            // volume does. Only a name directly inside an ejected volume can reach a backing folder
-            // that keeps them apart, so only there does such a spelling need the entry proof below.
-            let equivalent = saved.name == live
-            if equivalent, saved.mountBoundaryDistance != 0 { return true }
-            guard equivalent || (!saved.caseSensitive
-                && TraceFileIO.comparisonKey(saved.name, caseSensitive: false)
-                    == TraceFileIO.comparisonKey(live, caseSensitive: false)) else { return false }
+            if saved.name == live {
+                return probe.matchesEquivalentName(saved.name, live: index, in: path)
+            }
+            guard !saved.caseSensitive,
+                  TraceFileIO.comparisonKey(saved.name, caseSensitive: false)
+                    == TraceFileIO.comparisonKey(live, caseSensitive: false) else { return false }
 
             let parent = ScanPathProbe.parentPath(before: index, in: path)
             switch probe.directory(parent) {
@@ -666,13 +669,12 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 guard saved.mountBoundaryDistance == 0, let savedVolume = saved.parent?.volume,
                       savedVolume != owner.identity.volume,
                       let mountPoint = probe.deepestExistingDirectory(parent), mountPoint.missingCount == 0,
-                      probe.isOnContainingVolume(mountPoint) else { return equivalent }
+                      probe.isOnContainingVolume(mountPoint) else { return false }
                 return probe.entry(named: saved.name, in: mountPoint.url) == .missing
                     && probe.entry(named: live, in: mountPoint.url) == .missing
             case .unavailable:
-                return equivalent
+                return false
             case .missing:
-                if equivalent { return true }
                 guard let live = probe.deepestExistingDirectory(parent) else { return false }
                 // A mount below the live directory has disappeared. If its mount point
                 // is still present, it must now belong to the containing filesystem.
@@ -771,6 +773,24 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             return result
         }
 
+        /// Unicode normalization and case sensitivity are independent filesystem rules.
+        /// Existing entries can confirm that both spellings reach the same object.
+        mutating func matchesEquivalentName(_ saved: String, live index: Int, in path: ArraySlice<String>) -> Bool {
+            guard let parent = deepestExistingDirectory(Self.parentPath(before: index, in: path)) else { return false }
+            if parent.missingCount > 0 { return true }
+
+            let savedEntry = entry(named: saved, in: parent.url)
+            let liveEntry = entry(named: path[index], in: parent.url)
+            switch (savedEntry, liveEntry) {
+            case (.missing, .missing):
+                return true
+            case let (.found(savedDevice, savedInode), .found(liveDevice, liveInode)):
+                return savedDevice == liveDevice && savedInode != 0 && savedInode == liveInode
+            default:
+                return false
+            }
+        }
+
         /// A name inside an existing folder. A dangling link is an entry. Errors other
         /// than ENOENT leave the name's state unknown.
         mutating func entry(named name: String, in directory: URL) -> ScanPathEntry {
@@ -784,7 +804,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
 
         private static func observeEntry(_ path: String) -> ScanPathEntry {
             var info = stat()
-            if lstat(path, &info) == 0 { return .found }
+            if lstat(path, &info) == 0 { return .found(device: info.st_dev, inode: info.st_ino) }
             return errno == ENOENT ? .missing : .unavailable
         }
 

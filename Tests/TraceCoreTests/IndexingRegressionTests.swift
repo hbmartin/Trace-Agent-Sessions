@@ -12870,7 +12870,7 @@ final class IndexingRegressionTests: XCTestCase {
             guard let names = try? manager.contentsOfDirectory(atPath: entry.deletingLastPathComponent().path) else {
                 return .unavailable
             }
-            return names.contains(entry.lastPathComponent) ? .found : .missing
+            return names.contains(entry.lastPathComponent) ? .found(device: 1, inode: 1) : .missing
         }
         let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true }, volumeUUID: { _ in containingVolume },
             entry: exactNames)
@@ -12997,29 +12997,97 @@ final class IndexingRegressionTests: XCTestCase {
                 entry: { _ in .missing })
             XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing), retarget)
             backing.entry = { url in
-                url.lastPathComponent.utf8.elementsEqual(kelvinName.utf8) ? .found : .missing
+                url.lastPathComponent.utf8.elementsEqual(kelvinName.utf8) ? .found(device: 1, inode: 1) : .missing
             }
             XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing),
                 "The hidden hop's spelling names a live backing entry: \(retarget)")
         }
     }
 
-    func testHasCurrentScanPathRejectsEquivalentRetargetToLiveBackingFolder() throws {
+    func testHasCurrentScanPathChecksEquivalentEntryIdentity() throws {
+        let scenarios = [
+            (folder: "Work", savedSensitive: false, liveSensitive: true, ejected: true),
+            (folder: "Work/Shared", savedSensitive: false, liveSensitive: true, ejected: true),
+            (folder: "Work", savedSensitive: true, liveSensitive: true, ejected: true),
+            (folder: "Work", savedSensitive: false, liveSensitive: false, ejected: true),
+            (folder: "Work/Shared", savedSensitive: true, liveSensitive: false, ejected: false),
+        ]
+        let first = SourceRoot.ScanPathEntry.found(device: 1, inode: 1)
+        let second = SourceRoot.ScanPathEntry.found(device: 1, inode: 2)
+        let entries: [(SourceRoot.ScanPathEntry, SourceRoot.ScanPathEntry, Bool)] = [
+            (.missing, .missing, true),
+            (first, first, true),
+            (first, second, false),
+            (first, .found(device: 2, inode: 1), false),
+            (.missing, first, false),
+            (first, .missing, false),
+            (.unavailable, .missing, false),
+        ]
+        let savedName = "\u{212A}not"
+        let liveName = "Knot"
+        let manager = FileManager.default
+        for scenario in scenarios {
+            let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+            let folder = parent.appendingPathComponent(scenario.folder)
+            let saved = folder.appendingPathComponent(savedName + "/Logs")
+            let live = folder.appendingPathComponent(liveName + "/Logs")
+            let source = parent.appendingPathComponent("source")
+            try manager.createDirectory(at: saved, withIntermediateDirectories: true)
+            try manager.createSymbolicLink(atPath: source.path, withDestinationPath: saved.path)
+            let containingVolume = UUID()
+            let mountedVolume = UUID()
+            let capture = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in scenario.savedSensitive },
+                volumeUUID: { $0.pathComponents.contains("Work") ? mountedVolume : containingVolume })
+            let frozen = URL(fileURLWithPath: TraceFileIO.canonicalPath(saved.path).path)
+            let linked = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+                frozenScanURL: frozen, frozenCaseSensitive: scenario.savedSensitive,
+                hasSymlinkedComponent: true, probeOverrides: capture)
+            let unlinked = SourceRoot(agent: .claudeCode, url: live, isDefault: false,
+                frozenScanURL: frozen, frozenCaseSensitive: scenario.savedSensitive, probeOverrides: capture)
+
+            // Keep the old inode allocated when replacing the directory under the new spelling.
+            try manager.moveItem(at: saved.deletingLastPathComponent(), to: parent.appendingPathComponent("old"))
+            try manager.createDirectory(at: live.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try manager.removeItem(at: source)
+            try manager.createSymbolicLink(atPath: source.path, withDestinationPath: live.path)
+            let current = TraceFileIO.canonicalPath(live.path).path
+            XCTAssertEqual(current, frozen.path)
+            XCTAssertFalse(current.utf8.elementsEqual(frozen.path.utf8))
+            XCTAssertTrue(NestedDirectoryStatus.observe(frozen.path).isAbsent)
+
+            for (savedEntry, liveEntry, expected) in entries {
+                var lookedUp: Set<[UInt8]> = []
+                let probe = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in scenario.liveSensitive },
+                    volumeUUID: { !scenario.ejected && $0.pathComponents.contains("Work") ? mountedVolume : containingVolume },
+                    entry: { url in
+                        let name = url.lastPathComponent.utf8
+                        if name.elementsEqual(savedName.utf8) {
+                            lookedUp.insert(Array(name))
+                            return savedEntry
+                        }
+                        if name.elementsEqual(liveName.utf8) {
+                            lookedUp.insert(Array(name))
+                            return liveEntry
+                        }
+                        return nil
+                    })
+                for (name, root) in [("linked", linked), ("unlinked", unlinked)] {
+                    lookedUp.removeAll()
+                    XCTAssertEqual(root.hasCurrentScanPath(root.scanPath, probeOverrides: probe), expected,
+                        "\(name), \(scenario), \(savedEntry) / \(liveEntry)")
+                    XCTAssertEqual(lookedUp, [Array(savedName.utf8), Array(liveName.utf8)],
+                        "\(name), \(scenario)")
+                }
+            }
+        }
+    }
+
+    func testHasCurrentScanPathAcceptsEquivalentNamesForOneBackingEntry() throws {
         let manager = FileManager.default
         let containingVolume = UUID()
         let mountedVolume = UUID()
         let capture = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { !$0.pathComponents.contains("Work") },
             volumeUUID: { $0.pathComponents.contains("Work") ? mountedVolume : containingVolume })
-        // The test host joins the Kelvin sign and ASCII K. Match listed names by bytes, as a
-        // normalization-sensitive backing filesystem would.
-        let exactBytes: (URL) -> SourceRoot.ScanPathEntry? = { entry in
-            guard let names = try? manager.contentsOfDirectory(atPath: entry.deletingLastPathComponent().path) else {
-                return .unavailable
-            }
-            return names.contains { $0.utf8.elementsEqual(entry.lastPathComponent.utf8) } ? .found : .missing
-        }
-        let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true },
-            volumeUUID: { _ in containingVolume }, entry: exactBytes)
 
         let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
         let work = parent.appendingPathComponent("Work")
@@ -13031,23 +13099,27 @@ final class IndexingRegressionTests: XCTestCase {
         let frozen = URL(fileURLWithPath: TraceFileIO.canonicalPath(saved.path).path)
         let linked = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
             frozenScanURL: frozen, frozenCaseSensitive: false, hasSymlinkedComponent: true, probeOverrides: capture)
-        // A root without links compares its configured spelling as text.
         let unlinked = SourceRoot(agent: .claudeCode, url: live, isDefault: false,
             frozenScanURL: frozen, frozenCaseSensitive: false, probeOverrides: capture)
 
-        // The volume is ejected and its mount point exposes a backing folder that holds the
-        // ASCII spelling, which the link now names.
-        try manager.removeItem(at: work.appendingPathComponent("\u{212A}not"))
-        try manager.createDirectory(at: live, withIntermediateDirectories: true)
+        try manager.removeItem(at: saved.deletingLastPathComponent())
+        try manager.createDirectory(at: live.deletingLastPathComponent(), withIntermediateDirectories: true)
         try manager.removeItem(at: source)
         try manager.createSymbolicLink(atPath: source.path, withDestinationPath: live.path)
-        let current = TraceFileIO.canonicalPath(live.path).path
-        XCTAssertEqual(current, frozen.path, "String equality joins the two spellings")
-        XCTAssertFalse(current.utf8.elementsEqual(frozen.path.utf8), "The live folder has the other spelling")
 
+        var savedEntry = stat(), liveEntry = stat()
+        try XCTSkipUnless(lstat(saved.deletingLastPathComponent().path, &savedEntry) == 0,
+            "The fixture volume must resolve canonically equivalent names")
+        XCTAssertEqual(lstat(live.deletingLastPathComponent().path, &liveEntry), 0)
+        XCTAssertEqual(savedEntry.st_dev, liveEntry.st_dev)
+        XCTAssertEqual(savedEntry.st_ino, liveEntry.st_ino)
+        XCTAssertTrue(NestedDirectoryStatus.observe(frozen.path).isAbsent)
+        XCTAssertFalse(TraceFileIO.canonicalPath(live.path).path.utf8.elementsEqual(frozen.path.utf8))
+        let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true },
+            volumeUUID: { _ in containingVolume })
         for (name, root) in [("linked", linked), ("unlinked", unlinked)] {
-            XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing),
-                "The \(name) root reaches a live backing folder at the other spelling")
+            XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing),
+                "The \(name) root still names the same missing Logs directory")
         }
     }
 
@@ -13061,6 +13133,8 @@ final class IndexingRegressionTests: XCTestCase {
         let live = parent.appendingPathComponent("Knot/Logs")
         let source = parent.appendingPathComponent("source")
         try manager.createDirectory(at: saved, withIntermediateDirectories: true)
+        try XCTSkipUnless(manager.fileExists(atPath: live.path),
+            "The fixture volume must resolve canonically equivalent names")
         try manager.createSymbolicLink(atPath: source.path, withDestinationPath: saved.path)
         let frozen = URL(fileURLWithPath: TraceFileIO.canonicalPath(saved.path).path)
         let linked = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
@@ -13118,6 +13192,8 @@ final class IndexingRegressionTests: XCTestCase {
         let logs = mountPoint.appendingPathComponent("Team/Logs")
         let source = parent.appendingPathComponent("source")
         try manager.createDirectory(at: logs, withIntermediateDirectories: true)
+        try XCTSkipUnless(manager.fileExists(atPath: kelvinMountPoint.path),
+            "The fixture volume must resolve the alternate spelling of the mount point")
         try manager.createSymbolicLink(at: source, withDestinationURL: logs)
         // The frozen path spells the mount point with the Kelvin sign; the live path uses its
         // ASCII spelling on disk. Both have a case-only change directly below it.
@@ -13132,6 +13208,7 @@ final class IndexingRegressionTests: XCTestCase {
         var folders: Set<[UInt8]> = []
         let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true },
             volumeUUID: { _ in containingVolume }, entry: { url in
+                guard url.lastPathComponent == "Team" || url.lastPathComponent == "TEAM" else { return nil }
                 folders.insert(Array(url.deletingLastPathComponent().lastPathComponent.utf8))
                 return .missing
             })
@@ -13173,7 +13250,7 @@ final class IndexingRegressionTests: XCTestCase {
             volumeUUID: { _ in containingVolume }, entry: { url in
                 let name = url.lastPathComponent
                 lookups[name, default: 0] += 1
-                return liveEntry && name == "TEAM" ? .found : .missing
+                return liveEntry && name == "TEAM" ? .found(device: 1, inode: 1) : .missing
             })
         XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing))
         XCTAssertEqual(lookups, ["Team": 1, "TEAM": 1])
