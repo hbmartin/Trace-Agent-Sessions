@@ -12864,13 +12864,15 @@ final class IndexingRegressionTests: XCTestCase {
         }, volumeUUID: { directory in
             directory.pathComponents.contains("Work") ? mountedVolume : containingVolume
         })
-        // lstat on a case-insensitive test host finds either spelling. Match names exactly,
-        // as the case-sensitive backing filesystem would.
+        // lstat on a case-insensitive test host finds either spelling. Match names by bytes,
+        // as the case-sensitive backing filesystem would, and report the entry's own identity.
         let exactNames: (URL) -> SourceRoot.ScanPathEntry? = { entry in
             guard let names = try? manager.contentsOfDirectory(atPath: entry.deletingLastPathComponent().path) else {
                 return .unavailable
             }
-            return names.contains(entry.lastPathComponent) ? .found(device: 1, inode: 1) : .missing
+            guard names.contains(where: { $0.utf8.elementsEqual(entry.lastPathComponent.utf8) }) else { return .missing }
+            var info = stat()
+            return lstat(entry.path, &info) == 0 ? .found(device: info.st_dev, inode: info.st_ino) : .unavailable
         }
         let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true }, volumeUUID: { _ in containingVolume },
             entry: exactNames)
@@ -12995,6 +12997,8 @@ final class IndexingRegressionTests: XCTestCase {
             var backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true },
                 volumeUUID: { _ in containingVolume }, linkDestination: readFixtureLink,
                 entry: { _ in .missing })
+            // Deliberate: absence cannot tell equivalent spellings apart, so they count as one
+            // name even on this filesystem. See `ScanPathProbe.matchesEquivalentName`.
             XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing), retarget)
             backing.entry = { url in
                 url.lastPathComponent.utf8.elementsEqual(kelvinName.utf8) ? .found(device: 1, inode: 1) : .missing
@@ -13120,6 +13124,71 @@ final class IndexingRegressionTests: XCTestCase {
         for (name, root) in [("linked", linked), ("unlinked", unlinked)] {
             XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing),
                 "The \(name) root still names the same missing Logs directory")
+        }
+    }
+
+    func testHasCurrentScanPathAcceptsEquivalentSpellingBelowAbsentParent() throws {
+        // Neither spelling can have an entry below a missing folder or a file, so the roots
+        // still name their unchanged path. An unreadable folder proves nothing.
+        enum Absence: CaseIterable { case workRemoved, workReplacedByFile, outerReplacedByFile, outerUnreadable }
+        let manager = FileManager.default
+        for absence in Absence.allCases {
+            let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+            let outer = parent.appendingPathComponent("Outer")
+            let work = outer.appendingPathComponent("Work")
+            // The folder is stored with the Kelvin sign. Every root names it with ASCII K.
+            let stored = work.appendingPathComponent("\u{212A}not/Logs")
+            let configured = work.appendingPathComponent("Knot/Logs")
+            let source = parent.appendingPathComponent("source")
+            try manager.createDirectory(at: stored, withIntermediateDirectories: true)
+            try XCTSkipUnless(manager.fileExists(atPath: configured.path),
+                "The fixture volume must resolve canonically equivalent names")
+            try manager.createSymbolicLink(atPath: source.path, withDestinationPath: configured.path)
+
+            let saved = SourceRoot(agent: .claudeCode, url: configured, isDefault: false)
+            let frozen = URL(fileURLWithPath: saved.scanPath.path)
+            XCTAssertFalse(frozen.path.utf8.elementsEqual(configured.path.utf8),
+                "The frozen path takes the stored spelling")
+            // Nothing is saved for a case-sensitive root without links.
+            let unsaved = SourceRoot(agent: .claudeCode, url: configured, isDefault: false,
+                frozenScanURL: frozen, frozenCaseSensitive: true)
+            let linked = SourceRoot(agent: .claudeCode, url: source, isDefault: false)
+            XCTAssertTrue(linked.scanPath.path.utf8.elementsEqual(frozen.path.utf8))
+            let roots = [("saved", saved), ("unsaved", unsaved), ("linked", linked)]
+
+            switch absence {
+            case .workRemoved:
+                try manager.removeItem(at: work)
+            case .workReplacedByFile:
+                try manager.removeItem(at: work)
+                try Data().write(to: work)
+            case .outerReplacedByFile:
+                try manager.removeItem(at: outer)
+                try Data().write(to: outer)
+            case .outerUnreadable:
+                XCTAssertEqual(chmod(outer.path, 0), 0)
+                addTeardownBlock { chmod(outer.path, 0o755) }
+                var info = stat()
+                // Permissions do not stop a privileged test runner.
+                guard stat(work.path, &info) != 0 else {
+                    chmod(outer.path, 0o755)
+                    continue
+                }
+                for (name, root) in roots {
+                    XCTAssertFalse(root.hasCurrentScanPath(root.scanPath),
+                        "An unreadable folder cannot prove the \(name) root's spellings absent")
+                }
+                chmod(outer.path, 0o755)
+                continue
+            }
+
+            XCTAssertTrue(NestedDirectoryStatus.observe(frozen.path).isAbsent, "\(absence)")
+            XCTAssertFalse(TraceFileIO.canonicalPath(configured.path).path.utf8.elementsEqual(frozen.path.utf8),
+                "The current path keeps the configured spelling once the stored one is out of reach")
+            for (name, root) in roots {
+                XCTAssertTrue(root.hasCurrentScanPath(root.scanPath),
+                    "The \(name) root names its unchanged path: \(absence)")
+            }
         }
     }
 

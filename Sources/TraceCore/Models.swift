@@ -217,7 +217,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     /// The outermost missing component of a resolved path. Only absence can come from an
     /// unmounted volume. A non-directory ancestor means the tree was replaced, so an alias
     /// below it is gone rather than hidden. A root configured directly below that file
-    /// still matches through the unchanged-path check in `hasCurrentScanPath`. Other
+    /// still matches its unchanged path, in any canonically equivalent spelling. Other
     /// lookup errors leave the path's state unknown.
     private static func outermostMissingAncestor(of url: URL) -> URL? {
         var candidate = url.standardized
@@ -672,7 +672,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                       probe.isOnContainingVolume(mountPoint) else { return false }
                 return probe.entry(named: saved.name, in: mountPoint.url) == .missing
                     && probe.entry(named: live, in: mountPoint.url) == .missing
-            case .unavailable:
+            case .notDirectory, .unavailable:
                 return false
             case .missing:
                 guard let live = probe.deepestExistingDirectory(parent) else { return false }
@@ -717,6 +717,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         enum Directory {
             case found(DirectoryMetadata)
             case missing
+            /// A file at the path, or an ancestor that is not a folder. Nothing exists below it.
+            case notDirectory
             case unavailable
 
             var metadata: DirectoryMetadata? {
@@ -775,8 +777,21 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
 
         /// Unicode normalization and case sensitivity are independent filesystem rules.
         /// Existing entries can confirm that both spellings reach the same object.
+        ///
+        /// Absence cannot tell the spellings apart. When neither has an entry, or the parent
+        /// is missing or not a folder, they count as one name. HFS+ stores decomposed names
+        /// and APFS joins equivalent spellings, so a root on an ejected drive keeps its
+        /// backoff. On a volume that keeps the spellings apart, a link retargeted to the
+        /// other spelling while both are absent therefore still counts as the same root.
+        ///
+        /// Identity is the device and inode that lstat reports. Volumes that number entries
+        /// by lookup path, such as macFUSE without `use_ino` or SMB servers without file IDs,
+        /// can report two inodes for one folder. There an equivalent spelling is rejected,
+        /// so a missing root below it is treated as changed and gets no absence backoff.
         mutating func matchesEquivalentName(_ saved: String, live index: Int, in path: ArraySlice<String>) -> Bool {
-            guard let parent = deepestExistingDirectory(Self.parentPath(before: index, in: path)) else { return false }
+            let parentPath = Self.parentPath(before: index, in: path)
+            if case .notDirectory = directory(parentPath) { return true }
+            guard let parent = deepestExistingDirectory(parentPath) else { return false }
             if parent.missingCount > 0 { return true }
 
             let savedEntry = entry(named: saved, in: parent.url)
@@ -815,7 +830,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 switch directory(candidate.path) {
                 case .found(let metadata):
                     return ExistingDirectory(url: candidate, metadata: metadata, missingCount: missingCount)
-                case .unavailable:
+                case .notDirectory, .unavailable:
                     return nil
                 case .missing:
                     let parent = candidate.deletingLastPathComponent()
@@ -853,8 +868,14 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
 
         private mutating func observeDirectory(_ path: String) -> Directory {
             var info = stat()
-            guard stat(path, &info) == 0 else { return errno == ENOENT ? .missing : .unavailable }
-            guard info.st_mode & S_IFMT == S_IFDIR else { return .unavailable }
+            guard stat(path, &info) == 0 else {
+                switch errno {
+                case ENOENT: return .missing
+                case ENOTDIR: return .notDirectory
+                default: return .unavailable
+                }
+            }
+            guard info.st_mode & S_IFMT == S_IFDIR else { return .notDirectory }
             var filesystem = statfs()
             // Without its volume, a folder's identity and case rule are unknown.
             guard statfs(path, &filesystem) == 0 else { return .unavailable }
@@ -916,7 +937,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 case let .found(metadata):
                     return Anchor(parent: metadata.identity, components: components, firstSuffixIndex: index)
                 case .missing: continue
-                case .unavailable: return nil
+                case .notDirectory, .unavailable: return nil
                 }
             }
             return nil
