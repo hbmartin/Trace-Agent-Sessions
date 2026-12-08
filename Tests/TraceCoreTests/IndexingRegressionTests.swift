@@ -12523,6 +12523,39 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
+    func testFrozenSourceRootUsesOverrideForCaptureAndHiddenTopLevelAlias() throws {
+        let manager = FileManager.default
+        let namespace = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("TraceHiddenOverride-\(UUID())")
+        addTeardownBlock { try? FileManager.default.removeItem(at: namespace) }
+        let offline = namespace.appendingPathComponent("offline")
+        let alias = offline.appendingPathComponent("alias")
+        let real = offline.appendingPathComponent("real")
+        let configured = namespace.appendingPathComponent("source")
+        let alternateReal = URL(fileURLWithPath: String(real.path.dropFirst("/private".count)))
+        try manager.createDirectory(at: real, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: alternateReal)
+        try manager.createSymbolicLink(at: configured, withDestinationURL: alias)
+
+        let canonical = TraceFileIO.canonicalPath(real.path)
+        var capturedHiddenLink = false
+        let capture = SourceRoot.ScanPathProbeOverrides(linkDestination: { path in
+            if path == alias.path { capturedHiddenLink = true }
+            return try? manager.destinationOfSymbolicLink(atPath: path)
+        })
+        let root = SourceRoot(agent: .claudeCode, url: configured, isDefault: false,
+            frozenScanURL: URL(fileURLWithPath: canonical.path), frozenCaseSensitive: canonical.isCaseSensitive,
+            hasSymlinkedComponent: true, probeOverrides: capture)
+        XCTAssertTrue(capturedHiddenLink)
+
+        try manager.removeItem(at: offline)
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath))
+        let changedAlias = SourceRoot.ScanPathProbeOverrides(linkDestination: { path in
+            if path == "/tmp" { return namespace.appendingPathComponent("missing").path }
+            return try? manager.destinationOfSymbolicLink(atPath: path)
+        })
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: changedAlias))
+    }
+
     func testHasCurrentScanPathRequiresLaterHopsHiddenByMissingAncestor() throws {
         let parent = try directory()
         let volume = parent.appendingPathComponent("Offline", isDirectory: true)
@@ -12863,6 +12896,31 @@ final class IndexingRegressionTests: XCTestCase {
                 XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: backing), label)
                 XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: replacement), label)
                 XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: movedMount), label)
+            }
+
+            if retarget == "TEAM/Logs" {
+                let currentTeam = work.appendingPathComponent("TEAM")
+                try manager.createDirectory(at: currentTeam, withIntermediateDirectories: false)
+                XCTAssertFalse(manager.fileExists(atPath: logs.path))
+                XCTAssertFalse(manager.fileExists(atPath: work.appendingPathComponent(retarget).path))
+                XCTAssertFalse(linked.hasCurrentScanPath(linked.scanPath, probeOverrides: backing),
+                    "The link was retargeted to a live backing directory")
+                XCTAssertFalse(unlinked.hasCurrentScanPath(unlinked.scanPath, probeOverrides: backing),
+                    "The configured spelling reaches a live backing directory")
+
+                try manager.removeItem(at: currentTeam)
+                let savedTeam = work.appendingPathComponent("Team")
+                try manager.createSymbolicLink(at: savedTeam, withDestinationURL: work.appendingPathComponent("missing"))
+                var danglingBacking = backing
+                danglingBacking.linkDestination = { path in
+                    // A case-insensitive test host can read the dangling Team link through TEAM.
+                    guard URL(fileURLWithPath: path).lastPathComponent != "TEAM" else { return nil }
+                    return try? manager.destinationOfSymbolicLink(atPath: path)
+                }
+                XCTAssertFalse(linked.hasCurrentScanPath(linked.scanPath, probeOverrides: danglingBacking),
+                    "The saved spelling names a dangling link on the backing filesystem")
+                XCTAssertFalse(unlinked.hasCurrentScanPath(unlinked.scanPath, probeOverrides: danglingBacking),
+                    "The saved spelling names a dangling link on the backing filesystem")
             }
         }
     }
