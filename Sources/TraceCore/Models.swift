@@ -503,13 +503,22 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// Overrides apply to one capture or comparison. Each receives the resolved directory,
-    /// except `linkDestination`, which replaces readlink while links are followed.
-    /// `stat` and `lstat` checks still read the real filesystem.
+    /// except `linkDestination`, which replaces readlink while links are followed, and
+    /// `entry`, which replaces the lookup of a name inside a folder and returns nil to defer
+    /// to it. Other `stat` and `lstat` checks still read the real filesystem.
     struct ScanPathProbeOverrides {
         var caseSensitivity: ((URL) -> Bool)?
         var volumeUUID: ((URL) -> UUID?)?
         var directoryInode: ((URL) -> ino_t?)?
         var linkDestination: ((String) -> String?)?
+        var entry: ((URL) -> ScanPathEntry?)?
+    }
+
+    /// What a lookup that does not follow a final link found at a name inside a folder.
+    enum ScanPathEntry: Sendable {
+        case found
+        case missing
+        case unavailable
     }
 
     private struct FrozenScanHop: Sendable {
@@ -629,13 +638,15 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             switch probe.directory(parent) {
             case .found(let owner):
                 guard owner.caseSensitive else { return true }
-                // A name directly inside an ejected volume keeps its saved rule only
-                // while both spellings are absent from the exposed backing folder.
+                // A name directly inside an ejected volume keeps its saved rule only while
+                // both spellings are proven absent from the exposed backing folder. A live
+                // entry, a dangling link or an unreadable folder keeps the live rule.
                 guard saved.mountBoundaryDistance == 0, let savedVolume = saved.parent?.volume,
                       savedVolume != owner.identity.volume,
                       let mountPoint = probe.deepestExistingDirectory(parent), mountPoint.missingCount == 0,
                       probe.isOnContainingVolume(mountPoint) else { return false }
-                return isEntryAbsent(saved.name, under: mountPoint.url) && isEntryAbsent(live, under: mountPoint.url)
+                return probe.entry(named: saved.name, in: mountPoint.url) == .missing
+                    && probe.entry(named: live, in: mountPoint.url) == .missing
             case .unavailable:
                 return false
             case .missing:
@@ -649,12 +660,6 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 }
                 return !live.metadata.caseSensitive
             }
-        }
-
-        private static func isEntryAbsent(_ name: String, under parent: URL) -> Bool {
-            let path = parent.appendingPathComponent(name, isDirectory: false).path
-            var info = stat()
-            return lstat(path, &info) != 0 && errno == ENOENT
         }
     }
 
@@ -715,6 +720,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         private var resolvedDirectories: [String: URL?] = [:]
         private var deepestDirectories: [String: ExistingDirectory?] = [:]
         private var boundaryDistances: [String: Int?] = [:]
+        private var entries: [String: ScanPathEntry] = [:]
 
         init(overrides: ScanPathProbeOverrides) {
             self.overrides = overrides
@@ -738,6 +744,22 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             let result = resolved.complete ? deepestDirectory(at: resolved.url) : nil
             deepestDirectories.updateValue(result, forKey: path)
             return result
+        }
+
+        /// A name inside an existing folder. A dangling link is an entry. Errors other
+        /// than ENOENT leave the name's state unknown.
+        mutating func entry(named name: String, in directory: URL) -> ScanPathEntry {
+            let url = directory.appendingPathComponent(name, isDirectory: false)
+            if let cached = entries[url.path] { return cached }
+            let result = overrides.entry?(url) ?? Self.observeEntry(url.path)
+            entries[url.path] = result
+            return result
+        }
+
+        private static func observeEntry(_ path: String) -> ScanPathEntry {
+            var info = stat()
+            if lstat(path, &info) == 0 { return .found }
+            return errno == ENOENT ? .missing : .unavailable
         }
 
         private mutating func deepestDirectory(at url: URL) -> ExistingDirectory? {

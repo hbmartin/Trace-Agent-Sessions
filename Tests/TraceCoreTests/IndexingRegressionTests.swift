@@ -12864,7 +12864,16 @@ final class IndexingRegressionTests: XCTestCase {
         }, volumeUUID: { directory in
             directory.pathComponents.contains("Work") ? mountedVolume : containingVolume
         })
-        let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true }, volumeUUID: { _ in containingVolume })
+        // lstat on a case-insensitive test host finds either spelling. Match names exactly,
+        // as the case-sensitive backing filesystem would.
+        let exactNames: (URL) -> SourceRoot.ScanPathEntry? = { entry in
+            guard let names = try? manager.contentsOfDirectory(atPath: entry.deletingLastPathComponent().path) else {
+                return .unavailable
+            }
+            return names.contains(entry.lastPathComponent) ? .found : .missing
+        }
+        let backing = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true }, volumeUUID: { _ in containingVolume },
+            entry: exactNames)
         let replacement = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in true }, volumeUUID: { directory in
             directory.pathComponents.contains("Work") ? replacementVolume : containingVolume
         })
@@ -12899,6 +12908,13 @@ final class IndexingRegressionTests: XCTestCase {
             }
 
             if retarget == "TEAM/Logs" {
+                var unreadableBacking = backing
+                unreadableBacking.entry = { _ in .unavailable }
+                XCTAssertFalse(linked.hasCurrentScanPath(linked.scanPath, probeOverrides: unreadableBacking),
+                    "An unreadable backing folder cannot prove both spellings absent")
+                XCTAssertFalse(unlinked.hasCurrentScanPath(unlinked.scanPath, probeOverrides: unreadableBacking),
+                    "An unreadable backing folder cannot prove both spellings absent")
+
                 let currentTeam = work.appendingPathComponent("TEAM")
                 try manager.createDirectory(at: currentTeam, withIntermediateDirectories: false)
                 XCTAssertFalse(manager.fileExists(atPath: logs.path))
