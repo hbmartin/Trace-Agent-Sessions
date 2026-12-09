@@ -12903,6 +12903,9 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertFalse(root.contains(probe.location(of: alias.appendingPathComponent("STRASSE/file").path)))
         XCTAssertFalse(root.contains(probe.location(of: other.appendingPathComponent("Straße/file").path)))
         XCTAssertFalse(root.contains(probe.location(of: directory.appendingPathComponent("Straße-more/file").path)))
+        XCTAssertTrue(root.mayStrictlyContain(probe.location(of: alias.appendingPathComponent("STRASSE/Child").path)))
+        XCTAssertFalse(root.mayStrictlyContain(probe.location(of: alias.appendingPathComponent("STRASSE").path)))
+        XCTAssertFalse(root.mayStrictlyContain(probe.location(of: other.appendingPathComponent("STRASSE/Child").path)))
         // Paths are split through URL, which decomposes both normalization forms alike.
         let composed = probe.location(of: directory.path + "/Caf\u{E9}")
         XCTAssertTrue(composed.contains(probe.location(of: directory.path + "/Caf\u{E9}/file")))
@@ -13117,6 +13120,66 @@ final class IndexingRegressionTests: XCTestCase {
             XCTAssertTrue(removed.withLock { $0 }, "hook ran, legacy adapter: \(legacyAdapter)")
             XCTAssertTrue(NestedDirectoryStatus.observe(outer.path).isAbsent)
             XCTAssertTrue(keepsBackoff, "legacy adapter: \(legacyAdapter)")
+        }
+    }
+
+    func testLegacyListingAtRootPathDoesNotDisputeDirectoryAbsence() async throws {
+        let parent = try directory()
+        let outer = parent.appendingPathComponent("Outer")
+        let child = outer.appendingPathComponent("Child.jsonl")
+        let target = child.appendingPathComponent("missing.jsonl")
+        try FileManager.default.createDirectory(at: outer, withIntermediateDirectories: false)
+        let outerRoot = SourceRoot(agent: .claudeCode, url: outer, isDefault: false)
+        let childRoot = SourceRoot(agent: .claudeCode, url: child, isDefault: false)
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let session = Data(line(1).utf8)
+        let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [outerRoot, childRoot]), listing: {
+            let invocation = calls.withLock { count in
+                count += 1
+                return count
+            }
+            // Only the child scan sees this entry, through the legacy widened request.
+            guard invocation == 2 else { return [] }
+            try session.write(to: child)
+            let file = DiscoveredSourceFile(agent: .claudeCode, root: outer, url: child, format: .claudeJSONL)
+            try FileManager.default.removeItem(at: child)
+            return [file]
+        })
+        let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent, target: target, after: [source], scopedTo: [target])
+        XCTAssertEqual(calls.withLock { $0 }, 2)
+        XCTAssertTrue(NestedDirectoryStatus.observe(child.path).isAbsent)
+        XCTAssertTrue(NestedDirectoryStatus.observe(outer.path).isDirectory)
+        XCTAssertFalse(keepsBackoff)
+    }
+
+    func testLegacyAncestorListingDisputesNestedRootAbsence() async throws {
+        for childAgent in [AgentKind.claudeCode, .gemini] {
+            let parent = try directory()
+            let outer = parent.appendingPathComponent("Outer")
+            let child = outer.appendingPathComponent("Child")
+            let target = child.appendingPathComponent("missing.jsonl")
+            try FileManager.default.createDirectory(at: outer, withIntermediateDirectories: false)
+            let outerRoot = SourceRoot(agent: .claudeCode, url: outer, isDefault: false)
+            let listed = OSAllocatedUnfairLock(initialState: false)
+            let session = Data(line(1).utf8)
+            let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [outerRoot]), listing: {
+                try FileManager.default.createDirectory(at: child, withIntermediateDirectories: false)
+                let url = child.appendingPathComponent("present.jsonl")
+                try session.write(to: url)
+                let file = DiscoveredSourceFile(agent: .claudeCode, root: outer, url: url, format: .claudeJSONL)
+                try FileManager.default.removeItem(at: child)
+                listed.withLock { $0 = true }
+                return [file]
+            })
+            let childSource: any SessionSource = childAgent == .claudeCode
+                ? ClaudeCodeSource(sourceRoots: [.init(agent: childAgent, url: child, isDefault: false)])
+                : GeminiSource(root: child)
+            let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
+                target: target, after: [source, childSource], scopedTo: [child])
+            XCTAssertTrue(listed.withLock { $0 }, "\(childAgent)")
+            XCTAssertTrue(NestedDirectoryStatus.observe(child.path).isAbsent)
+            XCTAssertTrue(NestedDirectoryStatus.observe(outer.path).isDirectory)
+            XCTAssertTrue(keepsBackoff, "\(childAgent)")
         }
     }
 
@@ -14941,10 +15004,11 @@ private struct WholeDiscoveryFallbackSource: SessionSource {
     let base: ClaudeCodeSource
     var replacement: [DiscoveredSourceFile]? = nil
     var rebuildPublicValues = false
+    var listing: (@Sendable () throws -> [DiscoveredSourceFile])? = nil
     var agent: AgentKind { base.agent }
     var roots: [SourceRoot] { base.roots }
     func discover() throws -> [DiscoveredSourceFile] {
-        let files = try replacement ?? base.discover()
+        let files = try listing?() ?? replacement ?? base.discover()
         return rebuildPublicValues ? files.map { .init(agent: $0.agent, root: $0.root, url: $0.url, format: $0.format) } : files
     }
     func records(in file: DiscoveredSourceFile, from offset: Int64, through boundary: Int64?) -> AsyncThrowingStream<ParsedRecord, Error> {
