@@ -824,6 +824,12 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             let filesystemID1: Int32
         }
 
+        private struct DirectoryNamePair: Hashable {
+            let parent: ExactPath
+            let saved: ExactPath
+            let live: ExactPath
+        }
+
         private let overrides: ScanPathProbeOverrides
         private var directories: [ExactPath: Directory] = [:]
         private var volumes: [Mount: (uuid: UUID?, caseSensitive: Bool)] = [:]
@@ -831,7 +837,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         private var deepestDirectories: [ExactPath: ExistingDirectory?] = [:]
         private var boundaryDistances: [ExactPath: Int?] = [:]
         private var entries: [ExactPath: ScanPathEntry] = [:]
-        private var directoryEntryNames: [ExactPath: ExactPath?] = [:]
+        private var matchingDirectoryNames: [DirectoryNamePair: Bool] = [:]
         private var blockerCaseRules: [ExactPath: Bool?] = [:]
 
         init(overrides: ScanPathProbeOverrides) {
@@ -899,35 +905,46 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             // Some mounts assign inodes by lookup spelling. A name returned by the
             // filesystem can still establish directory identity within this parent.
             guard case let .found(savedDevice, _) = savedEntry,
-                  case let .found(liveDevice, _) = liveEntry, savedDevice == liveDevice,
-                  let savedName = directoryEntryName(parent.appendingPathComponent(saved, isDirectory: false)) else {
+                  case let .found(liveDevice, _) = liveEntry, savedDevice == liveDevice else {
                 return false
             }
-            return savedName == directoryEntryName(parent.appendingPathComponent(live, isDirectory: false))
+            return matchesReportedDirectoryNames(saved, live, in: parent)
         }
 
-        private mutating func directoryEntryName(_ url: URL) -> ExactPath? {
-            let key = ExactPath(url.path)
-            if let cached = directoryEntryNames[key] { return cached }
-            let name: String?
+        private mutating func matchesReportedDirectoryNames(_ saved: String, _ live: String, in parent: URL) -> Bool {
+            let key = DirectoryNamePair(parent: ExactPath(parent.path), saved: ExactPath(saved), live: ExactPath(live))
+            if let cached = matchingDirectoryNames[key] { return cached }
+            func match(_ observe: (String) -> String?) -> Bool {
+                guard let first = observe(saved), let second = observe(live) else { return false }
+                return first.utf8.elementsEqual(second.utf8)
+            }
+            let result: Bool
             if let override = overrides.directoryEntryName {
-                name = override(url)
+                result = match { override(parent.appendingPathComponent($0, isDirectory: false)) }
             } else {
                 // A name observed on disk cannot substantiate an injected entry identity.
-                name = overrides.entry == nil ? Self.observeDirectoryEntryName(key.path) : nil
+                guard overrides.entry == nil else { return false }
+                // A pair of lookups must share the same directory even if an
+                // intermediate link moves while we ask for the reported names.
+                let descriptor = open(key.parent.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+                guard descriptor >= 0 else {
+                    matchingDirectoryNames[key] = false
+                    return false
+                }
+                defer { close(descriptor) }
+                result = match { Self.observeDirectoryEntryName($0, in: descriptor) }
             }
-            let result = name.map(ExactPath.init)
-            directoryEntryNames.updateValue(result, forKey: key)
+            matchingDirectoryNames[key] = result
             return result
         }
 
-        private static func observeDirectoryEntryName(_ path: String) -> String? {
+        private static func observeDirectoryEntryName(_ name: String, in descriptor: Int32) -> String? {
             var request = attrlist()
             request.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
             request.commonattr = ATTR_CMN_RETURNED_ATTRS | UInt32(ATTR_CMN_NAME | ATTR_CMN_OBJTYPE)
             var storage = [UInt8](repeating: 0, count: Int(NAME_MAX) * 3 + 64)
             return storage.withUnsafeMutableBytes { bytes in
-                guard getattrlist(path, &request, bytes.baseAddress, bytes.count, UInt32(FSOPT_NOFOLLOW)) == 0 else {
+                guard getattrlistat(descriptor, name, &request, bytes.baseAddress, bytes.count, UInt(FSOPT_NOFOLLOW)) == 0 else {
                     return nil
                 }
                 let length = Int(bytes.loadUnaligned(as: UInt32.self))
@@ -947,7 +964,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 guard start >= typeOffset + MemoryLayout<UInt32>.size, end <= length,
                       end > start + 1, bytes[end - 1] == 0 else { return nil }
                 let name = bytes[start..<(end - 1)]
-                guard !name.contains(0), !name.contains(47),
+                guard !name.contains(0), !name.contains(UInt8(ascii: "/")),
                       let decoded = String(bytes: name, encoding: .utf8), decoded != ".", decoded != ".." else {
                     return nil
                 }
