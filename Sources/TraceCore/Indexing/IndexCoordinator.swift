@@ -1236,9 +1236,9 @@ public actor IndexCoordinator {
                     return true
                 }
                 let rootWasPresent = recordCurrentRootPresence()
-                var rootSeenInPreflight = false
+                var rootSeenDuringDiscovery = false
                 defer {
-                    if !rootWasPresent && !rootSeenInPreflight { _ = recordCurrentRootPresence() }
+                    if !rootWasPresent && !rootSeenDuringDiscovery { _ = recordCurrentRootPresence() }
                 }
                 let before = owners.map { $0.observe() }
                 var result: DiscoveryResult
@@ -1257,9 +1257,19 @@ public actor IndexCoordinator {
                     recordDiscoveryFailure(error, source: source, root: root, mappingContext: context, scopes: scopes)
                     return
                 }
-                rootSeenInPreflight = result.preflightDirectoryPaths[root.id] != nil
+                rootSeenDuringDiscovery = result.preflightDirectoryPaths[root.id] != nil
                 for (id, path) in result.preflightDirectoryPaths where rootsByID[id] != nil {
                     recordRetryDirectory(path, rootID: id)
+                }
+                // Without a preflight, files listed inside the root are an adapter's only sign that
+                // the root was a directory. Verification rejects them if the root vanished during the
+                // call, but trusting the listing for retry evidence can only keep a backoff.
+                if !rootSeenDuringDiscovery, result.files.contains(where: { file in
+                    root.lexicalDiscoveryScope(file.discoveryPath, in: context) != nil
+                        || root.scope(forScanPath: file.canonicalPath, in: context) != nil
+                }) {
+                    rootSeenDuringDiscovery = true
+                    recordRetryDirectory(context.scanPath.path, rootID: root.id)
                 }
                 let after = owners.map { $0.observe() }
                 var projected: [String: [DiscoveryFailure]] = [:]
@@ -1494,6 +1504,9 @@ public actor IndexCoordinator {
             // needs a configured root containing the link's target that is absent now, still
             // resolves to its scan path, and was not observed present during this pass. A root
             // observed present may have held a genuinely broken target before it disappeared.
+            // A folder observed strictly inside the root also withholds absence, because seeing
+            // it proves the root was reachable; seeing a parent says nothing about a child.
+            // Observed folders match under case-folded names, like the disputes below.
             //
             // A disputed root disputes every group that can name the same folder: one reached
             // through the same directory, or one whose saved or pass-start path shares a
@@ -1543,14 +1556,12 @@ public actor IndexCoordinator {
                     guard let first = owners.first, !disputedRetryGroups.contains(key),
                           owners.contains(where: { $0.location.contains(targetLocation) }) else { return false }
                     if let absent = rootAbsenceForBackoff[key] { return absent }
-                    // Seeing a child proves its containing directory was reachable. Seeing a
-                    // parent says nothing about an absent configured child.
                     let absent = NestedDirectoryStatus.observe(first.root.scanPath.path).isAbsent
                         && owners.contains { $0.root.hasCurrentScanPath($0.root.scanPath) }
                         && !owners.contains { owner in
                             retryPaths(of: owner.root.id).contains { path in
                                 let location = retryPathProbe.location(of: path.path)
-                                return observedRetryLocations.contains { location.contains($0, strictly: true) }
+                                return observedRetryLocations.contains(where: location.mayStrictlyContain)
                             }
                         }
                     rootAbsenceForBackoff[key] = absent

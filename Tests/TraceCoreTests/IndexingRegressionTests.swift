@@ -13065,6 +13065,8 @@ final class IndexingRegressionTests: XCTestCase {
         let target = logs.appendingPathComponent("missing.jsonl")
         let owner = ProvenanceRaceSource(sourceRoot: .init(agent: .claudeCode, url: logs, isDefault: false))
         let removed = OSAllocatedUnfairLock(initialState: false)
+        // Fixture cleanup cannot list a search-only folder if discovery stops before `rmdir`.
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: logs.path) }
         owner.fault.withLock {
             $0 = .aroundDiscovery(before: {
                 let manager = FileManager.default
@@ -13087,34 +13089,102 @@ final class IndexingRegressionTests: XCTestCase {
     }
 
     func testRetryAbsenceDisputesAncestorOfObservedChild() async throws {
-        let parent = try directory()
-        let outer = parent.appendingPathComponent("Outer")
-        let child = outer.appendingPathComponent("Child")
-        let ancestor = ClaudeCodeSource(sourceRoots: [.init(agent: .claudeCode, url: outer, isDefault: false)])
-        let owner = ProvenanceRaceSource(sourceRoot: .init(agent: .claudeCode, url: child, isDefault: false))
-        let session = Data(line(1).utf8)
-        let removed = OSAllocatedUnfairLock(initialState: false)
-        owner.fault.withLock {
-            $0 = .aroundDiscovery(before: {
+        // A legacy adapter returns files without the shared adapter's preflight evidence.
+        for legacyAdapter in [false, true] {
+            let parent = try directory()
+            let outer = parent.appendingPathComponent("Outer")
+            let child = outer.appendingPathComponent("Child")
+            let ancestor = ClaudeCodeSource(sourceRoots: [.init(agent: .claudeCode, url: outer, isDefault: false)])
+            let owner = ProvenanceRaceSource(sourceRoot: .init(agent: .claudeCode, url: child, isDefault: false))
+            let session = Data(line(1).utf8)
+            let removed = OSAllocatedUnfairLock(initialState: false)
+            let create: @Sendable () throws -> Void = {
                 try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
                 try session.write(to: child.appendingPathComponent("present.jsonl"))
-            }, after: { result in
-                XCTAssertEqual(result.files.count, 1)
+            }
+            let remove: @Sendable (Int) throws -> Void = { fileCount in
+                XCTAssertEqual(fileCount, 1)
                 try FileManager.default.removeItem(at: outer)
                 removed.withLock { $0 = true }
-            })
+            }
+            owner.fault.withLock {
+                $0 = legacyAdapter
+                    ? .legacyDiscovery(before: create, after: { try remove($0.count) })
+                    : .aroundDiscovery(before: create, after: { try remove($0.files.count) })
+            }
+            let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
+                target: child.appendingPathComponent("missing.jsonl"), after: [ancestor, owner])
+            XCTAssertTrue(removed.withLock { $0 }, "hook ran, legacy adapter: \(legacyAdapter)")
+            XCTAssertTrue(NestedDirectoryStatus.observe(outer.path).isAbsent)
+            XCTAssertTrue(keepsBackoff, "legacy adapter: \(legacyAdapter)")
         }
-        let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
-            target: child.appendingPathComponent("missing.jsonl"), after: [ancestor, owner])
-        XCTAssertTrue(removed.withLock { $0 })
-        XCTAssertTrue(NestedDirectoryStatus.observe(outer.path).isAbsent)
-        XCTAssertTrue(keepsBackoff)
+    }
+
+    func testRetryAbsenceDisputesAncestorOfCaseVariantChild() async throws {
+        enum Spelling: CaseIterable { case configured, savedBeforeRename }
+        for spelling in Spelling.allCases {
+            let manager = FileManager.default
+            let parent = try directory()
+            guard try parent.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+                .volumeSupportsCaseSensitiveNames == false else { throw XCTSkip("Requires a case-insensitive volume") }
+            let work = parent.appendingPathComponent("Work")
+            try manager.createDirectory(at: work, withIntermediateDirectories: false)
+            let folder = work.appendingPathComponent("team")
+            let ancestorRoot: SourceRoot
+            let childRoot: SourceRoot
+            switch spelling {
+            case .configured:
+                // Both roots are absent when configured, so each keeps the spelling it was given.
+                ancestorRoot = .init(agent: .claudeCode, url: work.appendingPathComponent("Team"), isDefault: false)
+                childRoot = .init(agent: .claudeCode, url: folder.appendingPathComponent("Child"), isDefault: false)
+            case .savedBeforeRename:
+                // The child saves the on-disk spelling. The ancestor is added after a rename,
+                // so the child's frozen path and the ancestor's path differ in case.
+                let saved = work.appendingPathComponent("Team")
+                try manager.createDirectory(at: saved.appendingPathComponent("Child"), withIntermediateDirectories: true)
+                childRoot = .init(agent: .claudeCode, url: saved.appendingPathComponent("Child"), isDefault: false)
+                guard rename(saved.path, folder.path) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                ancestorRoot = .init(agent: .claudeCode, url: folder, isDefault: false)
+                try manager.removeItem(at: folder)
+            }
+            XCTAssertFalse(childRoot.scanPath.path.hasPrefix(ancestorRoot.scanPath.path + "/"), "\(spelling)")
+            XCTAssertTrue(NestedDirectoryStatus.observe(folder.path).isAbsent)
+
+            // The ancestor is absent throughout its discovery. The child appears only while it
+            // is discovered, and the ancestor's folder is gone before the link is classified.
+            let ancestor = ClaudeCodeSource(sourceRoots: [ancestorRoot])
+            let owner = ProvenanceRaceSource(sourceRoot: childRoot)
+            let child = folder.appendingPathComponent("Child")
+            let session = Data(line(1).utf8)
+            let removed = OSAllocatedUnfairLock(initialState: false)
+            owner.fault.withLock {
+                $0 = .aroundDiscovery(before: {
+                    try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+                    try session.write(to: child.appendingPathComponent("present.jsonl"))
+                }, after: { result in
+                    XCTAssertEqual(result.files.count, 1)
+                    try FileManager.default.removeItem(at: folder)
+                    removed.withLock { $0 = true }
+                })
+            }
+            // Only the ancestor's spelling contains the target byte for byte.
+            let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
+                target: ancestorRoot.url.appendingPathComponent("Child/missing.jsonl"), after: [ancestor, owner])
+            XCTAssertTrue(removed.withLock { $0 }, "hook ran, \(spelling)")
+            XCTAssertTrue(NestedDirectoryStatus.observe(folder.path).isAbsent)
+            XCTAssertTrue(keepsBackoff, "\(spelling)")
+        }
     }
 
     func testReportedDirectoryEntryNamesNeedOnlySearchPermission() throws {
         guard geteuid() != 0 else { throw XCTSkip("Requires an unprivileged user") }
         let manager = FileManager.default
-        let work = try directory().appendingPathComponent("Work")
+        let parent = try directory()
+        let caseInsensitive = try parent.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            .volumeSupportsCaseSensitiveNames == false
+        let work = parent.appendingPathComponent("Work")
         try manager.createDirectory(at: work.appendingPathComponent("Team"), withIntermediateDirectories: true)
         try manager.setAttributes([.posixPermissions: 0o111], ofItemAtPath: work.path)
         defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: work.path) }
@@ -13124,10 +13194,11 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertLessThan(readable, 0, "The fixture folder must not be readable")
         XCTAssertEqual(failure, EACCES)
 
+        // A different-case lookup reports the on-disk name only where the volume folds case.
         let names = SourceRoot.withReportedDirectoryEntryNames(inDirectory: work.path) { observe in
-            observe("Team")
+            [observe("Team")] + (caseInsensitive ? [observe("TEAM")] : [])
         }
-        XCTAssertEqual(names, "Team")
+        XCTAssertEqual(names, caseInsensitive ? ["Team", "Team"] : ["Team"])
     }
 
     func testHasCurrentScanPathKeepsSavedRuleInsideAbsentVolume() throws {
@@ -15110,6 +15181,9 @@ private final class ProvenanceRaceSource: SessionSource, NestedRootTrackingSourc
         case observingNestedDirectories(@Sendable (String) -> NestedDirectoryStatus,
                                         after: (@Sendable () throws -> Void)? = nil)
         case aroundDiscovery(before: @Sendable () throws -> Void, after: @Sendable (DiscoveryResult) throws -> Void)
+        /// Returns only the legacy file list, as an adapter that relies on the default
+        /// `discoverResult` does, so the coordinator receives no preflight evidence.
+        case legacyDiscovery(before: @Sendable () throws -> Void, after: @Sendable ([DiscoveredSourceFile]) throws -> Void)
     }
     let base: ClaudeCodeSource
     let tracksNestedRoots: Bool
@@ -15147,9 +15221,16 @@ private final class ProvenanceRaceSource: SessionSource, NestedRootTrackingSourc
             try after(result)
             return result
         }
+        if case let .legacyDiscovery(before, after) = activeFault {
+            fault.withLock { $0 = .none }
+            try before()
+            let files = try base.discover()
+            try after(files)
+            return .init(files: files)
+        }
         let result = try base.discoverResult(scopedTo: paths, tracking: tracking)
         switch fault.withLock({ $0 }) {
-        case .none, .aroundDiscovery, .observingNestedDirectories: return result
+        case .none, .aroundDiscovery, .legacyDiscovery, .observingNestedDirectories: return result
         case let .throwing(code): throw POSIXError(code)
         case let .replaceWithLink(path, target):
             try FileManager.default.removeItem(at: path)
