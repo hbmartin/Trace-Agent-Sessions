@@ -249,7 +249,8 @@ private func revalidatedLinkFailure(_ failure: DiscoveryFailure, at scope: Sourc
         if current?.evidence != failure.evidence {
             result.evidence = .unknown
             result.retryAbsenceTarget = nil
-        } else if current?.retryAbsenceTarget != failure.retryAbsenceTarget {
+        } else if let target = failure.retryAbsenceTarget?.path,
+                  current?.retryAbsenceTarget?.path.utf8.elementsEqual(target.utf8) != true {
             result.retryAbsenceTarget = nil
         }
     case let .changedLink(evidence):

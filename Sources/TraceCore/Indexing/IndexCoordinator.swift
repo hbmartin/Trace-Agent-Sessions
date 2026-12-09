@@ -1132,6 +1132,12 @@ public actor IndexCoordinator {
             var unavailableOwners: [String: RootAvailabilityFailure] = [:]
             var observedOwnerIDs: Set<String> = []
             var lastNestedChecks: [String: (owner: NestedOwner, status: NestedDirectoryStatus)] = [:]
+            var retryAvailabilityFailures: Set<SourceRoot.ExactPath> = []
+
+            func recordBlockerAvailabilityFailure(_ path: TraceFileIO.CanonicalPath) {
+                nestedBlockersWithAvailabilityFailures.insert(path)
+                retryAvailabilityFailures.insert(.init(path.path))
+            }
 
             func recordUnavailable(
                 root: SourceRoot, context: SourceRootPathContext,
@@ -1142,7 +1148,7 @@ public actor IndexCoordinator {
                     message: message, kind: kind, requestedScope: scope)
                 failure.pathIssue = pathIssue
                 if pathIssue == .descriptorLimit {
-                    nestedBlockersWithAvailabilityFailures.insert(scope.scanPath)
+                    recordBlockerAvailabilityFailure(scope.scanPath)
                 }
                 let issue = RootAvailabilityFailure(observation: .init(failure: failure, scope: scope), reported: reported)
                 if unavailableOwners[root.id].map({ $0.priority >= issue.priority }) != true {
@@ -1162,7 +1168,7 @@ public actor IndexCoordinator {
                 if statuses.contains(where: \.isDirectory) { observedOwnerIDs.insert(owner.root.id) }
                 // A later absence can determine the diagnostic while discovery still observed descriptor pressure.
                 if statuses.contains(.descriptorLimit) {
-                    nestedBlockersWithAvailabilityFailures.insert(owner.context.scanPath)
+                    recordBlockerAvailabilityFailure(owner.context.scanPath)
                 }
                 if let issue = Self.nestedAvailabilityIssue(statuses: statuses, visit: visit) {
                     recordUnavailable(root: owner.root, context: owner.context,
@@ -1419,7 +1425,7 @@ public actor IndexCoordinator {
                 } else if let failure {
                     unavailableRoots[owner.agent, default: []].insert(context.scanPath)
                     if !failure.reportsRootAbsence {
-                        nestedBlockersWithAvailabilityFailures.insert(context.scanPath)
+                        recordBlockerAvailabilityFailure(context.scanPath)
                     }
                 }
             }
@@ -1459,30 +1465,42 @@ public actor IndexCoordinator {
             // needs a configured root containing the link's target that is absent now, still
             // resolves to its scan path, and was not observed present during this pass. A root
             // observed present may have held a genuinely broken target before it disappeared.
-            var rootAbsenceForBackoff: [String: Bool] = [:]
-            func explainsAbsence(_ root: TraceFileIO.CanonicalPath) -> Bool {
-                if let absent = rootAbsenceForBackoff[root.comparisonKey] { return absent }
-                let ids = mappingContexts.compactMap { id, context in
-                    context.scanPath.comparisonKey == root.comparisonKey ? id : nil
-                }
-                // Scan evidence first, then one lookup, then the configured path's link walk.
-                let absent = !nestedBlockersWithAvailabilityFailures.contains { $0.comparisonKey == root.comparisonKey }
-                    && !ids.contains(where: observedOwnerIDs.contains)
-                    && NestedDirectoryStatus.observe(root.path).isAbsent
-                    && ids.contains { rootsByID[$0]?.hasCurrentScanPath(root) == true }
-                rootAbsenceForBackoff[root.comparisonKey] = absent
-                return absent
-            }
+            typealias RetryLocation = SourceRoot.RetryPathProbe.Location
+            var retryPathProbe = SourceRoot.RetryPathProbe()
+            var retryRoots: [RetryLocation.Key: [(root: SourceRoot, location: RetryLocation)]]?
+            var disputedRetryLocations: Set<RetryLocation.Key> = []
+            var rootAbsenceForBackoff: [RetryLocation.Key: Bool] = [:]
+
             func reportsAbsence(_ entry: NormalizedDiscoveryFailure) -> Bool {
                 let failure = entry.failure
                 guard failure.pathIssue != .descriptorLimit else { return false }
                 if failure.reportsRootAbsence { return true }
                 guard entry.linkLocation != nil, let target = failure.retryAbsenceTarget else { return false }
+                if retryRoots == nil {
+                    retryRoots = Dictionary(grouping: rootsByID.values.map { root in
+                        (root: root, location: retryPathProbe.location(of: root.scanPath.path))
+                    }, by: { $0.location.key })
+                    for path in retryAvailabilityFailures {
+                        disputedRetryLocations.insert(retryPathProbe.location(of: path.path).key)
+                    }
+                    for id in observedOwnerIDs {
+                        if let path = mappingContexts[id]?.scanPath.path {
+                            disputedRetryLocations.insert(retryPathProbe.location(of: path).key)
+                        }
+                    }
+                }
+                guard let retryRoots else { return false }
+                let targetLocation = retryPathProbe.location(of: target.path)
                 // Any containing root can explain the target. One that cannot, such as a
                 // deeper root whose link was repointed, must not hide another that can.
-                return mappingContexts.values.contains { context in
-                    context.scanPath.contains(target, caseSensitive: context.scanPath.isCaseSensitive)
-                        && explainsAbsence(context.scanPath)
+                return retryRoots.contains { key, owners in
+                    guard let first = owners.first, !disputedRetryLocations.contains(key),
+                          owners.contains(where: { $0.location.contains(targetLocation) }) else { return false }
+                    if let absent = rootAbsenceForBackoff[key] { return absent }
+                    let absent = NestedDirectoryStatus.observe(first.root.scanPath.path).isAbsent
+                        && owners.contains { $0.root.hasCurrentScanPath($0.root.scanPath) }
+                    rootAbsenceForBackoff[key] = absent
+                    return absent
                 }
             }
 
