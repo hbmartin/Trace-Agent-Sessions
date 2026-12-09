@@ -49,6 +49,15 @@ public enum TraceFileIO {
             if base == candidate { return true }
             return candidate.hasPrefix(base == "/" || base.hasSuffix("/") ? base : base + "/")
         }
+
+        /// Whether `other` lies below this path, not at it, under this path's case rule.
+        func strictlyContains(_ other: CanonicalPath) -> Bool {
+            let candidate = other.isCaseSensitive == isCaseSensitive
+                ? other.comparisonKey
+                : TraceFileIO.comparisonKey(other.path, caseSensitive: isCaseSensitive)
+            guard candidate != comparisonKey else { return false }
+            return candidate.hasPrefix(comparisonKey == "/" || comparisonKey.hasSuffix("/") ? comparisonKey : comparisonKey + "/")
+        }
     }
 
     /// Observed leaf identity with only its parent resolved. This is distinct
@@ -63,6 +72,10 @@ public enum TraceFileIO {
         }
         public func matchesCanonicalPath(_ target: CanonicalPath) -> Bool {
             comparisonKey(path, caseSensitive: target.isCaseSensitive) == target.comparisonKey
+        }
+        func isStrictlyWithin(_ root: CanonicalPath) -> Bool {
+            let key = comparisonKey(path, caseSensitive: root.isCaseSensitive)
+            return key != root.comparisonKey && key.hasPrefix(root.comparisonKey == "/" ? "/" : root.comparisonKey + "/")
         }
     }
 
@@ -80,6 +93,11 @@ public enum TraceFileIO {
     }
 
     public static func canonicalPath(_ rawPath: String) -> CanonicalPath {
+        resolvedPath(rawPath).canonical
+    }
+
+    /// The canonical path, and how many trailing components did not exist when it was resolved.
+    static func resolvedPath(_ rawPath: String) -> (canonical: CanonicalPath, missingComponents: Int) {
         let standardized = URL(fileURLWithPath: rawPath).standardizedFileURL
         var ancestor = standardized
         var missingComponents: [String] = []
@@ -98,11 +116,11 @@ public enum TraceFileIO {
         resolved = resolved.standardizedFileURL
         let path = resolved.path
         let caseSensitive = volumeIsCaseSensitive(at: resolvedAncestor)
-        return .init(
+        return (.init(
             path: path,
             comparisonKey: comparisonKey(path, caseSensitive: caseSensitive),
             isCaseSensitive: caseSensitive
-        )
+        ), missingComponents.count)
     }
 
     static func comparisonKey(_ path: String, caseSensitive: Bool) -> String {

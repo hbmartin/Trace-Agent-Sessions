@@ -1214,37 +1214,47 @@ public actor IndexCoordinator {
                 }
             }
 
-            func recordLegacyRetryDirectories(
+            func recordListedRetryDirectories(
                 _ files: [DiscoveredSourceFile], root: SourceRoot, context: SourceRootPathContext,
                 scannerAlreadyObserved: Bool, directlyObservedIDs: Set<String>
             ) throws -> Bool {
-                var nestedRoots = rootsByID.values.compactMap { candidate -> (root: SourceRoot, context: SourceRootPathContext)? in
+                // Roots already seen by a preflight, nested tracking or an earlier source need no listing.
+                var nestedRoots = rootsByID.values.compactMap { candidate -> (id: String, scanPath: TraceFileIO.CanonicalPath)? in
                     guard candidate.id != root.id, !directlyObservedIDs.contains(candidate.id),
-                          let candidateContext = mappingContexts[candidate.id],
-                          root.scope(forScanPath: candidateContext.scanPath, in: context)?.relativeScope.isRoot == false
+                          !retryDisputedRootIDs.contains(candidate.id),
+                          let scanPath = mappingContexts[candidate.id]?.scanPath,
+                          root.scope(forScanPath: scanPath, in: context)?.relativeScope.isRoot == false
                     else { return nil }
-                    return (candidate, candidateContext)
+                    return (candidate.id, scanPath)
                 }
                 var scannerObserved = scannerAlreadyObserved
+                var locations = TraceFileIO.FileLocationResolver()
                 for file in files {
                     if scannerObserved && nestedRoots.isEmpty { break }
                     try Task.checkCancellation()
                     guard file.agent == root.agent else { continue }
-                    let canonicalMember = root.scope(forScanPath: file.canonicalPath, in: context)?.relativeScope.isRoot == false
                     if !scannerObserved,
-                       canonicalMember || root.lexicalDiscoveryScope(file.discoveryPath, in: context)?.relativeScope.isRoot == false {
+                       root.scope(forScanPath: file.canonicalPath, in: context)?.relativeScope.isRoot == false
+                        || root.lexicalDiscoveryScope(file.discoveryPath, in: context)?.relativeScope.isRoot == false {
                         scannerObserved = true
                         recordRetryDirectory(context.scanPath.path, rootID: root.id)
                     }
-                    // A configured spelling can map through a retargeted link. Use the
-                    // path captured by discovery when attributing evidence to other roots.
-                    if canonicalMember {
-                        nestedRoots.removeAll { candidate in
-                            guard candidate.root.scope(forScanPath: file.canonicalPath,
-                                in: candidate.context)?.relativeScope.isRoot == false else { return false }
-                            recordRetryDirectory(candidate.context.scanPath.path, rootID: candidate.root.id)
-                            return true
+                    guard !nestedRoots.isEmpty, !file.listedUnderMissingDirectory else { continue }
+                    // Credit another root only from where the entry was listed. The captured
+                    // canonicalPath places a regular file, but resolves a link to its target, so
+                    // other entries also use their location with the parent resolved now. Mapping
+                    // discoveryPath through the captured context is not enough: a configured
+                    // spelling can pass through a link that was retargeted during the pass.
+                    var location: TraceFileIO.FileLocation?
+                    nestedRoots.removeAll { candidate in
+                        if !candidate.scanPath.strictlyContains(file.canonicalPath) {
+                            guard !file.capturedRegularNonLink else { return false }
+                            let listed = location ?? locations.location(file.discoveryPath)
+                            location = listed
+                            guard listed.isStrictlyWithin(candidate.scanPath) else { return false }
                         }
+                        recordRetryDirectory(candidate.scanPath.path, rootID: candidate.id)
+                        return true
                     }
                 }
                 return scannerObserved
@@ -1298,10 +1308,12 @@ public actor IndexCoordinator {
                     recordRetryDirectory(path, rootID: id)
                 }
                 let after = owners.map { $0.observe() }
-                // A legacy listing can show a directory that vanished before verification.
-                // Keep that evidence for retry timing, independent of file admission.
-                if !rootSeenDuringDiscovery, !result.files.isEmpty {
-                    var directlyObservedIDs = Set(result.preflightDirectoryPaths.keys)
+                // A listing can show a directory that vanished before verification: the scanned
+                // root when no preflight saw it, and nested roots that neither a preflight nor
+                // nested tracking observed, such as another agent's root. Keep that evidence for
+                // retry timing, independent of file admission.
+                if !result.files.isEmpty {
+                    var directlyObservedIDs: Set<String> = []
                     for ((owner, prior), current) in zip(zip(owners, before), after) {
                         if prior.isDirectory || current.isDirectory {
                             directlyObservedIDs.insert(owner.root.id)
@@ -1310,8 +1322,8 @@ public actor IndexCoordinator {
                             directlyObservedIDs.insert(owner.root.id)
                         }
                     }
-                    rootSeenDuringDiscovery = try recordLegacyRetryDirectories(result.files, root: root, context: context,
-                        scannerAlreadyObserved: rootWasPresent, directlyObservedIDs: directlyObservedIDs)
+                    rootSeenDuringDiscovery = try recordListedRetryDirectories(result.files, root: root, context: context,
+                        scannerAlreadyObserved: rootWasPresent || rootSeenDuringDiscovery, directlyObservedIDs: directlyObservedIDs)
                 }
                 var projected: [String: [DiscoveryFailure]] = [:]
                 if !result.failures.isEmpty {

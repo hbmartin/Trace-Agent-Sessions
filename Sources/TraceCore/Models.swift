@@ -1337,6 +1337,9 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
     let discoveryPath: String
     // Set only by captured built-in enumeration; public reconstruction stays unqualified.
     var capturedRegularNonLink = false
+    // The entry's folder was already missing when this value was built, so the entry cannot
+    // show that the folder existed during discovery. A value built earlier and reused is not caught.
+    private(set) var listedUnderMissingDirectory = false
     // Healthy discovery values pay one optional reference, not an inline copy
     // of a failure's strings, scopes and target qualification.
     private final class FailureStorage: Sendable {
@@ -1350,7 +1353,10 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
     }
 
     public init(agent: AgentKind, root: URL, url: URL, format: SourceFormat) {
-        self.init(agent: agent, root: root, canonicalPath: TraceFileIO.canonicalPath(url.path), format: format, discoveryPath: url.standardizedFileURL.path)
+        let resolved = TraceFileIO.resolvedPath(url.path)
+        self.init(agent: agent, root: root, canonicalPath: resolved.canonical, format: format, discoveryPath: url.standardizedFileURL.path)
+        // A missing leaf, such as a broken link, still leaves its folder resolved.
+        listedUnderMissingDirectory = resolved.missingComponents > 1
     }
 
     init(agent: AgentKind, root: URL, canonicalPath: TraceFileIO.CanonicalPath, format: SourceFormat, discoveryPath: String? = nil) {
