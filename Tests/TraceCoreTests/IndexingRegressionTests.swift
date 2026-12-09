@@ -13454,6 +13454,166 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertNil(entry(parent.appendingPathComponent("Gone/old.jsonl")).listedParentPath, "missing folder")
         XCTAssertNil(entry(present.appendingPathComponent("old.jsonl")).listedParentPath, "non-directory parent")
         XCTAssertEqual(MemoryLayout<DiscoveredSourceFile>.stride, 120)
+
+        // Entries listed in their canonical path's folder reuse that path and allocate nothing.
+        let sibling = parent.appendingPathComponent("sibling.jsonl")
+        try FileManager.default.createSymbolicLink(at: sibling, withDestinationURL: present)
+        let other = parent.appendingPathComponent("Other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
+        let elsewhere = other.appendingPathComponent("elsewhere.jsonl")
+        try FileManager.default.createSymbolicLink(at: elsewhere, withDestinationURL: present)
+        XCTAssertEqual(entry(sibling).listedParentPath, observedParent, "link to a sibling")
+        for (url, label) in [(present, "present file storage"), (broken, "broken link storage"),
+                             (parent.appendingPathComponent("deleted.jsonl"), "missing leaf storage"), (sibling, "sibling link storage")] {
+            XCTAssertFalse(entry(url).allocatesDiscoveryStorageForTesting, label)
+        }
+        let observedOther = TraceFileIO.canonicalPath(other.path).path
+        var linked = entry(elsewhere)
+        XCTAssertEqual(linked.canonicalPath, TraceFileIO.canonicalPath(present.path), "link resolves to its target")
+        XCTAssertEqual(linked.listedParentPath, observedOther, "link to another folder keeps its own folder")
+        XCTAssertTrue(linked.allocatesDiscoveryStorageForTesting, "link to another folder storage")
+        let failure = DiscoveryFailure(agent: .claudeCode, root: parent, path: elsewhere.path, message: "unavailable")
+        linked.discoveryFailure = failure
+        XCTAssertEqual(linked.discoveryFailure, failure, "failure stored with a parent")
+        XCTAssertEqual(linked.listedParentPath, observedOther, "parent kept when a failure is set")
+        linked.discoveryFailure = nil
+        XCTAssertNil(linked.discoveryFailure, "failure cleared with a parent")
+        XCTAssertEqual(linked.listedParentPath, observedOther, "parent kept when a failure is cleared")
+        var regular = entry(present)
+        regular.discoveryFailure = failure
+        XCTAssertEqual(regular.discoveryFailure, failure, "failure stored without a parent")
+        XCTAssertEqual(regular.listedParentPath, observedParent, "canonical parent kept when a failure is set")
+        regular.discoveryFailure = nil
+        XCTAssertFalse(regular.allocatesDiscoveryStorageForTesting, "storage released when the failure is cleared")
+    }
+
+    func testScanPathSpellingStripsPrivateAliasesWithoutLookup() {
+        let gone = "/private/var/folders/trace-\(UUID().uuidString)/Gone"
+        XCTAssertEqual(TraceFileIO.scanPathSpelling(gone), String(gone.dropFirst("/private".count)), "missing folder under /var")
+        XCTAssertEqual(TraceFileIO.scanPathSpelling("/private/tmp"), "/tmp", "alias itself")
+        XCTAssertEqual(TraceFileIO.scanPathSpelling("/private/etc/hosts"), "/etc/hosts", "etc")
+        XCTAssertEqual(TraceFileIO.scanPathSpelling("/private/var/\u{0301}x"), "/var/\u{0301}x", "leading combining mark")
+        for unchanged in ["/private/other/x", "/private/varx/y", "/privateer/x", "/private", "/private/",
+                          "/var/x", "/Volumes/private/var/x"] {
+            XCTAssertEqual(TraceFileIO.scanPathSpelling(unchanged), unchanged, "unchanged: \(unchanged)")
+        }
+    }
+
+    func testListedParentInPrivateSpellingDisputesNestedRootAbsence() async throws {
+        // realpath spells temporary folders through /private. A parent whose folder vanishes
+        // before a later lookup could shorten that spelling must still match the nested root.
+        let parent = try directory()
+        guard let resolvedParent = realpath(parent.path, nil) else { throw POSIXError(.ENOENT) }
+        let privateSpelling = String(cString: resolvedParent).hasPrefix("/private/")
+        free(resolvedParent)
+        guard privateSpelling else { throw XCTSkip("Requires a temporary folder under /private") }
+        let outer = parent.appendingPathComponent("Outer")
+        let child = outer.appendingPathComponent("Child")
+        try FileManager.default.createDirectory(at: outer, withIntermediateDirectories: false)
+        let outerRoot = SourceRoot(agent: .claudeCode, url: outer, isDefault: false)
+        let session = Data(line(1).utf8)
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [outerRoot]), listing: {
+            guard calls.withLock({ count in count += 1; return count }) == 1 else { return [] }
+            try FileManager.default.createDirectory(at: child, withIntermediateDirectories: false)
+            let url = child.appendingPathComponent("entry.jsonl")
+            try session.write(to: url)
+            guard let resolved = realpath(child.path, nil) else { throw POSIXError(.ENOENT) }
+            let listedParent = String(cString: resolved)
+            free(resolved)
+            let file = DiscoveredSourceFile(agent: .claudeCode, root: outer, canonicalPath: TraceFileIO.canonicalPath(url.path),
+                format: .claudeJSONL, discoveryPath: url.path, listedParentPath: listedParent)
+            try FileManager.default.removeItem(at: child)
+            return [file]
+        })
+        let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
+            target: child.appendingPathComponent("missing.jsonl"), after: [source, GeminiSource(root: child)])
+        XCTAssertEqual(calls.withLock { $0 }, 1, "listed once")
+        XCTAssertTrue(NestedDirectoryStatus.observe(child.path).isAbsent, "child absent")
+        XCTAssertTrue(keepsBackoff, "a /private listing spelling must dispute the nested root's absence")
+    }
+
+    func testLegacyListingThroughInRootDirectoryLinkRecordsScannedRoot() async throws {
+        // A legacy adapter with no preflight lists its root through a folder link inside it. The
+        // listed parent resolves to the link's target, outside the root. The root's own failed
+        // verification disputes its absence, but only a recorded directory shows that an
+        // enclosing root, here another agent's, existed too.
+        for listsEntry in [false, true] {
+            let manager = FileManager.default
+            let parent = try directory()
+            let enclosing = parent.appendingPathComponent("Ext/Outer")
+            let root = enclosing.appendingPathComponent("Root")
+            let external = parent.appendingPathComponent("External")
+            try manager.createDirectory(at: enclosing.deletingLastPathComponent(), withIntermediateDirectories: false)
+            try manager.createDirectory(at: external, withIntermediateDirectories: false)
+            try Data(line(1).utf8).write(to: external.appendingPathComponent("a.jsonl"))
+            let scannedRoot = SourceRoot(agent: .claudeCode, url: root, isDefault: false)
+            let calls = OSAllocatedUnfairLock(initialState: 0)
+            let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [scannedRoot]), listing: {
+                guard calls.withLock({ count in count += 1; return count }) == 1 else { return [] }
+                let manager = FileManager.default
+                try manager.createDirectory(at: root, withIntermediateDirectories: true)
+                try manager.createSymbolicLink(at: root.appendingPathComponent("proj"), withDestinationURL: external)
+                let file = DiscoveredSourceFile(agent: .claudeCode, root: root,
+                    url: root.appendingPathComponent("proj/a.jsonl"), format: .claudeJSONL)
+                XCTAssertEqual(file.listedParentPath, TraceFileIO.canonicalPath(external.path).path,
+                    "parent is the link target, lists entry: \(listsEntry)")
+                try manager.removeItem(at: enclosing)
+                return listsEntry ? [file] : []
+            })
+            let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
+                target: enclosing.appendingPathComponent("missing.jsonl"), after: [source, GeminiSource(root: enclosing)])
+            XCTAssertEqual(calls.withLock { $0 }, 1, "listed once, lists entry: \(listsEntry)")
+            XCTAssertTrue(NestedDirectoryStatus.observe(enclosing.path).isAbsent, "enclosing root absent, lists entry: \(listsEntry)")
+            XCTAssertEqual(keepsBackoff, listsEntry,
+                "only a listing through the in-root folder link disputes the enclosing root, lists entry: \(listsEntry)")
+        }
+    }
+
+    func testRepointedRootAliasDoesNotRecordCapturedRootLexically() async throws {
+        // The root is configured through a link, so its entries' configured spelling can name
+        // another tree while the link points elsewhere. That listing must not record the captured
+        // root, or the enclosing root would look present.
+        let manager = FileManager.default
+        let parent = try directory()
+        let enclosing = parent.appendingPathComponent("Ext/Outer")
+        let captured = enclosing.appendingPathComponent("A")
+        let replacement = parent.appendingPathComponent("B")
+        let alias = parent.appendingPathComponent("L")
+        let external = parent.appendingPathComponent("External")
+        let earlier = parent.appendingPathComponent("Earlier")
+        try manager.createDirectory(at: captured, withIntermediateDirectories: true)
+        for folder in [replacement, external, earlier] {
+            try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        }
+        try Data(line(1).utf8).write(to: external.appendingPathComponent("a.jsonl"))
+        try manager.createSymbolicLink(at: replacement.appendingPathComponent("proj"), withDestinationURL: external)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: captured)
+        // The pass captures A as the alias root's scan path. An earlier source removes the
+        // enclosing root before the alias root's discovery.
+        let remover = ProvenanceRaceSource(root: earlier)
+        remover.fault.withLock {
+            $0 = .aroundDiscovery(before: {}, after: { _ in try FileManager.default.removeItem(at: enclosing) })
+        }
+        let aliasRoot = SourceRoot(agent: .claudeCode, url: alias, isDefault: false)
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [aliasRoot]), listing: {
+            guard calls.withLock({ count in count += 1; return count }) == 1 else { return [] }
+            let manager = FileManager.default
+            try manager.removeItem(at: alias)
+            try manager.createSymbolicLink(at: alias, withDestinationURL: replacement)
+            let file = DiscoveredSourceFile(agent: .claudeCode, root: alias,
+                url: alias.appendingPathComponent("proj/a.jsonl"), format: .claudeJSONL)
+            try manager.removeItem(at: alias)
+            try manager.createSymbolicLink(at: alias, withDestinationURL: captured)
+            return [file]
+        })
+        let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
+            target: enclosing.appendingPathComponent("missing.jsonl"),
+            after: [remover, source, GeminiSource(root: enclosing)])
+        XCTAssertEqual(calls.withLock { $0 }, 1, "listed once")
+        XCTAssertTrue(NestedDirectoryStatus.observe(enclosing.path).isAbsent, "enclosing root absent")
+        XCTAssertFalse(keepsBackoff, "a listing through the repointed alias must not dispute the enclosing root")
     }
 
     func testDiscoveryScopeMatcherUsesFilesystemComponentBoundaries() {
