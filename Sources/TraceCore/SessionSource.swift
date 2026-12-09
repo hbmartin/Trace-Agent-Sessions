@@ -91,8 +91,10 @@ enum NestedRootVisit: Sendable {
 struct NestedRootObservation: Sendable {
     private(set) var status: NestedDirectoryStatus?
     private(set) var descriptorExhausted = false
+    private(set) var directoryWasObserved = false
 
     mutating func record(_ observation: NestedDirectoryStatus) {
+        if observation.isDirectory { directoryWasObserved = true }
         if observation == .descriptorLimit {
             descriptorExhausted = true
         } else if let status, status != observation {
@@ -689,6 +691,7 @@ public struct DiscoveryResult: Sendable {
     public var files: [DiscoveredSourceFile]
     public var failures: [DiscoveryFailure]
     var nestedRootVisits: [String: NestedRootVisit] = [:]
+    var preflightDirectoryPaths: [String: String] = [:]
 
     // Legacy array discovery defers these candidates to individual reads.
     struct RejectedFileLink: Sendable {
@@ -806,6 +809,7 @@ public extension SessionSource {
         var rejectedFileLinks: [DiscoveryResult.RejectedFileLink] = []
         var failures: [DiscoveryFailure] = []
         var nestedRootVisits: [String: NestedRootVisit] = [:]
+        var preflightDirectoryPaths: [String: String] = [:]
 
         func excludedByAncestor(_ url: URL, depth: Int) -> Bool {
             var ancestor = url.standardizedFileURL
@@ -942,6 +946,7 @@ public extension SessionSource {
                 ))
                 continue
             }
+            preflightDirectoryPaths[root.id] = root.scanURL.path
 
             func appendFile(_ url: URL, format: SourceFormat, capturedType: FileAttributeType? = nil) {
                 let properties = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
@@ -1073,6 +1078,7 @@ public extension SessionSource {
         var result = DiscoveryResult(files: files, failures: failures)
         result.rejectedFileLinks = rejectedFileLinks
         result.nestedRootVisits = nestedRootVisits
+        result.preflightDirectoryPaths = preflightDirectoryPaths
         return result
     }
 }
