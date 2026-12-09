@@ -242,13 +242,14 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             let key: Key
 
             /// Names below the deepest existing folder must match byte for byte, because their
-            /// volume may not be mounted now and its case rule is unknown. A mismatch only
-            /// withholds absence evidence, which keeps the retry backed off. Normalization
-            /// forms already agree: components come from URL, which decomposes both alike.
-            func contains(_ target: Self) -> Bool {
-                if target.components.starts(with: components) { return true }
+            /// volume may not be mounted now and its name matching rules are unknown. Any
+            /// differences that survive URL path parsing withhold absence evidence.
+            func contains(_ target: Self, strictly: Bool = false) -> Bool {
+                if (!strictly || components.count < target.components.count),
+                   target.components.starts(with: components) { return true }
                 guard case let .anchored(owner, suffix) = key.identity,
                       case let .anchored(targetOwner, targetSuffix) = target.key.identity,
+                      !strictly || suffix.count < targetSuffix.count,
                       owner == targetOwner else { return false }
                 return targetSuffix.starts(with: suffix)
             }
