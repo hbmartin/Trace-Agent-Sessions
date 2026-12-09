@@ -241,6 +241,10 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             fileprivate let components: [ExactPath]
             let key: Key
 
+            /// Names below the deepest existing folder must match byte for byte, because their
+            /// volume may not be mounted now and its case rule is unknown. A mismatch only
+            /// withholds absence evidence, which keeps the retry backed off. Normalization
+            /// forms already agree: components come from URL, which decomposes both alike.
             func contains(_ target: Self) -> Bool {
                 if target.components.starts(with: components) { return true }
                 guard case let .anchored(owner, suffix) = key.identity,
@@ -769,6 +773,19 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
+    /// Runs `body` with a lookup of the name a folder reports for a directory entry. Every
+    /// lookup goes through one descriptor, so all of them reach the same folder even if a
+    /// link above it moves meanwhile. Search permission is enough. Nil when the folder
+    /// cannot be opened.
+    static func withReportedDirectoryEntryNames<Result>(
+        inDirectory path: String, _ body: ((String) -> String?) -> Result
+    ) -> Result? {
+        let descriptor = open(path, O_SEARCH | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        return body { ScanPathProbe.observeDirectoryEntryName($0, in: descriptor) }
+    }
+
     fileprivate struct ScanPathProbe {
         /// Mount points and UUIDs describe the saved volume boundary independently of
         /// the kernel's active filesystem ID.
@@ -924,21 +941,17 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             } else {
                 // A name observed on disk cannot substantiate an injected entry identity.
                 guard overrides.entry == nil else { return false }
-                // A pair of lookups must share the same directory even if an
-                // intermediate link moves while we ask for the reported names.
-                let descriptor = open(key.parent.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-                guard descriptor >= 0 else {
-                    matchingDirectoryNames[key] = false
+                // A failed open is not cached. It can pass, as descriptor pressure does.
+                guard let observed = SourceRoot.withReportedDirectoryEntryNames(inDirectory: key.parent.path, match) else {
                     return false
                 }
-                defer { close(descriptor) }
-                result = match { Self.observeDirectoryEntryName($0, in: descriptor) }
+                result = observed
             }
             matchingDirectoryNames[key] = result
             return result
         }
 
-        private static func observeDirectoryEntryName(_ name: String, in descriptor: Int32) -> String? {
+        fileprivate static func observeDirectoryEntryName(_ name: String, in descriptor: Int32) -> String? {
             var request = attrlist()
             request.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
             request.commonattr = ATTR_CMN_RETURNED_ATTRS | UInt32(ATTR_CMN_NAME | ATTR_CMN_OBJTYPE)
