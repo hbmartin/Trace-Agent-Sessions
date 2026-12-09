@@ -349,8 +349,8 @@ struct DiscoveryScopeMatcher {
         var key = path
         while true {
             if keys.contains(key) { return true }
-            guard key != "/", let slash = key.lastIndex(of: "/") else { return false }
-            key = slash == key.startIndex ? "/" : String(key[..<slash])
+            guard let parent = TraceFileIO.parentPath(of: key) else { return false }
+            key = parent
         }
     }
     func contains(_ path: TraceFileIO.CanonicalPath) -> Bool {
@@ -696,10 +696,11 @@ public struct DiscoveryResult: Sendable {
     // Legacy array discovery defers these candidates to individual reads.
     struct RejectedFileLink: Sendable {
         let agent: AgentKind, root: URL, url: URL, format: SourceFormat, failure: DiscoveryFailure
+        let listedParentPath: String?
+
         func materialize() -> DiscoveredSourceFile {
-            var value = DiscoveredSourceFile(agent: agent, root: root, url: url, format: format)
-            value.discoveryFailure = failure
-            return value
+            .init(agent: agent, root: root, canonicalPath: TraceFileIO.canonicalPath(url.path), format: format,
+                discoveryPath: url.standardizedFileURL.path, listedParentPath: listedParentPath, discoveryFailure: failure)
         }
     }
     var rejectedFileLinks: [RejectedFileLink] = []
@@ -956,6 +957,7 @@ public extension SessionSource {
                     let resolved = url.resolvingSymlinksInPath()
                     let type = (try? manager.attributesOfItem(atPath: resolved.path)[.type]) as? FileAttributeType
                     if type != .typeRegular {
+                        let listedParentPath = TraceFileIO.observedListingParent(of: url)
                         let scope = root.lexicalDiscoveryScope(url.path, in: context) ?? rootScope
                         var failure = DiscoveryFailure(agent: agent, root: root.url, path: url.path,
                             message: "The source link target is not currently available", requestedScope: scope)
@@ -963,14 +965,15 @@ public extension SessionSource {
                         failure.evidence = observation.evidence
                         failure.retryAbsenceTarget = observation.retryAbsenceTarget
                         failures.append(failure)
-                        rejectedFileLinks.append(.init(agent: agent, root: root.url, url: url, format: format, failure: failure))
+                        rejectedFileLinks.append(.init(agent: agent, root: root.url, url: url, format: format,
+                            failure: failure, listedParentPath: listedParentPath))
                         return
                     }
                 }
-                var file = DiscoveredSourceFile(agent: agent, root: root.url, url: url, format: format)
-                file.capturedRegularNonLink = properties?.isSymbolicLink == false
+                let capturedRegularNonLink = properties?.isSymbolicLink == false
                     && (properties?.isRegularFile ?? (capturedType == .typeRegular))
-                files.append(file)
+                files.append(.init(agent: agent, root: root.url, url: url, format: format,
+                    capturedRegularNonLink: capturedRegularNonLink))
             }
             var seenStarts: Set<String> = []
             for start in starts {

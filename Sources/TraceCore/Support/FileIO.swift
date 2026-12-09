@@ -49,15 +49,6 @@ public enum TraceFileIO {
             if base == candidate { return true }
             return candidate.hasPrefix(base == "/" || base.hasSuffix("/") ? base : base + "/")
         }
-
-        /// Whether `other` lies below this path, not at it, under this path's case rule.
-        func strictlyContains(_ other: CanonicalPath) -> Bool {
-            let candidate = other.isCaseSensitive == isCaseSensitive
-                ? other.comparisonKey
-                : TraceFileIO.comparisonKey(other.path, caseSensitive: isCaseSensitive)
-            guard candidate != comparisonKey else { return false }
-            return candidate.hasPrefix(comparisonKey == "/" || comparisonKey.hasSuffix("/") ? comparisonKey : comparisonKey + "/")
-        }
     }
 
     /// Observed leaf identity with only its parent resolved. This is distinct
@@ -72,10 +63,6 @@ public enum TraceFileIO {
         }
         public func matchesCanonicalPath(_ target: CanonicalPath) -> Bool {
             comparisonKey(path, caseSensitive: target.isCaseSensitive) == target.comparisonKey
-        }
-        func isStrictlyWithin(_ root: CanonicalPath) -> Bool {
-            let key = comparisonKey(path, caseSensitive: root.isCaseSensitive)
-            return key != root.comparisonKey && key.hasPrefix(root.comparisonKey == "/" ? "/" : root.comparisonKey + "/")
         }
     }
 
@@ -96,13 +83,17 @@ public enum TraceFileIO {
         resolvedPath(rawPath).canonical
     }
 
-    /// The canonical path, and how many trailing components did not exist when it was resolved.
-    static func resolvedPath(_ rawPath: String) -> (canonical: CanonicalPath, missingComponents: Int) {
+    /// An enumerated regular leaf can use one non-following lookup on the usual path.
+    /// If the leaf changed, fall back to resolving its target and let discovery check the parent directly.
+    static func resolvedPath(_ rawPath: String, checkingRegularLeaf: Bool = false)
+        -> (canonical: CanonicalPath, foundRegularLeaf: Bool) {
         let standardized = URL(fileURLWithPath: rawPath).standardizedFileURL
         var ancestor = standardized
         var missingComponents: [String] = []
         var status = stat()
-        while stat(ancestor.path, &status) != 0 {
+        let foundRegularLeaf = checkingRegularLeaf && lstat(standardized.path, &status) == 0
+            && status.st_mode & S_IFMT == S_IFREG
+        while !foundRegularLeaf && stat(ancestor.path, &status) != 0 {
             let parent = ancestor.deletingLastPathComponent()
             guard parent.path != ancestor.path else { break }
             missingComponents.append(ancestor.lastPathComponent)
@@ -120,7 +111,25 @@ public enum TraceFileIO {
             path: path,
             comparisonKey: comparisonKey(path, caseSensitive: caseSensitive),
             isCaseSensitive: caseSensitive
-        ), missingComponents.count)
+        ), foundRegularLeaf)
+    }
+
+    /// Resolve the listing's immediate parent while it can still be observed as a directory.
+    /// Require the exact directory to exist and keep the same macOS spelling as canonical scan paths.
+    static func observedListingParent(of url: URL) -> String? {
+        let parent = url.standardizedFileURL.deletingLastPathComponent().path
+        guard let resolved = realpath(parent, nil) else { return nil }
+        defer { free(resolved) }
+        var info = stat()
+        guard stat(resolved, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+            .resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    /// Walk paths at slash bytes. A slash and a following combining mark can share a Swift Character.
+    static func parentPath(of path: String) -> String? {
+        guard path != "/", let slash = path.utf8.lastIndex(of: 0x2f) else { return nil }
+        return slash == path.utf8.startIndex ? "/" : String(decoding: path.utf8[..<slash], as: UTF8.self)
     }
 
     static func comparisonKey(_ path: String, caseSensitive: Bool) -> String {
