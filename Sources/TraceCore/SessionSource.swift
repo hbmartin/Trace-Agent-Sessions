@@ -949,6 +949,7 @@ public extension SessionSource {
             }
             preflightDirectoryPaths[root.id] = root.scanURL.path
 
+            var parentObservation = TraceFileIO.ListingParentObservation()
             func appendFile(_ url: URL, format: SourceFormat, capturedType: FileAttributeType? = nil) {
                 let properties = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                 if properties?.isSymbolicLink == true {
@@ -957,6 +958,7 @@ public extension SessionSource {
                     let resolved = url.resolvingSymlinksInPath()
                     let type = (try? manager.attributesOfItem(atPath: resolved.path)[.type]) as? FileAttributeType
                     if type != .typeRegular {
+                        parentObservation = .init()
                         let listedParentPath = TraceFileIO.observedListingParent(of: url)
                         let scope = root.lexicalDiscoveryScope(url.path, in: context) ?? rootScope
                         var failure = DiscoveryFailure(agent: agent, root: root.url, path: url.path,
@@ -973,7 +975,7 @@ public extension SessionSource {
                 let capturedRegularNonLink = properties?.isSymbolicLink == false
                     && (properties?.isRegularFile ?? (capturedType == .typeRegular))
                 files.append(.init(agent: agent, root: root.url, url: url, format: format,
-                    capturedRegularNonLink: capturedRegularNonLink, checkingRegularLeaf: capturedRegularNonLink))
+                    capturedRegularNonLink: capturedRegularNonLink, parentObservation: &parentObservation))
             }
             var seenStarts: Set<String> = []
             for start in starts {
