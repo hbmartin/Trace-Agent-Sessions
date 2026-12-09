@@ -83,22 +83,33 @@ public enum TraceFileIO {
         resolvedPath(rawPath).canonical
     }
 
-    /// An enumerated regular leaf can use one non-following lookup on the usual path.
-    /// If the leaf changed, fall back to resolving its target and let discovery check the parent directly.
+    /// A regular leaf can use one non-following lookup on the usual path. `canonicalParentObserved`
+    /// says this lookup saw the canonical path's folder as a directory: the leaf was a regular file,
+    /// or only the leaf was missing from an existing directory. Otherwise discovery checks the
+    /// listed folder directly. A regular leaf swapped for a link between the `lstat` and the
+    /// resolution still resolves to the link's target and reports that folder; the window only
+    /// affects retry timing.
     static func resolvedPath(_ rawPath: String, checkingRegularLeaf: Bool = false)
-        -> (canonical: CanonicalPath, foundRegularLeaf: Bool) {
+        -> (canonical: CanonicalPath, canonicalParentObserved: Bool) {
         let standardized = URL(fileURLWithPath: rawPath).standardizedFileURL
         var ancestor = standardized
         var missingComponents: [String] = []
         var status = stat()
         let foundRegularLeaf = checkingRegularLeaf && lstat(standardized.path, &status) == 0
             && status.st_mode & S_IFMT == S_IFREG
-        while !foundRegularLeaf && stat(ancestor.path, &status) != 0 {
+        var foundAncestor = foundRegularLeaf
+        while !foundRegularLeaf {
+            if stat(ancestor.path, &status) == 0 {
+                foundAncestor = true
+                break
+            }
             let parent = ancestor.deletingLastPathComponent()
             guard parent.path != ancestor.path else { break }
             missingComponents.append(ancestor.lastPathComponent)
             ancestor = parent
         }
+        let canonicalParentObserved = foundRegularLeaf
+            || foundAncestor && missingComponents.count == 1 && status.st_mode & S_IFMT == S_IFDIR
         let resolvedAncestor = ancestor.resolvingSymlinksInPath()
         var resolved = resolvedAncestor
         for component in missingComponents.reversed() {
@@ -111,20 +122,40 @@ public enum TraceFileIO {
             path: path,
             comparisonKey: comparisonKey(path, caseSensitive: caseSensitive),
             isCaseSensitive: caseSensitive
-        ), foundRegularLeaf)
+        ), canonicalParentObserved)
     }
 
     /// Resolve the listing's immediate parent while it can still be observed as a directory.
     /// Require the exact directory to exist and keep the same macOS spelling as canonical scan paths.
+    /// The spelling comes from the resolved path itself: a second lookup could find the folder gone.
     static func observedListingParent(of url: URL) -> String? {
         let parent = url.standardizedFileURL.deletingLastPathComponent().path
         guard let resolved = realpath(parent, nil) else { return nil }
         defer { free(resolved) }
         var info = stat()
         guard stat(resolved, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
-        return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
-            .resolvingSymlinksInPath().standardizedFileURL.path
+        return URL(fileURLWithPath: scanPathSpelling(String(cString: resolved)), isDirectory: true)
+            .standardizedFileURL.path
     }
+
+    /// macOS reaches /etc, /tmp and /var through top-level links into /private. Canonical scan
+    /// paths use the short spelling, which `resolvingSymlinksInPath` applies only while the path
+    /// still exists, so shorten a resolved spelling here without another lookup. Bytes, not
+    /// Characters: a slash and a following combining mark can share a Swift Character.
+    static func scanPathSpelling(_ path: String) -> String {
+        let bytes = path.utf8, prefix = "/private/".utf8
+        guard bytes.starts(with: prefix) else { return path }
+        let shortened = bytes.dropFirst(prefix.count - 1)
+        let name = shortened.dropFirst().prefix { $0 != 0x2f }
+        guard !name.isEmpty, privateTopLevelAliases.contains(String(decoding: name, as: UTF8.self)) else { return path }
+        return String(decoding: shortened, as: UTF8.self)
+    }
+
+    private static let privateTopLevelAliases: Set<String> = Set(["etc", "tmp", "var"].filter { name in
+        guard let resolved = realpath("/" + name, nil) else { return false }
+        defer { free(resolved) }
+        return String(cString: resolved) == "/private/" + name
+    })
 
     /// Walk paths at slash bytes. A slash and a following combining mark can share a Swift Character.
     static func parentPath(of path: String) -> String? {

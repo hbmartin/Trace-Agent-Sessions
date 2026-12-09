@@ -1337,27 +1337,38 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
     let discoveryPath: String
     // Set only by captured built-in enumeration; public reconstruction stays unqualified.
     private(set) var capturedRegularNonLink = false
+    // The entry was listed in its canonical path's folder, so that path gives the listed parent.
     private var useCanonicalLeafParent = false
 
-    // Ordinary built-in entries reuse the canonical leaf and need no extra allocation.
+    // Entries listed in their canonical path's folder need no extra allocation. Others, such as
+    // a link into another folder, keep the listed folder here. A failure's strings, scopes and
+    // target qualification stay in their own box, so a parent alone stays small.
+    private final class FailureStorage: Sendable {
+        let value: DiscoveryFailure
+        init(_ value: DiscoveryFailure) { self.value = value }
+    }
     private final class DiscoveryStorage: Sendable {
         let listedParentPath: String?
-        let failure: DiscoveryFailure?
+        let failure: FailureStorage?
 
         init(listedParentPath: String?, failure: DiscoveryFailure?) {
             self.listedParentPath = listedParentPath
-            self.failure = failure
+            self.failure = failure.map(FailureStorage.init)
         }
     }
     private var discoveryStorage: DiscoveryStorage?
 
+    /// The folder the entry was listed in, resolved when the value was built. A value built
+    /// earlier and returned again still reports that earlier listing.
     var listedParentPath: String? {
         if useCanonicalLeafParent { return TraceFileIO.parentPath(of: canonicalPath.path) }
         return discoveryStorage?.listedParentPath
     }
 
+    var allocatesDiscoveryStorageForTesting: Bool { discoveryStorage != nil }
+
     var discoveryFailure: DiscoveryFailure? {
-        get { discoveryStorage?.failure }
+        get { discoveryStorage?.failure?.value }
         set {
             let parent = discoveryStorage?.listedParentPath
             discoveryStorage = parent != nil || newValue != nil
@@ -1365,17 +1376,32 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
         }
     }
 
+    /// Builds an entry that an adapter is listing now. The value records the folder it can observe
+    /// at construction as evidence that the folder existed during discovery, so build values during
+    /// the listing they report: a cached value returned by a later pass still claims that folder.
     public init(agent: AgentKind, root: URL, url: URL, format: SourceFormat) {
-        self.init(agent: agent, root: root, url: url, format: format, capturedRegularNonLink: false)
+        self.init(agent: agent, root: root, url: url, format: format,
+            capturedRegularNonLink: false, checkingRegularLeaf: true)
     }
 
-    init(agent: AgentKind, root: URL, url: URL, format: SourceFormat, capturedRegularNonLink: Bool) {
-        let resolved = TraceFileIO.resolvedPath(url.path, checkingRegularLeaf: capturedRegularNonLink)
+    /// `checkingRegularLeaf` tries the non-following leaf lookup. Enumeration skips it for an
+    /// entry it already saw as a link.
+    init(agent: AgentKind, root: URL, url: URL, format: SourceFormat,
+         capturedRegularNonLink: Bool, checkingRegularLeaf: Bool) {
+        let resolved = TraceFileIO.resolvedPath(url.path, checkingRegularLeaf: checkingRegularLeaf)
+        var listedInCanonicalParent = resolved.canonicalParentObserved
+        var listedParentPath: String?
+        if !listedInCanonicalParent, let observed = TraceFileIO.observedListingParent(of: url) {
+            if observed == TraceFileIO.parentPath(of: resolved.canonical.path) {
+                listedInCanonicalParent = true
+            } else {
+                listedParentPath = observed
+            }
+        }
         self.init(agent: agent, root: root, canonicalPath: resolved.canonical, format: format,
-            discoveryPath: url.standardizedFileURL.path,
-            listedParentPath: resolved.foundRegularLeaf ? nil : TraceFileIO.observedListingParent(of: url))
+            discoveryPath: url.standardizedFileURL.path, listedParentPath: listedParentPath)
         self.capturedRegularNonLink = capturedRegularNonLink
-        useCanonicalLeafParent = resolved.foundRegularLeaf
+        useCanonicalLeafParent = listedInCanonicalParent
     }
 
     init(agent: AgentKind, root: URL, canonicalPath: TraceFileIO.CanonicalPath, format: SourceFormat,

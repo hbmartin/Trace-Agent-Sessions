@@ -973,7 +973,7 @@ public extension SessionSource {
                 let capturedRegularNonLink = properties?.isSymbolicLink == false
                     && (properties?.isRegularFile ?? (capturedType == .typeRegular))
                 files.append(.init(agent: agent, root: root.url, url: url, format: format,
-                    capturedRegularNonLink: capturedRegularNonLink))
+                    capturedRegularNonLink: capturedRegularNonLink, checkingRegularLeaf: capturedRegularNonLink))
             }
             var seenStarts: Set<String> = []
             for start in starts {
