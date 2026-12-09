@@ -239,19 +239,34 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             }
 
             fileprivate let components: [ExactPath]
+            fileprivate let foldedComponents: [String]
+            fileprivate let foldedAnchorSuffix: [String]?
             let key: Key
 
             /// Names below the deepest existing folder must match byte for byte, because their
-            /// volume may not be mounted now and its name matching rules are unknown. Any
-            /// differences that survive URL path parsing withhold absence evidence.
-            func contains(_ target: Self, strictly: Bool = false) -> Bool {
-                if (!strictly || components.count < target.components.count),
-                   target.components.starts(with: components) { return true }
+            /// volume may not be mounted now and its name matching rules are unknown. A mismatch
+            /// only withholds absence evidence, which keeps the retry backed off.
+            func contains(_ target: Self) -> Bool {
+                if target.components.starts(with: components) { return true }
                 guard case let .anchored(owner, suffix) = key.identity,
                       case let .anchored(targetOwner, targetSuffix) = target.key.identity,
-                      !strictly || suffix.count < targetSuffix.count,
                       owner == targetOwner else { return false }
                 return targetSuffix.starts(with: suffix)
+            }
+
+            /// Whether `observed`, a folder seen present during this pass, may lie strictly
+            /// inside this location. A match disputes absence, so names are compared case-folded:
+            /// joining spellings that a volume keeps apart only keeps the backoff.
+            func mayStrictlyContain(_ observed: Self) -> Bool {
+                func isStrictPrefix(_ names: [String], of other: [String]) -> Bool {
+                    names.count < other.count && other.starts(with: names)
+                }
+                if isStrictPrefix(foldedComponents, of: observed.foldedComponents) { return true }
+                guard case let .anchored(owner, _) = key.identity,
+                      case let .anchored(observedOwner, _) = observed.key.identity, owner == observedOwner,
+                      let suffix = foldedAnchorSuffix, let observedSuffix = observed.foldedAnchorSuffix
+                else { return false }
+                return isStrictPrefix(suffix, of: observedSuffix)
             }
         }
 
@@ -263,13 +278,19 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             if let cached = locations[exact] { return cached }
             let names = SourceRoot.lexicalComponents(path).dropFirst()
             let components = names.map(ExactPath.init)
+            func folded(_ names: some Sequence<String>) -> [String] {
+                names.map { TraceFileIO.comparisonKey($0, caseSensitive: false) }
+            }
             let identity: Location.Key.Identity
+            var foldedAnchorSuffix: [String]?
             if let anchor = probe.retryAnchor(names) {
                 identity = .anchored(anchor.parent, anchor.suffix.map(ExactPath.init))
+                foldedAnchorSuffix = folded(anchor.suffix)
             } else {
                 identity = .exact(exact)
             }
-            let location = Location(components: components, key: .init(identity: identity))
+            let location = Location(components: components, foldedComponents: folded(names),
+                foldedAnchorSuffix: foldedAnchorSuffix, key: .init(identity: identity))
             locations[exact] = location
             return location
         }
