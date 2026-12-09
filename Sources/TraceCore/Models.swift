@@ -1336,36 +1336,59 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
     let canonicalPath: TraceFileIO.CanonicalPath
     let discoveryPath: String
     // Set only by captured built-in enumeration; public reconstruction stays unqualified.
-    var capturedRegularNonLink = false
-    // The entry's folder was already missing when this value was built, so the entry cannot
-    // show that the folder existed during discovery. A value built earlier and reused is not caught.
-    private(set) var listedUnderMissingDirectory = false
-    // Healthy discovery values pay one optional reference, not an inline copy
-    // of a failure's strings, scopes and target qualification.
-    private final class FailureStorage: Sendable {
-        let value: DiscoveryFailure
-        init(_ value: DiscoveryFailure) { self.value = value }
+    private(set) var capturedRegularNonLink = false
+    private var useCanonicalLeafParent = false
+
+    // Ordinary built-in entries reuse the canonical leaf and need no extra allocation.
+    private final class DiscoveryStorage: Sendable {
+        let listedParentPath: String?
+        let failure: DiscoveryFailure?
+
+        init(listedParentPath: String?, failure: DiscoveryFailure?) {
+            self.listedParentPath = listedParentPath
+            self.failure = failure
+        }
     }
-    private var failureStorage: FailureStorage? = nil
+    private var discoveryStorage: DiscoveryStorage?
+
+    var listedParentPath: String? {
+        if useCanonicalLeafParent { return TraceFileIO.parentPath(of: canonicalPath.path) }
+        return discoveryStorage?.listedParentPath
+    }
+
     var discoveryFailure: DiscoveryFailure? {
-        get { failureStorage?.value }
-        set { failureStorage = newValue.map(FailureStorage.init) }
+        get { discoveryStorage?.failure }
+        set {
+            let parent = discoveryStorage?.listedParentPath
+            discoveryStorage = parent != nil || newValue != nil
+                ? DiscoveryStorage(listedParentPath: parent, failure: newValue) : nil
+        }
     }
 
     public init(agent: AgentKind, root: URL, url: URL, format: SourceFormat) {
-        let resolved = TraceFileIO.resolvedPath(url.path)
-        self.init(agent: agent, root: root, canonicalPath: resolved.canonical, format: format, discoveryPath: url.standardizedFileURL.path)
-        // A missing leaf, such as a broken link, still leaves its folder resolved.
-        listedUnderMissingDirectory = resolved.missingComponents > 1
+        self.init(agent: agent, root: root, url: url, format: format, capturedRegularNonLink: false)
     }
 
-    init(agent: AgentKind, root: URL, canonicalPath: TraceFileIO.CanonicalPath, format: SourceFormat, discoveryPath: String? = nil) {
+    init(agent: AgentKind, root: URL, url: URL, format: SourceFormat, capturedRegularNonLink: Bool) {
+        let resolved = TraceFileIO.resolvedPath(url.path, checkingRegularLeaf: capturedRegularNonLink)
+        self.init(agent: agent, root: root, canonicalPath: resolved.canonical, format: format,
+            discoveryPath: url.standardizedFileURL.path,
+            listedParentPath: resolved.foundRegularLeaf ? nil : TraceFileIO.observedListingParent(of: url))
+        self.capturedRegularNonLink = capturedRegularNonLink
+        useCanonicalLeafParent = resolved.foundRegularLeaf
+    }
+
+    init(agent: AgentKind, root: URL, canonicalPath: TraceFileIO.CanonicalPath, format: SourceFormat,
+         discoveryPath: String? = nil, listedParentPath: String? = nil, discoveryFailure: DiscoveryFailure? = nil) {
         self.discoveryPath = discoveryPath ?? canonicalPath.path
         self.agent = agent
         self.root = root.standardized
         self.canonicalPath = canonicalPath
         self.url = URL(fileURLWithPath: canonicalPath.path)
         self.format = format
+        if listedParentPath != nil || discoveryFailure != nil {
+            discoveryStorage = DiscoveryStorage(listedParentPath: listedParentPath, failure: discoveryFailure)
+        }
     }
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.agent == rhs.agent && lhs.root == rhs.root && lhs.canonicalPath == rhs.canonicalPath && lhs.format == rhs.format

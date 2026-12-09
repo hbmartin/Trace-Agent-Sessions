@@ -1215,47 +1215,60 @@ public actor IndexCoordinator {
             }
 
             func recordListedRetryDirectories(
-                _ files: [DiscoveredSourceFile], root: SourceRoot, context: SourceRootPathContext,
+                _ result: DiscoveryResult, root: SourceRoot, context: SourceRootPathContext,
                 scannerAlreadyObserved: Bool, directlyObservedIDs: Set<String>
             ) throws -> Bool {
+                var pendingRoots: [Bool: [String: [(id: String, path: String)]]] = [:]
+                func track(_ id: String, at scanPath: TraceFileIO.CanonicalPath) {
+                    let key = scanPath.comparisonKey.precomposedStringWithCanonicalMapping
+                    pendingRoots[scanPath.isCaseSensitive, default: [:]][key, default: []].append((id, scanPath.path))
+                }
+                var scannerObserved = scannerAlreadyObserved
+                if !scannerObserved { track(root.id, at: context.scanPath) }
+
                 // Roots already seen by a preflight, nested tracking or an earlier source need no listing.
-                var nestedRoots = rootsByID.values.compactMap { candidate -> (id: String, scanPath: TraceFileIO.CanonicalPath)? in
+                for candidate in rootsByID.values {
                     guard candidate.id != root.id, !directlyObservedIDs.contains(candidate.id),
                           !retryDisputedRootIDs.contains(candidate.id),
                           let scanPath = mappingContexts[candidate.id]?.scanPath,
                           root.scope(forScanPath: scanPath, in: context)?.relativeScope.isRoot == false
-                    else { return nil }
-                    return (candidate.id, scanPath)
+                    else { continue }
+                    track(candidate.id, at: scanPath)
                 }
-                var scannerObserved = scannerAlreadyObserved
-                var locations = TraceFileIO.FileLocationResolver()
-                for file in files {
-                    if scannerObserved && nestedRoots.isEmpty { break }
-                    try Task.checkCancellation()
-                    guard file.agent == root.agent else { continue }
-                    if !scannerObserved,
-                       root.scope(forScanPath: file.canonicalPath, in: context)?.relativeScope.isRoot == false
-                        || root.lexicalDiscoveryScope(file.discoveryPath, in: context)?.relativeScope.isRoot == false {
-                        scannerObserved = true
-                        recordRetryDirectory(context.scanPath.path, rootID: root.id)
-                    }
-                    guard !nestedRoots.isEmpty, !file.listedUnderMissingDirectory else { continue }
-                    // Credit another root only from where the entry was listed. The captured
-                    // canonicalPath places a regular file, but resolves a link to its target, so
-                    // other entries also use their location with the parent resolved now. Mapping
-                    // discoveryPath through the captured context is not enough: a configured
-                    // spelling can pass through a link that was retargeted during the pass.
-                    var location: TraceFileIO.FileLocation?
-                    nestedRoots.removeAll { candidate in
-                        if !candidate.scanPath.strictlyContains(file.canonicalPath) {
-                            guard !file.capturedRegularNonLink else { return false }
-                            let listed = location ?? locations.location(file.discoveryPath)
-                            location = listed
-                            guard listed.isStrictlyWithin(candidate.scanPath) else { return false }
+
+                // The listed parent was resolved during discovery. A fresh lookup could follow
+                // a different alias, and the canonical file path could point at a link's target.
+                func recordListedParent(_ path: String?) {
+                    guard let path else { return }
+                    for caseSensitive in [true, false] where pendingRoots[caseSensitive] != nil {
+                        var key = TraceFileIO.comparisonKey(path, caseSensitive: caseSensitive)
+                            .precomposedStringWithCanonicalMapping
+                        while true {
+                            if let matches = pendingRoots[caseSensitive]?.removeValue(forKey: key) {
+                                for match in matches {
+                                    recordRetryDirectory(match.path, rootID: match.id)
+                                    if match.id == root.id { scannerObserved = true }
+                                }
+                                if pendingRoots[caseSensitive]?.isEmpty == true {
+                                    pendingRoots.removeValue(forKey: caseSensitive)
+                                    break
+                                }
+                            }
+                            guard let parent = TraceFileIO.parentPath(of: key) else { break }
+                            key = parent
                         }
-                        recordRetryDirectory(candidate.scanPath.path, rootID: candidate.id)
-                        return true
                     }
+                }
+
+                for file in result.files {
+                    if pendingRoots.isEmpty { return scannerObserved }
+                    try Task.checkCancellation()
+                    if file.agent == root.agent { recordListedParent(file.listedParentPath) }
+                }
+                for link in result.rejectedFileLinks {
+                    if pendingRoots.isEmpty { break }
+                    try Task.checkCancellation()
+                    if link.agent == root.agent { recordListedParent(link.listedParentPath) }
                 }
                 return scannerObserved
             }
@@ -1312,7 +1325,7 @@ public actor IndexCoordinator {
                 // root when no preflight saw it, and nested roots that neither a preflight nor
                 // nested tracking observed, such as another agent's root. Keep that evidence for
                 // retry timing, independent of file admission.
-                if !result.files.isEmpty {
+                if !result.files.isEmpty || !result.rejectedFileLinks.isEmpty {
                     var directlyObservedIDs: Set<String> = []
                     for ((owner, prior), current) in zip(zip(owners, before), after) {
                         if prior.isDirectory || current.isDirectory {
@@ -1322,7 +1335,7 @@ public actor IndexCoordinator {
                             directlyObservedIDs.insert(owner.root.id)
                         }
                     }
-                    rootSeenDuringDiscovery = try recordListedRetryDirectories(result.files, root: root, context: context,
+                    rootSeenDuringDiscovery = try recordListedRetryDirectories(result, root: root, context: context,
                         scannerAlreadyObserved: rootWasPresent || rootSeenDuringDiscovery, directlyObservedIDs: directlyObservedIDs)
                 }
                 var projected: [String: [DiscoveryFailure]] = [:]
