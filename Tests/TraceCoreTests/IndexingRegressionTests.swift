@@ -12776,7 +12776,11 @@ final class IndexingRegressionTests: XCTestCase {
             directory.lastPathComponent == "Work"
         })
         XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: sensitiveVolume))
-        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: insensitive),
+        let insensitiveLookup = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in false }, entry: { url in
+            guard url.lastPathComponent == "Team" || url.lastPathComponent == "team" else { return nil }
+            return .found(device: 1, inode: 1)
+        })
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: insensitiveLookup),
             "Both volumes must agree before folding the name of a component with a live parent")
     }
 
@@ -12816,6 +12820,117 @@ final class IndexingRegressionTests: XCTestCase {
             XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: sensitiveVolume),
                 "\(name): the live volume that would hold the missing folder owns the spelling below it")
             XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: insensitive), name)
+        }
+    }
+
+    func testHasCurrentScanPathUsesLiveVolumeRuleBelowBlockingFile() throws {
+        let manager = FileManager.default
+        let parent = try directory()
+        let team = parent.appendingPathComponent("Work/Team")
+        let saved = team.appendingPathComponent("Logs")
+        let source = parent.appendingPathComponent("source")
+        try manager.createDirectory(at: saved, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: source, withDestinationURL: saved)
+        let insensitive = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in false })
+        let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+            frozenScanURL: URL(fileURLWithPath: TraceFileIO.canonicalPath(saved.path).path),
+            frozenCaseSensitive: false, hasSymlinkedComponent: true, probeOverrides: insensitive)
+        try manager.removeItem(at: team)
+        try Data().write(to: team)
+        try manager.removeItem(at: source)
+        try manager.createSymbolicLink(at: source, withDestinationURL: team.appendingPathComponent("LOGS"))
+
+        let sensitive = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { $0.lastPathComponent == "Work" })
+        XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: insensitive))
+        XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: sensitive))
+    }
+
+    func testHasCurrentScanPathUsesReportedDirectoryNamesForDifferentInodes() throws {
+        let manager = FileManager.default
+        let parent = URL(fileURLWithPath: TraceFileIO.canonicalPath(try directory().path).path)
+        let work = parent.appendingPathComponent("Work")
+        let saved = work.appendingPathComponent("Straße/Logs")
+        let live = work.appendingPathComponent("STRASSE/Logs")
+        let source = parent.appendingPathComponent("source")
+        try manager.createDirectory(at: saved, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: source, withDestinationURL: saved)
+        let capture = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in false })
+        let root = SourceRoot(agent: .claudeCode, url: source, isDefault: false,
+            frozenScanURL: saved, frozenCaseSensitive: false, hasSymlinkedComponent: true, probeOverrides: capture)
+        try manager.moveItem(at: saved.deletingLastPathComponent(), to: parent.appendingPathComponent("old"))
+        try manager.createDirectory(at: live.deletingLastPathComponent(), withIntermediateDirectories: false)
+        try manager.removeItem(at: source)
+        try manager.createSymbolicLink(at: source, withDestinationURL: live)
+
+        for (reportedSavedName, expected) in [(nil, false), ("Straße", false), ("STRASSE", true)] {
+            var probedNames: [String: Int] = [:]
+            var parentLinkReads = 0
+            let probe = SourceRoot.ScanPathProbeOverrides(caseSensitivity: { _ in false }, linkDestination: { path in
+                if URL(fileURLWithPath: path).lastPathComponent == work.lastPathComponent { parentLinkReads += 1 }
+                return try? manager.destinationOfSymbolicLink(atPath: path)
+            }, entry: { url in
+                switch url.lastPathComponent {
+                case "Straße": .found(device: 1, inode: 1)
+                case "STRASSE": .found(device: 1, inode: 2)
+                default: nil
+                }
+            }, directoryEntryName: { url in
+                let name = url.lastPathComponent
+                probedNames[name, default: 0] += 1
+                return name == "Straße" ? reportedSavedName : name
+            })
+            XCTAssertEqual(root.hasCurrentScanPath(root.scanPath, probeOverrides: probe), expected)
+            XCTAssertEqual(probedNames["Straße"], 1)
+            XCTAssertEqual(probedNames["STRASSE"], reportedSavedName == nil ? nil : 1)
+            XCTAssertEqual(parentLinkReads, 1, "The known parent needs no second link walk")
+        }
+    }
+
+    func testRetryPathContainmentRequiresExactMissingSuffixUnderVerifiedAlias() throws {
+        let manager = FileManager.default
+        let parent = try directory()
+        let directory = parent.appendingPathComponent("directory")
+        let alias = parent.appendingPathComponent("alias")
+        let other = parent.appendingPathComponent("other")
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        try manager.createDirectory(at: other, withIntermediateDirectories: false)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: directory)
+        var probe = SourceRoot.RetryPathProbe()
+        let root = probe.location(of: directory.appendingPathComponent("Straße").path)
+        let absentAlias = probe.location(of: alias.appendingPathComponent("Straße").path)
+        XCTAssertEqual(root.key, absentAlias.key)
+        XCTAssertTrue(root.contains(probe.location(of: alias.appendingPathComponent("Straße/file").path)))
+        XCTAssertFalse(root.contains(probe.location(of: alias.appendingPathComponent("STRASSE/file").path)))
+        XCTAssertFalse(root.contains(probe.location(of: other.appendingPathComponent("Straße/file").path)))
+        XCTAssertFalse(root.contains(probe.location(of: directory.appendingPathComponent("Straße-more/file").path)))
+    }
+
+    func testRetryAbsenceDoesNotTransferBetweenFoldedTargetPaths() async throws {
+        let manager = FileManager.default
+        for names in [["Straße"], ["STRASSE"], ["Straße", "STRASSE"], ["STRASSE", "Straße"]] {
+            let parent = try directory()
+            let descendant = parent.appendingPathComponent("source")
+            let configured = parent.appendingPathComponent("Straße/Logs")
+            try manager.createDirectory(at: descendant, withIntermediateDirectories: false)
+            for (index, name) in names.enumerated() {
+                let target = parent.appendingPathComponent(name).appendingPathComponent("Logs/session.jsonl")
+                try manager.createSymbolicLink(at: descendant.appendingPathComponent("\(index).jsonl"),
+                    withDestinationURL: target)
+            }
+            let sourceRoot = SourceRoot(agent: .claudeCode, url: descendant, isDefault: false)
+            let frozen = URL(fileURLWithPath: TraceFileIO.canonicalPath(configured.path).path)
+            let source = ClaudeCodeSource(sourceRoots: [sourceRoot,
+                SourceRoot(agent: .claudeCode, url: configured, isDefault: false,
+                    frozenScanURL: frozen, frozenCaseSensitive: false)])
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let coordinator = IndexCoordinator(database: database, sources: [source])
+            let result = await coordinator.executeScheduled(paths: [], reconciliationPaths: [],
+                canonicalPaths: [], canonicalReconciliation: [], fullScan: true, rebuild: false,
+                preservingCommittedScope: false, scope: .proseOnly, activity: .initialBuild,
+                satisfiesSafetyReconciliation: false, onRebuildReset: {}, onIndexReset: { _ in }, progress: { _ in })
+            let failure = try XCTUnwrap(result.retryFailuresByRoot[sourceRoot.scanPath])
+            XCTAssertEqual(failure.reconciliationPaths.count, names.count, "\(names)")
+            XCTAssertEqual(failure.hasNonAbsenceDiscoveryFailure, names.contains("STRASSE"), "\(names)")
         }
     }
 
@@ -13478,7 +13593,10 @@ final class IndexingRegressionTests: XCTestCase {
             caseSensitivity: { $0.lastPathComponent == "Work" }, linkDestination: readLink)
         XCTAssertFalse(root.hasCurrentScanPath(root.scanPath, probeOverrides: sensitive))
         let insensitive = SourceRoot.ScanPathProbeOverrides(
-            caseSensitivity: { _ in false }, linkDestination: readLink)
+            caseSensitivity: { _ in false }, linkDestination: readLink, entry: { url in
+                guard url.lastPathComponent == "Team" || url.lastPathComponent == "team" else { return nil }
+                return .found(device: 1, inode: 1)
+            })
         XCTAssertTrue(root.hasCurrentScanPath(root.scanPath, probeOverrides: insensitive))
     }
 

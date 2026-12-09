@@ -226,6 +226,50 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         return true
     }
 
+    /// A per-pass view of paths that can supply absence evidence for a failed link.
+    struct RetryPathProbe {
+        struct Location {
+            struct Key: Hashable {
+                fileprivate enum Identity: Hashable {
+                    case anchored(ScanPathProbe.DirectoryID, [ExactPath])
+                    case exact(ExactPath)
+                }
+
+                fileprivate let identity: Identity
+            }
+
+            fileprivate let components: [ExactPath]
+            let key: Key
+
+            func contains(_ target: Self) -> Bool {
+                if target.components.starts(with: components) { return true }
+                guard case let .anchored(owner, suffix) = key.identity,
+                      case let .anchored(targetOwner, targetSuffix) = target.key.identity,
+                      owner == targetOwner else { return false }
+                return targetSuffix.starts(with: suffix)
+            }
+        }
+
+        private var probe = ScanPathProbe(overrides: .init())
+        private var locations: [ExactPath: Location] = [:]
+
+        mutating func location(of path: String) -> Location {
+            let exact = ExactPath(path)
+            if let cached = locations[exact] { return cached }
+            let names = SourceRoot.lexicalComponents(path).dropFirst()
+            let components = names.map(ExactPath.init)
+            let identity: Location.Key.Identity
+            if let anchor = probe.retryAnchor(names) {
+                identity = .anchored(anchor.parent, anchor.suffix.map(ExactPath.init))
+            } else {
+                identity = .exact(exact)
+            }
+            let location = Location(components: components, key: .init(identity: identity))
+            locations[exact] = location
+            return location
+        }
+    }
+
     /// The outermost missing component of a resolved path. Only absence can come from an
     /// unmounted volume. A non-directory ancestor means the tree was replaced, so an alias
     /// below it is gone rather than hidden. A root configured directly below that file
@@ -523,13 +567,15 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
     /// Overrides apply to one capture or comparison. Each receives the resolved directory,
     /// except `linkDestination`, which replaces readlink while links are followed, and
     /// `entry`, which replaces the lookup of a name inside a folder and returns nil to defer
-    /// to it. Other `stat` and `lstat` checks still read the real filesystem.
+    /// to it. `directoryEntryName` supplies the fallback name proof for synthetic entries.
+    /// Other `stat` and `lstat` checks still read the real filesystem.
     struct ScanPathProbeOverrides {
         var caseSensitivity: ((URL) -> Bool)?
         var volumeUUID: ((URL) -> UUID?)?
         var directoryInode: ((URL) -> ino_t?)?
         var linkDestination: ((String) -> String?)?
         var entry: ((URL) -> ScanPathEntry?)?
+        var directoryEntryName: ((URL) -> String?)?
     }
 
     /// A path's exact UTF-8 bytes, as stat, lstat, realpath and readlink receive them.
@@ -692,7 +738,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 // comparisonKey folds more names than some volumes do: HFS+, exFAT and SMB keep ß
                 // and SS apart. As for Unicode spellings, both names must reach one entry or be absent.
                 guard owner.caseSensitive else {
-                    return probe.matchesEquivalentName(saved.name, live: index, in: path, savedParent: savedParent)
+                    return probe.matchesEntries(saved.name, live, in: URL(fileURLWithPath: parent, isDirectory: true))
                 }
                 // A name directly inside an ejected volume keeps its saved rule only while
                 // both spellings are proven absent from the exposed backing folder. A live
@@ -705,6 +751,7 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                     && probe.entry(named: live, in: mountPoint.url) == .missing
             case .notDirectory:
                 // Below a file, a case-only spelling follows the shared-blocker rule for Unicode spellings.
+                guard savedParent != nil, probe.caseSensitivityAtBlocker(parent) == false else { return false }
                 return probe.matchesEquivalentName(saved.name, live: index, in: path, savedParent: savedParent)
             case .unavailable:
                 return false
@@ -722,16 +769,16 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
-    private struct ScanPathProbe {
+    fileprivate struct ScanPathProbe {
         /// Mount points and UUIDs describe the saved volume boundary independently of
         /// the kernel's active filesystem ID.
-        struct Volume: Equatable, Sendable {
+        struct Volume: Hashable, Sendable {
             let mountPoint: String
             let uuid: UUID?
         }
 
         /// APFS and HFS+ volume roots are all inode 2, so the volume is part of the identity.
-        struct DirectoryID: Equatable, Sendable {
+        struct DirectoryID: Hashable, Sendable {
             let volume: Volume
             let mount: Mount
             let inode: ino_t
@@ -752,8 +799,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             case found(DirectoryMetadata)
             case missing
             /// A known non-directory at the path, or ENOTDIR when the blocking entry is higher up.
-            /// The blocker is what stat reaches, following a final link. `blockingEntry` rejects it
-            /// when lstat finds another entry, so a link to a file never counts as a shared blocker.
+            /// For differing parent paths, `blockingEntry` requires stat and lstat to agree.
+            /// Identical parent paths can share an obstruction through a symlink.
             case notDirectory(blocker: ScanPathEntry?)
             case unavailable
 
@@ -784,6 +831,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         private var deepestDirectories: [ExactPath: ExistingDirectory?] = [:]
         private var boundaryDistances: [ExactPath: Int?] = [:]
         private var entries: [ExactPath: ScanPathEntry] = [:]
+        private var directoryEntryNames: [ExactPath: ExactPath?] = [:]
+        private var blockerCaseRules: [ExactPath: Bool?] = [:]
 
         init(overrides: ScanPathProbeOverrides) {
             self.overrides = overrides
@@ -820,41 +869,122 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
         /// is missing, they count as one name. A non-directory can also explain both missing
         /// spellings when both paths reach that same obstruction and the root's links survive.
         ///
-        /// Identity is the device and inode that lstat reports. Volumes that number entries
-        /// by lookup path, such as macFUSE without `use_ino` or SMB servers without file IDs,
-        /// can report two inodes for one folder. A rejected root match can leave a descendant
-        /// link failure classified as an ordinary failure for retry scheduling.
         mutating func matchesEquivalentName(
             _ saved: String, live index: Int, in path: ArraySlice<String>, savedParent: (() -> String)? = nil
         ) -> Bool {
             let parentPath = Self.parentPath(before: index, in: path)
-            if let savedParent, case .notDirectory = directory(parentPath) {
+            switch directory(parentPath) {
+            case .found:
+                return matchesEntries(saved, path[index], in: URL(fileURLWithPath: parentPath, isDirectory: true))
+            case .notDirectory:
+                guard let savedParent else { return false }
                 let savedPath = savedParent()
                 if savedPath.utf8.elementsEqual(parentPath.utf8) { return true }
                 let savedBlocker = blockingEntry(at: savedPath)
                 return savedBlocker.identifiesSameEntry(as: blockingEntry(at: parentPath))
+            case .missing:
+                guard let parent = deepestExistingDirectory(parentPath) else { return false }
+                return parent.missingCount > 0 || matchesEntries(saved, path[index], in: parent.url)
+            case .unavailable:
+                return false
             }
-            guard let parent = deepestExistingDirectory(parentPath) else { return false }
-            if parent.missingCount > 0 { return true }
+        }
 
-            let savedEntry = entry(named: saved, in: parent.url)
-            let liveEntry = entry(named: path[index], in: parent.url)
-            return (savedEntry == .missing && liveEntry == .missing) || savedEntry.identifiesSameEntry(as: liveEntry)
+        mutating func matchesEntries(_ saved: String, _ live: String, in parent: URL) -> Bool {
+            let savedEntry = entry(named: saved, in: parent)
+            let liveEntry = entry(named: live, in: parent)
+            if (savedEntry == .missing && liveEntry == .missing) || savedEntry.identifiesSameEntry(as: liveEntry) {
+                return true
+            }
+            // Some mounts assign inodes by lookup spelling. A name returned by the
+            // filesystem can still establish directory identity within this parent.
+            guard case let .found(savedDevice, _) = savedEntry,
+                  case let .found(liveDevice, _) = liveEntry, savedDevice == liveDevice,
+                  let savedName = directoryEntryName(parent.appendingPathComponent(saved, isDirectory: false)) else {
+                return false
+            }
+            return savedName == directoryEntryName(parent.appendingPathComponent(live, isDirectory: false))
+        }
+
+        private mutating func directoryEntryName(_ url: URL) -> ExactPath? {
+            let key = ExactPath(url.path)
+            if let cached = directoryEntryNames[key] { return cached }
+            let name: String?
+            if let override = overrides.directoryEntryName {
+                name = override(url)
+            } else {
+                // A name observed on disk cannot substantiate an injected entry identity.
+                name = overrides.entry == nil ? Self.observeDirectoryEntryName(key.path) : nil
+            }
+            let result = name.map(ExactPath.init)
+            directoryEntryNames.updateValue(result, forKey: key)
+            return result
+        }
+
+        private static func observeDirectoryEntryName(_ path: String) -> String? {
+            var request = attrlist()
+            request.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+            request.commonattr = ATTR_CMN_RETURNED_ATTRS | UInt32(ATTR_CMN_NAME | ATTR_CMN_OBJTYPE)
+            var storage = [UInt8](repeating: 0, count: Int(NAME_MAX) * 3 + 64)
+            return storage.withUnsafeMutableBytes { bytes in
+                guard getattrlist(path, &request, bytes.baseAddress, bytes.count, UInt32(FSOPT_NOFOLLOW)) == 0 else {
+                    return nil
+                }
+                let length = Int(bytes.loadUnaligned(as: UInt32.self))
+                let maskOffset = MemoryLayout<UInt32>.size
+                let nameOffset = maskOffset + MemoryLayout<attribute_set_t>.size
+                let typeOffset = nameOffset + MemoryLayout<attrreference_t>.size
+                guard length <= bytes.count, length >= typeOffset + MemoryLayout<UInt32>.size else { return nil }
+                let returned = bytes.loadUnaligned(fromByteOffset: maskOffset, as: attribute_set_t.self)
+                let required = UInt32(ATTR_CMN_NAME | ATTR_CMN_OBJTYPE)
+                guard returned.commonattr & required == required,
+                      bytes.loadUnaligned(fromByteOffset: typeOffset, as: UInt32.self) == VDIR.rawValue else {
+                    return nil
+                }
+                let reference = bytes.loadUnaligned(fromByteOffset: nameOffset, as: attrreference_t.self)
+                let start = nameOffset + Int(reference.attr_dataoffset)
+                let end = start + Int(reference.attr_length)
+                guard start >= typeOffset + MemoryLayout<UInt32>.size, end <= length,
+                      end > start + 1, bytes[end - 1] == 0 else { return nil }
+                let name = bytes[start..<(end - 1)]
+                guard !name.contains(0), !name.contains(47),
+                      let decoded = String(bytes: name, encoding: .utf8), decoded != ".", decoded != ".." else {
+                    return nil
+                }
+                return decoded
+            }
+        }
+
+        private mutating func concreteBlocker(at path: String) -> (url: URL, entry: ScanPathEntry)? {
+            var candidate = URL(fileURLWithPath: path, isDirectory: true)
+            while case let .notDirectory(blocker) = directory(candidate.path) {
+                if let blocker { return (candidate, blocker) }
+                let parent = candidate.deletingLastPathComponent()
+                guard parent.path != candidate.path else { break }
+                candidate = parent
+            }
+            return nil
         }
 
         private mutating func blockingEntry(at path: String) -> ScanPathEntry {
-            var candidate = URL(fileURLWithPath: path, isDirectory: true)
-            while case let .notDirectory(blocker) = directory(candidate.path) {
-                let parent = candidate.deletingLastPathComponent()
-                guard parent.path != candidate.path else { break }
-                if let blocker {
-                    // Reuse the exact-name observation and reject a replacement between lookups.
-                    let observed = entry(named: candidate.lastPathComponent, in: parent)
-                    return blocker.identifiesSameEntry(as: observed) ? blocker : .unavailable
+            guard let blocker = concreteBlocker(at: path) else { return .unavailable }
+            let observed = entry(named: blocker.url.lastPathComponent, in: blocker.url.deletingLastPathComponent())
+            return blocker.entry.identifiesSameEntry(as: observed) ? blocker.entry : .unavailable
+        }
+
+        mutating func caseSensitivityAtBlocker(_ path: String) -> Bool? {
+            guard let blocker = concreteBlocker(at: path) else { return nil }
+            let key = ExactPath(blocker.url.path)
+            if let cached = blockerCaseRules[key] { return cached }
+            let value = Self.mountedVolume(key.path).map { mount in
+                if let override = overrides.caseSensitivity {
+                    let real = blocker.url.resolvingSymlinksInPath()
+                    return override(real.deletingLastPathComponent())
                 }
-                candidate = parent
+                return volumeMetadata(mount).caseSensitive
             }
-            return .unavailable
+            blockerCaseRules.updateValue(value, forKey: key)
+            return value
         }
 
         /// A name inside an existing folder. A dangling link is an entry. Errors other
@@ -929,13 +1059,8 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             guard info.st_mode & S_IFMT == S_IFDIR else {
                 return .notDirectory(blocker: .found(device: info.st_dev, inode: info.st_ino))
             }
-            var filesystem = statfs()
             // Without its volume, a folder's identity and case rule are unknown.
-            guard statfs(path, &filesystem) == 0 else { return .unavailable }
-
-            // statfs follows links onto the target volume. Cache using the active mount.
-            let mount = Mount(path: Self.mountPoint(of: filesystem),
-                filesystemID0: filesystem.f_fsid.val.0, filesystemID1: filesystem.f_fsid.val.1)
+            guard let mount = Self.mountedVolume(path) else { return .unavailable }
             let metadata = volumeMetadata(mount)
             var uuid = metadata.uuid
             var caseSensitive = metadata.caseSensitive
@@ -948,6 +1073,13 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
             }
             let identity = DirectoryID(volume: Volume(mountPoint: mount.path, uuid: uuid), mount: mount, inode: inode)
             return .found(DirectoryMetadata(identity: identity, caseSensitive: caseSensitive))
+        }
+
+        private static func mountedVolume(_ path: String) -> Mount? {
+            var filesystem = statfs()
+            guard statfs(path, &filesystem) == 0 else { return nil }
+            return Mount(path: mountPoint(of: filesystem),
+                filesystemID0: filesystem.f_fsid.val.0, filesystemID1: filesystem.f_fsid.val.1)
         }
 
         private mutating func volumeMetadata(_ mount: Mount) -> (uuid: UUID?, caseSensitive: Bool) {
@@ -994,6 +1126,24 @@ public struct SourceRoot: Codable, Hashable, Sendable, Identifiable {
                 }
             }
             return nil
+        }
+
+        /// A blocked path still has a live containing directory. Preserve the full
+        /// suffix after that directory, including the blocking entry's name.
+        mutating func retryAnchor(_ components: ArraySlice<String>) -> Anchor? {
+            var end = components.endIndex
+            while true {
+                switch directory(Self.parentPath(before: end, in: components)) {
+                case .found(let metadata):
+                    guard metadata.identity.inode != 0 else { return nil }
+                    return Anchor(parent: metadata.identity, components: components, firstSuffixIndex: end)
+                case .missing, .notDirectory:
+                    guard end > components.startIndex else { return nil }
+                    end -= 1
+                case .unavailable:
+                    return nil
+                }
+            }
         }
 
         static func parentPath(before index: Int, in components: ArraySlice<String>) -> String {
