@@ -1340,19 +1340,20 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
     // The entry was listed in its canonical path's folder, so that path gives the listed parent.
     private var useCanonicalLeafParent = false
 
-    // Entries listed in their canonical path's folder need no extra allocation. Others, such as
-    // a link into another folder, keep the listed folder here. A failure's strings, scopes and
-    // target qualification stay in their own box, so a parent alone stays small.
+    // Entries listed in their canonical path's folder need no extra allocation. Other
+    // observations are boxed with a separate value for the larger discovery failure.
     private final class FailureStorage: Sendable {
         let value: DiscoveryFailure
         init(_ value: DiscoveryFailure) { self.value = value }
     }
     private final class DiscoveryStorage: Sendable {
         let listedParentPath: String?
+        let observedRootPath: String?
         let failure: FailureStorage?
 
-        init(listedParentPath: String?, failure: DiscoveryFailure?) {
+        init(listedParentPath: String?, observedRootPath: String?, failure: DiscoveryFailure?) {
             self.listedParentPath = listedParentPath
+            self.observedRootPath = observedRootPath
             self.failure = failure.map(FailureStorage.init)
         }
     }
@@ -1365,55 +1366,80 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
         return discoveryStorage?.listedParentPath
     }
 
+    /// A legacy listing outside its declared root's physical tree can observe the root directly.
+    var observedRootPath: String? { discoveryStorage?.observedRootPath }
+
     var allocatesDiscoveryStorageForTesting: Bool { discoveryStorage != nil }
 
     var discoveryFailure: DiscoveryFailure? {
         get { discoveryStorage?.failure?.value }
         set {
             let parent = discoveryStorage?.listedParentPath
-            discoveryStorage = parent != nil || newValue != nil
-                ? DiscoveryStorage(listedParentPath: parent, failure: newValue) : nil
+            let root = observedRootPath
+            discoveryStorage = parent != nil || root != nil || newValue != nil
+                ? DiscoveryStorage(listedParentPath: parent, observedRootPath: root, failure: newValue) : nil
         }
     }
 
-    /// Builds an entry that an adapter is listing now. The value records the folder it can observe
-    /// at construction as evidence that the folder existed during discovery, so build values during
-    /// the listing they report: a cached value returned by a later pass still claims that folder.
+    /// Builds an entry that an adapter is listing now. Build values during the listing
+    /// they report so the recorded directory observations belong to that pass.
     public init(agent: AgentKind, root: URL, url: URL, format: SourceFormat) {
-        self.init(agent: agent, root: root, url: url, format: format,
-            capturedRegularNonLink: false, checkingRegularLeaf: true)
+        self.init(agent: agent, root: root, url: url, format: format, beforeResolvingAncestorForTesting: nil)
     }
 
-    /// `checkingRegularLeaf` tries the non-following leaf lookup. Enumeration skips it for an
-    /// entry it already saw as a link.
     init(agent: AgentKind, root: URL, url: URL, format: SourceFormat,
-         capturedRegularNonLink: Bool, checkingRegularLeaf: Bool) {
-        let resolved = TraceFileIO.resolvedPath(url.path, checkingRegularLeaf: checkingRegularLeaf)
-        var listedInCanonicalParent = resolved.canonicalParentObserved
-        var listedParentPath: String?
-        if !listedInCanonicalParent, let observed = TraceFileIO.observedListingParent(of: url) {
-            if observed == TraceFileIO.parentPath(of: resolved.canonical.path) {
-                listedInCanonicalParent = true
+         beforeResolvingAncestorForTesting: (() -> Void)?) {
+        let discoveryPath = url.standardizedFileURL.path
+        let canonical = TraceFileIO.resolvedPath(discoveryPath, checkingRegularLeaf: true,
+            beforeResolvingAncestorForTesting: beforeResolvingAncestorForTesting)
+        let parent = TraceFileIO.parentPath(of: discoveryPath).flatMap(TraceFileIO.observedDirectoryPath)
+        let rootPath = root.standardized.path
+        let rootSpelling = TraceFileIO.scanPathSpelling(rootPath)
+        let observedRoot = parent.flatMap { physicalParent -> String? in
+            guard rootSpelling != "/", !physicalParent.utf8.elementsEqual(rootSpelling.utf8),
+                  !physicalParent.utf8.starts(with: (rootSpelling + "/").utf8) else { return nil }
+            return TraceFileIO.observedDirectoryPath(rootPath)
+        }
+        self.init(agent: agent, root: root, canonicalPath: canonical, format: format,
+            discoveryPath: discoveryPath, listedParentPath: parent, observedRootPath: observedRoot)
+    }
+
+    init(agent: AgentKind, root: URL, url: URL, format: SourceFormat, capturedRegularNonLink: Bool,
+         parentObservation: inout TraceFileIO.ListingParentObservation,
+         beforeResolvingAncestorForTesting: (() -> Void)? = nil) {
+        let discoveryPath = url.standardizedFileURL.path
+        let canonical = TraceFileIO.resolvedPath(discoveryPath, checkingRegularLeaf: capturedRegularNonLink,
+            beforeResolvingAncestorForTesting: beforeResolvingAncestorForTesting)
+        var parent: String?
+        if let listed = TraceFileIO.parentPath(of: discoveryPath) {
+            if capturedRegularNonLink {
+                parent = parentObservation.observe(listed, canonicalParent: TraceFileIO.parentPath(of: canonical.path))
             } else {
-                listedParentPath = observed
+                parentObservation = .init()
+                parent = TraceFileIO.observedDirectoryPath(listed)
             }
         }
-        self.init(agent: agent, root: root, canonicalPath: resolved.canonical, format: format,
-            discoveryPath: url.standardizedFileURL.path, listedParentPath: listedParentPath)
+        self.init(agent: agent, root: root, canonicalPath: canonical, format: format,
+            discoveryPath: discoveryPath, listedParentPath: parent)
         self.capturedRegularNonLink = capturedRegularNonLink
-        useCanonicalLeafParent = listedInCanonicalParent
     }
 
     init(agent: AgentKind, root: URL, canonicalPath: TraceFileIO.CanonicalPath, format: SourceFormat,
-         discoveryPath: String? = nil, listedParentPath: String? = nil, discoveryFailure: DiscoveryFailure? = nil) {
+         discoveryPath: String? = nil, listedParentPath: String? = nil, observedRootPath: String? = nil,
+         discoveryFailure: DiscoveryFailure? = nil) {
         self.discoveryPath = discoveryPath ?? canonicalPath.path
         self.agent = agent
         self.root = root.standardized
         self.canonicalPath = canonicalPath
         self.url = URL(fileURLWithPath: canonicalPath.path)
         self.format = format
-        if listedParentPath != nil || discoveryFailure != nil {
-            discoveryStorage = DiscoveryStorage(listedParentPath: listedParentPath, failure: discoveryFailure)
+        if let listedParentPath, let canonicalParent = TraceFileIO.parentPath(of: canonicalPath.path) {
+            useCanonicalLeafParent = listedParentPath.utf8.elementsEqual(canonicalParent.utf8)
+        }
+        let storedParent = useCanonicalLeafParent ? nil : listedParentPath
+        if storedParent != nil || observedRootPath != nil || discoveryFailure != nil {
+            discoveryStorage = DiscoveryStorage(listedParentPath: storedParent, observedRootPath: observedRootPath,
+                failure: discoveryFailure)
         }
     }
     public static func == (lhs: Self, rhs: Self) -> Bool {

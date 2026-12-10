@@ -13538,11 +13538,22 @@ final class IndexingRegressionTests: XCTestCase {
         // listed parent resolves to the link's target, outside the root. The root's own failed
         // verification disputes its absence, but only a recorded directory shows that an
         // enclosing root, here another agent's, existed too.
-        for listsEntry in [false, true] {
+        for (listsEntry, usesPrivateSpelling) in [(false, false), (true, false), (true, true)] {
             let manager = FileManager.default
             let parent = try directory()
             let enclosing = parent.appendingPathComponent("Ext/Outer")
-            let root = enclosing.appendingPathComponent("Root")
+            let root: URL
+            if usesPrivateSpelling {
+                guard let resolved = realpath(parent.path, nil) else { throw POSIXError(.ENOENT) }
+                let privatePath = String(cString: resolved)
+                free(resolved)
+                guard privatePath.hasPrefix("/private/") else {
+                    throw XCTSkip("Requires a temporary folder under /private")
+                }
+                root = URL(fileURLWithPath: privatePath).appendingPathComponent("Ext/Outer/Root")
+            } else {
+                root = enclosing.appendingPathComponent("Root")
+            }
             let external = parent.appendingPathComponent("External")
             try manager.createDirectory(at: enclosing.deletingLastPathComponent(), withIntermediateDirectories: false)
             try manager.createDirectory(at: external, withIntermediateDirectories: false)
@@ -13554,10 +13565,16 @@ final class IndexingRegressionTests: XCTestCase {
                 let manager = FileManager.default
                 try manager.createDirectory(at: root, withIntermediateDirectories: true)
                 try manager.createSymbolicLink(at: root.appendingPathComponent("proj"), withDestinationURL: external)
-                let file = DiscoveredSourceFile(agent: .claudeCode, root: root,
+                var file = DiscoveredSourceFile(agent: .claudeCode, root: root,
                     url: root.appendingPathComponent("proj/a.jsonl"), format: .claudeJSONL)
                 XCTAssertEqual(file.listedParentPath, TraceFileIO.canonicalPath(external.path).path,
                     "parent is the link target, lists entry: \(listsEntry)")
+                let physicalRoot = TraceFileIO.canonicalPath(root.path).path
+                XCTAssertEqual(file.observedRootPath, physicalRoot)
+                file.discoveryFailure = .init(agent: .claudeCode, root: root, path: file.discoveryPath, message: "unavailable")
+                XCTAssertEqual(file.observedRootPath, physicalRoot)
+                file.discoveryFailure = nil
+                XCTAssertEqual(file.observedRootPath, physicalRoot)
                 try manager.removeItem(at: enclosing)
                 return listsEntry ? [file] : []
             })
@@ -13614,6 +13631,189 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(calls.withLock { $0 }, 1, "listed once")
         XCTAssertTrue(NestedDirectoryStatus.observe(enclosing.path).isAbsent, "enclosing root absent")
         XCTAssertFalse(keepsBackoff, "a listing through the repointed alias must not dispute the enclosing root")
+    }
+
+    func testTransientAncestorLinkDoesNotCreditAbsentEnclosingRoot() async throws {
+        let manager = FileManager.default
+        let parent = try directory()
+        let bridge = parent.appendingPathComponent("Bridge")
+        let enclosing = bridge.appendingPathComponent("Outer")
+        let scanner = enclosing.appendingPathComponent("Root")
+        let replacement = parent.appendingPathComponent("Replacement")
+        let replacementRoot = replacement.appendingPathComponent("Outer/Root")
+        let external = parent.appendingPathComponent("External")
+        try manager.createDirectory(at: replacementRoot, withIntermediateDirectories: true)
+        try manager.createDirectory(at: external, withIntermediateDirectories: false)
+        try Data(line(1).utf8).write(to: external.appendingPathComponent("a.jsonl"))
+        try manager.createSymbolicLink(at: replacementRoot.appendingPathComponent("proj"), withDestinationURL: external)
+
+        let scannedRoot = SourceRoot(agent: .claudeCode, url: scanner, isDefault: false)
+        let enclosingSource = GeminiSource(root: enclosing)
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [scannedRoot]), listing: {
+            guard calls.withLock({ count in count += 1; return count }) == 1 else { return [] }
+            try FileManager.default.createSymbolicLink(at: bridge, withDestinationURL: replacement)
+            let file = DiscoveredSourceFile(agent: .claudeCode, root: scanner,
+                url: scanner.appendingPathComponent("proj/a.jsonl"), format: .claudeJSONL)
+            XCTAssertEqual(file.listedParentPath, TraceFileIO.canonicalPath(external.path).path)
+            try FileManager.default.removeItem(at: bridge)
+            return [file]
+        })
+        let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
+            target: enclosing.appendingPathComponent("missing.jsonl"), after: [source, enclosingSource])
+        XCTAssertEqual(calls.withLock { $0 }, 1)
+        XCTAssertTrue(NestedDirectoryStatus.observe(enclosing.path).isAbsent)
+        XCTAssertFalse(keepsBackoff, "A transient ancestor symlink does not show the captured directory existed")
+    }
+
+
+    func testDataVolumeListingDisputesNestedRootAbsence() async throws {
+        let manager = FileManager.default
+        let parent = try directory()
+        guard let resolved = realpath(parent.path, nil) else { throw POSIXError(.ENOENT) }
+        let rawParent = String(cString: resolved)
+        free(resolved)
+        let dataParent = "/System/Volumes/Data" + rawParent
+        guard rawParent.hasPrefix("/private/"), manager.fileExists(atPath: dataParent) else {
+            throw XCTSkip("requires a fixture reachable through the Data volume spelling")
+        }
+        let outer = parent.appendingPathComponent("Outer")
+        let child = outer.appendingPathComponent("Child")
+        let external = parent.appendingPathComponent("External")
+        try manager.createDirectory(at: outer, withIntermediateDirectories: false)
+        try manager.createDirectory(at: external, withIntermediateDirectories: false)
+        let transcript = external.appendingPathComponent("a.jsonl")
+        try Data(line(1).utf8).write(to: transcript)
+        let outerRoot = SourceRoot(agent: .claudeCode, url: outer, isDefault: false)
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [outerRoot]), listing: {
+            guard calls.withLock({ count in count += 1; return count }) == 1 else { return [] }
+            try FileManager.default.createDirectory(at: child, withIntermediateDirectories: false)
+            try FileManager.default.createSymbolicLink(at: child.appendingPathComponent("link.jsonl"), withDestinationURL: transcript)
+            let listedURL = URL(fileURLWithPath: dataParent + "/Outer/Child/link.jsonl")
+            let file = DiscoveredSourceFile(agent: .claudeCode, root: outer, url: listedURL, format: .claudeJSONL)
+            XCTAssertNotNil(file.listedParentPath)
+            XCTAssertEqual(file.canonicalPath, TraceFileIO.canonicalPath(transcript.path))
+            try FileManager.default.removeItem(at: child)
+            return [file]
+        })
+        let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
+            target: child.appendingPathComponent("missing.jsonl"), after: [source, GeminiSource(root: child)])
+        XCTAssertEqual(calls.withLock { $0 }, 1)
+        XCTAssertTrue(NestedDirectoryStatus.observe(child.path).isAbsent)
+        XCTAssertTrue(keepsBackoff, "The Data volume spelling names the same child directory")
+    }
+
+    func testMissingLeafDoesNotCreditParentAliasThatDisappearsDuringResolution() throws {
+        let manager = FileManager.default
+        let root = try directory()
+        let outside = root.appendingPathComponent("Outside")
+        let alias = root.appendingPathComponent("Child")
+        try manager.createDirectory(at: outside, withIntermediateDirectories: false)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: outside)
+        let missing = alias.appendingPathComponent("missing.jsonl")
+
+        var removedAlias = false
+        let file = DiscoveredSourceFile(agent: .claudeCode, root: root, url: missing, format: .claudeJSONL,
+            beforeResolvingAncestorForTesting: {
+                do {
+                    try manager.removeItem(at: alias)
+                    removedAlias = true
+                } catch {
+                    XCTFail("Could not remove the parent alias: " + error.localizedDescription)
+                }
+            })
+
+        XCTAssertTrue(removedAlias)
+        XCTAssertEqual(file.canonicalPath.path, TraceFileIO.canonicalPath(missing.path).path)
+        XCTAssertNil(file.listedParentPath)
+        XCTAssertNil(file.observedRootPath)
+    }
+
+    func testBuiltInRegularEntryKeepsListingParentWhenLeafBecomesLink() throws {
+        let manager = FileManager.default
+        let workspace = try directory()
+        let root = workspace.appendingPathComponent("Root")
+        let outside = workspace.appendingPathComponent("Outside")
+        for folder in [root, outside] {
+            try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        }
+        let listed = root.appendingPathComponent("entry.jsonl")
+        let target = outside.appendingPathComponent("target.jsonl")
+        try Data(line(1).utf8).write(to: listed)
+        try Data(line(1).utf8).write(to: target)
+        var parentObservation = TraceFileIO.ListingParentObservation()
+
+        let file = DiscoveredSourceFile(agent: .claudeCode, root: root, url: listed, format: .claudeJSONL,
+            capturedRegularNonLink: true, parentObservation: &parentObservation, beforeResolvingAncestorForTesting: {
+                do {
+                    try manager.removeItem(at: listed)
+                    try manager.createSymbolicLink(at: listed, withDestinationURL: target)
+                } catch {
+                    XCTFail("Could not replace the listed file: " + error.localizedDescription)
+                }
+            })
+
+        XCTAssertEqual(file.canonicalPath, TraceFileIO.canonicalPath(target.path))
+        XCTAssertEqual(file.listedParentPath, TraceFileIO.canonicalPath(root.path).path)
+        XCTAssertTrue(file.capturedRegularNonLink)
+    }
+
+    func testBuiltInListingParentCacheReobservesRetargetedAlias() throws {
+        let manager = FileManager.default
+        let workspace = try directory()
+        let first = workspace.appendingPathComponent("First")
+        let second = workspace.appendingPathComponent("Second")
+        for folder in [first, second] {
+            try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+            try Data(line(1).utf8).write(to: folder.appendingPathComponent("entry.jsonl"))
+        }
+        let alias = workspace.appendingPathComponent("Alias")
+        try manager.createSymbolicLink(at: alias, withDestinationURL: first)
+        let listed = alias.appendingPathComponent("entry.jsonl")
+        var parentObservation = TraceFileIO.ListingParentObservation()
+        let firstEntry = DiscoveredSourceFile(agent: .claudeCode, root: workspace, url: listed, format: .claudeJSONL,
+            capturedRegularNonLink: true, parentObservation: &parentObservation)
+
+        try manager.removeItem(at: alias)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: second)
+        let secondEntry = DiscoveredSourceFile(agent: .claudeCode, root: workspace, url: listed, format: .claudeJSONL,
+            capturedRegularNonLink: true, parentObservation: &parentObservation)
+
+        XCTAssertEqual(firstEntry.listedParentPath, TraceFileIO.canonicalPath(first.path).path)
+        XCTAssertEqual(secondEntry.listedParentPath, TraceFileIO.canonicalPath(second.path).path)
+        XCTAssertFalse(secondEntry.allocatesDiscoveryStorageForTesting)
+    }
+
+    func testListedParentStillMatchesAfterAncestorCacheFills() async throws {
+        let manager = FileManager.default
+        let workspace = try directory()
+        let outer = workspace.appendingPathComponent("Outer")
+        let child = outer.appendingPathComponent("Child")
+        try manager.createDirectory(at: outer, withIntermediateDirectories: false)
+        let root = SourceRoot(agent: .claudeCode, url: outer, isDefault: false)
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [root]), listing: {
+            guard calls.withLock({ count in count += 1; return count }) == 1 else { return [] }
+            var files: [DiscoveredSourceFile] = []
+            for index in 0..<300 {
+                let folder = outer.appendingPathComponent("Folder-\(index)")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                files.append(.init(agent: .claudeCode, root: outer,
+                    url: folder.appendingPathComponent("missing.jsonl"), format: .claudeJSONL))
+            }
+            try FileManager.default.createDirectory(at: child, withIntermediateDirectories: false)
+            files.append(.init(agent: .claudeCode, root: outer,
+                url: child.appendingPathComponent("listed.jsonl"), format: .claudeJSONL))
+            try FileManager.default.removeItem(at: child)
+            return files
+        })
+
+        let keepsBackoff = try await retryLinkKeepsBackoff(parent: workspace,
+            target: child.appendingPathComponent("missing.jsonl"), after: [source, GeminiSource(root: child)])
+        XCTAssertEqual(calls.withLock { $0 }, 1)
+        XCTAssertTrue(NestedDirectoryStatus.observe(child.path).isAbsent)
+        XCTAssertTrue(keepsBackoff, "matching continues after the ancestor cache fills")
     }
 
     func testDiscoveryScopeMatcherUsesFilesystemComponentBoundaries() {

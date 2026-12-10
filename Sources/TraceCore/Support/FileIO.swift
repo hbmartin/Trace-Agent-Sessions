@@ -80,36 +80,26 @@ public enum TraceFileIO {
     }
 
     public static func canonicalPath(_ rawPath: String) -> CanonicalPath {
-        resolvedPath(rawPath).canonical
+        resolvedPath(rawPath)
     }
 
-    /// A regular leaf can use one non-following lookup on the usual path. `canonicalParentObserved`
-    /// says this lookup saw the canonical path's folder as a directory: the leaf was a regular file,
-    /// or only the leaf was missing from an existing directory. Otherwise discovery checks the
-    /// listed folder directly. A regular leaf swapped for a link between the `lstat` and the
-    /// resolution still resolves to the link's target and reports that folder; the window only
-    /// affects retry timing.
-    static func resolvedPath(_ rawPath: String, checkingRegularLeaf: Bool = false)
-        -> (canonical: CanonicalPath, canonicalParentObserved: Bool) {
+    /// The non-following regular-leaf check avoids a redundant target lookup during discovery.
+    /// Canonical file resolution supplies the ingestion path. It carries no listing evidence.
+    static func resolvedPath(_ rawPath: String, checkingRegularLeaf: Bool = false,
+                             beforeResolvingAncestorForTesting: (() -> Void)? = nil) -> CanonicalPath {
         let standardized = URL(fileURLWithPath: rawPath).standardizedFileURL
         var ancestor = standardized
         var missingComponents: [String] = []
         var status = stat()
         let foundRegularLeaf = checkingRegularLeaf && lstat(standardized.path, &status) == 0
             && status.st_mode & S_IFMT == S_IFREG
-        var foundAncestor = foundRegularLeaf
-        while !foundRegularLeaf {
-            if stat(ancestor.path, &status) == 0 {
-                foundAncestor = true
-                break
-            }
+        while !foundRegularLeaf && stat(ancestor.path, &status) != 0 {
             let parent = ancestor.deletingLastPathComponent()
             guard parent.path != ancestor.path else { break }
             missingComponents.append(ancestor.lastPathComponent)
             ancestor = parent
         }
-        let canonicalParentObserved = foundRegularLeaf
-            || foundAncestor && missingComponents.count == 1 && status.st_mode & S_IFMT == S_IFDIR
+        beforeResolvingAncestorForTesting?()
         let resolvedAncestor = ancestor.resolvingSymlinksInPath()
         var resolved = resolvedAncestor
         for component in missingComponents.reversed() {
@@ -118,24 +108,82 @@ public enum TraceFileIO {
         resolved = resolved.standardizedFileURL
         let path = resolved.path
         let caseSensitive = volumeIsCaseSensitive(at: resolvedAncestor)
-        return (.init(
-            path: path,
-            comparisonKey: comparisonKey(path, caseSensitive: caseSensitive),
-            isCaseSensitive: caseSensitive
-        ), canonicalParentObserved)
+        return .init(path: path, comparisonKey: comparisonKey(path, caseSensitive: caseSensitive),
+            isCaseSensitive: caseSensitive)
     }
 
-    /// Resolve the listing's immediate parent while it can still be observed as a directory.
-    /// Require the exact directory to exist and keep the same macOS spelling as canonical scan paths.
-    /// The spelling comes from the resolved path itself: a second lookup could find the folder gone.
+    /// Cache one successful directory observation for consecutive built-in entries.
+    /// A changed canonical parent forces another observation even if the input spelling is the same.
+    struct ListingParentObservation {
+        private var last: (listed: String, physical: String)?
+
+        mutating func observe(_ listedParent: String, canonicalParent: String?) -> String? {
+            if let last, let canonicalParent, last.listed.utf8.elementsEqual(listedParent.utf8),
+               last.physical.utf8.elementsEqual(canonicalParent.utf8) {
+                return last.physical
+            }
+            let physical = TraceFileIO.observedDirectoryPath(listedParent)
+            last = physical.map { (listedParent, $0) }
+            return physical
+        }
+    }
+
     static func observedListingParent(of url: URL) -> String? {
-        let parent = url.standardizedFileURL.deletingLastPathComponent().path
-        guard let resolved = realpath(parent, nil) else { return nil }
-        defer { free(resolved) }
-        var info = stat()
-        guard stat(resolved, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
-        return URL(fileURLWithPath: scanPathSpelling(String(cString: resolved)), isDirectory: true)
-            .standardizedFileURL.path
+        parentPath(of: url.standardizedFileURL.path).flatMap(observedDirectoryPath)
+    }
+
+    /// Capture a directory's type and physical path from one kernel observation. Darwin's
+    /// reported paths already account for firmlinks, including names reached through the Data volume.
+    static func observedDirectoryPath(_ path: String) -> String? {
+        let attributes = directoryPathAttributes(at: path)
+        if let physical = attributes.path { return scanPathSpelling(physical) }
+        guard attributes.pathUnavailable else { return nil }
+
+        let descriptor = open(path, O_SEARCH | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(MAXPATHLEN)) { buffer in
+            buffer.initialize(repeating: 0)
+            guard let base = buffer.baseAddress, fcntl(descriptor, F_GETPATH, base) == 0,
+                  base.pointee == 0x2f, let physical = String(validatingCString: base) else { return nil }
+            return scanPathSpelling(physical)
+        }
+    }
+
+    private static func directoryPathAttributes(at path: String) -> (path: String?, pathUnavailable: Bool) {
+        var request = attrlist()
+        request.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+        request.commonattr = ATTR_CMN_RETURNED_ATTRS | UInt32(ATTR_CMN_OBJTYPE | ATTR_CMN_FULLPATH)
+        let maskOffset = MemoryLayout<UInt32>.size
+        let typeOffset = maskOffset + MemoryLayout<attribute_set_t>.size
+        let pathOffset = typeOffset + MemoryLayout<UInt32>.size
+        let fixedLength = pathOffset + MemoryLayout<attrreference_t>.size
+        return withUnsafeTemporaryAllocation(byteCount: fixedLength + Int(PATH_MAX), alignment: 4) { bytes in
+            guard getattrlist(path, &request, bytes.baseAddress, bytes.count, 0) == 0 else {
+                let error = errno
+                return (nil, error == ENOTSUP || error == EOPNOTSUPP || error == ENOSYS || error == EINVAL)
+            }
+            let length = Int(bytes.loadUnaligned(as: UInt32.self))
+            guard length >= typeOffset, length <= bytes.count else { return (nil, false) }
+            let returned = bytes.loadUnaligned(fromByteOffset: maskOffset, as: attribute_set_t.self)
+            guard returned.commonattr & UInt32(ATTR_CMN_OBJTYPE) != 0 else { return (nil, true) }
+            guard length >= pathOffset,
+                  bytes.loadUnaligned(fromByteOffset: typeOffset, as: UInt32.self) == VDIR.rawValue else {
+                return (nil, false)
+            }
+            guard returned.commonattr & UInt32(ATTR_CMN_FULLPATH) != 0 else { return (nil, true) }
+            guard length >= fixedLength else { return (nil, false) }
+            let reference = bytes.loadUnaligned(fromByteOffset: pathOffset, as: attrreference_t.self)
+            let start = pathOffset + Int(reference.attr_dataoffset)
+            let end = start + Int(reference.attr_length)
+            guard start >= fixedLength, end <= length, end > start + 1,
+                  bytes[start] == 0x2f, bytes[end - 1] == 0 else { return (nil, false) }
+            let physical = bytes[start..<(end - 1)]
+            guard !physical.contains(0) else { return (nil, false) }
+            return (String(bytes: physical, encoding: .utf8), false)
+        }
     }
 
     /// macOS reaches /etc, /tmp and /var through top-level links into /private. Canonical scan

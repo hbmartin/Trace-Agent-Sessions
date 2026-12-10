@@ -1243,6 +1243,7 @@ public actor IndexCoordinator {
                     else { continue }
                     track(candidate.id, at: scanPath)
                 }
+                if pendingRoots.isEmpty { return scannerObserved }
 
                 func credit(_ matches: [(id: String, path: String)], caseSensitive: Bool) {
                     for match in matches {
@@ -1256,14 +1257,20 @@ public actor IndexCoordinator {
                 // a different alias, and the canonical file path could point at a link's target.
                 // Every tracked root is at or below the scanned root, and a folder already walked
                 // had each match on its chain removed, so a walk stops at either one.
-                var processedParents: Set<String> = []
+                var previousParent: String?
                 var visitedKeys: [Bool: Set<String>] = [:]
+                let visitedKeyLimit = 256
                 func recordListedParent(_ path: String) {
-                    guard processedParents.insert(path).inserted else { return }
+                    guard previousParent != path else { return }
+                    previousParent = path
                     for caseSensitive in [true, false] {
                         guard pendingRoots[caseSensitive] != nil, let shortest = shortestKeyLengths[caseSensitive] else { continue }
                         var key = matchKey(path, caseSensitive: caseSensitive)
-                        while key.utf8.count >= shortest, visitedKeys[caseSensitive, default: []].insert(key).inserted {
+                        while key.utf8.count >= shortest {
+                            if visitedKeys[caseSensitive]?.contains(key) == true { break }
+                            if (visitedKeys[caseSensitive]?.count ?? 0) < visitedKeyLimit {
+                                visitedKeys[caseSensitive, default: []].insert(key)
+                            }
                             if let matches = pendingRoots[caseSensitive]?.removeValue(forKey: key) {
                                 credit(matches, caseSensitive: caseSensitive)
                                 if pendingRoots[caseSensitive] == nil { break }
@@ -1274,33 +1281,27 @@ public actor IndexCoordinator {
                     }
                 }
 
-                // An entry listed through a folder link inside the scanned root resolves its parent
-                // to the link's target. When the root is configured by its scan path, no configured
-                // link can be repointed during the pass, so an observed parent under the entry's
-                // spelling below the root shows the root was a directory. An aliased root could be
-                // repointed to another tree, so it is credited only from where its entries were listed.
-                let creditsScannerLexically = context.configuredComparisonComponents == context.scanComparisonComponents
-                let scannerKey = matchKey(context.scanPath.path, caseSensitive: context.scanPath.isCaseSensitive)
-                func recordListing(_ parent: String?, discoveryPath: @autoclosure () -> String) {
-                    guard let parent else { return }
-                    recordListedParent(parent)
-                    let caseSensitive = context.scanPath.isCaseSensitive
-                    guard !scannerObserved, creditsScannerLexically,
-                          root.lexicalDiscoveryScope(discoveryPath(), in: context)?.relativeScope.isRoot == false,
-                          let matches = pendingRoots[caseSensitive]?.removeValue(forKey: scannerKey)
-                    else { return }
-                    credit(matches, caseSensitive: caseSensitive)
-                }
-
+                // A legacy entry listed through a link can observe its declared root separately.
+                // Compare the observed physical path with the captured scanner path. A lexical
+                // descendant can have been enumerated through an alias installed during the pass.
+                let scannerSpelling = TraceFileIO.scanPathSpelling(context.scanPath.path)
+                let scannerCaseSensitive = context.scanPath.isCaseSensitive
+                let scannerKey = matchKey(scannerSpelling, caseSensitive: scannerCaseSensitive)
                 for file in result.files {
                     if pendingRoots.isEmpty { return scannerObserved }
                     try Task.checkCancellation()
-                    if file.agent == root.agent { recordListing(file.listedParentPath, discoveryPath: file.discoveryPath) }
+                    guard file.agent == root.agent else { continue }
+                    if let parent = file.listedParentPath { recordListedParent(parent) }
+                    if !scannerObserved, let observed = file.observedRootPath,
+                       observed.utf8.elementsEqual(scannerSpelling.utf8),
+                       let matches = pendingRoots[scannerCaseSensitive]?.removeValue(forKey: scannerKey) {
+                        credit(matches, caseSensitive: scannerCaseSensitive)
+                    }
                 }
                 for link in result.rejectedFileLinks {
                     if pendingRoots.isEmpty { break }
                     try Task.checkCancellation()
-                    if link.agent == root.agent { recordListing(link.listedParentPath, discoveryPath: link.url.path) }
+                    if link.agent == root.agent, let parent = link.listedParentPath { recordListedParent(parent) }
                 }
                 return scannerObserved
             }
