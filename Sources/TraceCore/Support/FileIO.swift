@@ -134,9 +134,10 @@ public enum TraceFileIO {
 
     /// Capture a directory's type and physical path from one kernel observation. Darwin's
     /// reported paths already account for firmlinks, including names reached through the Data volume.
+    /// The result is spelled like canonical paths, so byte comparisons with them hold.
     static func observedDirectoryPath(_ path: String) -> String? {
         let attributes = directoryPathAttributes(at: path)
-        if let physical = attributes.path { return scanPathSpelling(physical) }
+        if let physical = attributes.path { return observedPathSpelling(physical) }
         guard attributes.pathUnavailable else { return nil }
 
         let descriptor = open(path, O_SEARCH | O_CLOEXEC)
@@ -148,8 +149,15 @@ public enum TraceFileIO {
             buffer.initialize(repeating: 0)
             guard let base = buffer.baseAddress, fcntl(descriptor, F_GETPATH, base) == 0,
                   base.pointee == 0x2f, let physical = String(validatingCString: base) else { return nil }
-            return scanPathSpelling(physical)
+            return observedPathSpelling(physical)
         }
+    }
+
+    /// The kernel reports a name's stored bytes, and a folder made by a POSIX tool can store a
+    /// precomposed accent. URL paths decompose accents with Foundation's file-system rules, which
+    /// keep some characters such as U+212A, so spell the observation through URL as well.
+    private static func observedPathSpelling(_ physical: String) -> String {
+        URL(fileURLWithPath: scanPathSpelling(physical), isDirectory: true).path
     }
 
     private static func directoryPathAttributes(at path: String) -> (path: String?, pathUnavailable: Bool) {
@@ -209,6 +217,15 @@ public enum TraceFileIO {
     static func parentPath(of path: String) -> String? {
         guard path != "/", let slash = path.utf8.lastIndex(of: 0x2f) else { return nil }
         return slash == path.utf8.startIndex ? "/" : String(decoding: path.utf8[..<slash], as: UTF8.self)
+    }
+
+    /// Byte containment for paths spelled alike, such as URL-derived paths. "/" contains every path.
+    static func isPath(_ path: String, within base: String) -> Bool {
+        guard base != "/" else { return path.utf8.first == 0x2f }
+        let bytes = path.utf8
+        guard bytes.starts(with: base.utf8) else { return false }
+        let rest = bytes.dropFirst(base.utf8.count)
+        return rest.isEmpty || rest.first == 0x2f
     }
 
     static func comparisonKey(_ path: String, caseSensitive: Bool) -> String {

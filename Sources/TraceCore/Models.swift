@@ -1393,12 +1393,14 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
         let canonical = TraceFileIO.resolvedPath(discoveryPath, checkingRegularLeaf: true,
             beforeResolvingAncestorForTesting: beforeResolvingAncestorForTesting)
         let parent = TraceFileIO.parentPath(of: discoveryPath).flatMap(TraceFileIO.observedDirectoryPath)
+        // A parent inside the root's folder, as configured or as observed now, gives the parent
+        // walk its evidence. Only a listing that reaches outside both records the root itself.
         let rootPath = root.standardized.path
-        let rootSpelling = TraceFileIO.scanPathSpelling(rootPath)
         let observedRoot = parent.flatMap { physicalParent -> String? in
-            guard rootSpelling != "/", !physicalParent.utf8.elementsEqual(rootSpelling.utf8),
-                  !physicalParent.utf8.starts(with: (rootSpelling + "/").utf8) else { return nil }
-            return TraceFileIO.observedDirectoryPath(rootPath)
+            guard !TraceFileIO.isPath(physicalParent, within: TraceFileIO.scanPathSpelling(rootPath)),
+                  let physicalRoot = TraceFileIO.observedDirectoryPath(rootPath),
+                  !TraceFileIO.isPath(physicalParent, within: physicalRoot) else { return nil }
+            return physicalRoot
         }
         self.init(agent: agent, root: root, canonicalPath: canonical, format: format,
             discoveryPath: discoveryPath, listedParentPath: parent, observedRootPath: observedRoot)

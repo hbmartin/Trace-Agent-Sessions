@@ -1256,21 +1256,22 @@ public actor IndexCoordinator {
                 // The listed parent was resolved during discovery. A fresh lookup could follow
                 // a different alias, and the canonical file path could point at a link's target.
                 // Every tracked root is at or below the scanned root, and a folder already walked
-                // had each match on its chain removed, so a walk stops at either one.
-                var previousParent: String?
+                // had each match on its chain removed, so a walk stops at either one. Both caches
+                // only save work, so each starts over when full: a repeated walk finds no match.
+                let cacheLimit = 256
+                var processedParents: Set<String> = []
                 var visitedKeys: [Bool: Set<String>] = [:]
-                let visitedKeyLimit = 256
                 func recordListedParent(_ path: String) {
-                    guard previousParent != path else { return }
-                    previousParent = path
+                    if processedParents.count >= cacheLimit { processedParents.removeAll(keepingCapacity: true) }
+                    guard processedParents.insert(path).inserted else { return }
                     for caseSensitive in [true, false] {
                         guard pendingRoots[caseSensitive] != nil, let shortest = shortestKeyLengths[caseSensitive] else { continue }
                         var key = matchKey(path, caseSensitive: caseSensitive)
                         while key.utf8.count >= shortest {
-                            if visitedKeys[caseSensitive]?.contains(key) == true { break }
-                            if (visitedKeys[caseSensitive]?.count ?? 0) < visitedKeyLimit {
-                                visitedKeys[caseSensitive, default: []].insert(key)
+                            if visitedKeys[caseSensitive, default: []].count >= cacheLimit {
+                                visitedKeys[caseSensitive]?.removeAll(keepingCapacity: true)
                             }
+                            guard visitedKeys[caseSensitive, default: []].insert(key).inserted else { break }
                             if let matches = pendingRoots[caseSensitive]?.removeValue(forKey: key) {
                                 credit(matches, caseSensitive: caseSensitive)
                                 if pendingRoots[caseSensitive] == nil { break }
@@ -1282,18 +1283,18 @@ public actor IndexCoordinator {
                 }
 
                 // A legacy entry listed through a link can observe its declared root separately.
-                // Compare the observed physical path with the captured scanner path. A lexical
-                // descendant can have been enumerated through an alias installed during the pass.
-                let scannerSpelling = TraceFileIO.scanPathSpelling(context.scanPath.path)
+                // Match that physical observation to the captured scanner path under the walk's
+                // rule, since the two can differ in case or accent spelling. A lexical descendant
+                // can have been enumerated through an alias installed during the pass.
                 let scannerCaseSensitive = context.scanPath.isCaseSensitive
-                let scannerKey = matchKey(scannerSpelling, caseSensitive: scannerCaseSensitive)
+                let scannerKey = matchKey(context.scanPath.path, caseSensitive: scannerCaseSensitive)
                 for file in result.files {
                     if pendingRoots.isEmpty { return scannerObserved }
                     try Task.checkCancellation()
                     guard file.agent == root.agent else { continue }
                     if let parent = file.listedParentPath { recordListedParent(parent) }
                     if !scannerObserved, let observed = file.observedRootPath,
-                       observed.utf8.elementsEqual(scannerSpelling.utf8),
+                       matchKey(observed, caseSensitive: scannerCaseSensitive) == scannerKey,
                        let matches = pendingRoots[scannerCaseSensitive]?.removeValue(forKey: scannerKey) {
                         credit(matches, caseSensitive: scannerCaseSensitive)
                     }

@@ -13816,6 +13816,124 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertTrue(keepsBackoff, "matching continues after the ancestor cache fills")
     }
 
+    /// Create a folder through mkdir with the name's own bytes. FileManager and URL would store
+    /// a decomposed accent, while POSIX tools and other runtimes can store a precomposed one.
+    private func makeDirectory(in parent: URL, storedName name: String) throws -> URL {
+        guard (parent.path + "/" + name).withCString({ mkdir($0, 0o755) }) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        let listed = try FileManager.default.contentsOfDirectory(atPath: parent.path)
+        guard listed.contains(where: { $0.utf8.elementsEqual(name.utf8) }) else {
+            throw XCTSkip("The filesystem does not keep the folder name's bytes")
+        }
+        return parent.appendingPathComponent(name)
+    }
+
+    func testObservedDirectoryPathMatchesCanonicalSpellingForPrecomposedName() throws {
+        let workspace = try directory()
+        let folder = try makeDirectory(in: workspace, storedName: "Caf\u{E9}")
+        let canonical = TraceFileIO.canonicalPath(folder.path).path
+        let observed = try XCTUnwrap(TraceFileIO.observedDirectoryPath(folder.path), "folder observed")
+        XCTAssertTrue(observed.utf8.elementsEqual(canonical.utf8),
+            "observed bytes \(Array(observed.utf8.suffix(3))) match canonical bytes \(Array(canonical.utf8.suffix(3)))")
+
+        let entry = folder.appendingPathComponent("entry.jsonl")
+        try Data(line(1).utf8).write(to: entry)
+        var parentObservation = TraceFileIO.ListingParentObservation()
+        let builtIn = DiscoveredSourceFile(agent: .claudeCode, root: workspace, url: entry, format: .claudeJSONL,
+            capturedRegularNonLink: true, parentObservation: &parentObservation)
+        XCTAssertEqual(builtIn.listedParentPath, canonical, "built-in entry's listed parent")
+        XCTAssertFalse(builtIn.allocatesDiscoveryStorageForTesting, "built-in entry in its canonical folder stores nothing")
+
+        let publicEntry = DiscoveredSourceFile(agent: .claudeCode, root: folder, url: entry, format: .claudeJSONL)
+        XCTAssertNil(publicEntry.observedRootPath, "an entry listed inside its root observes no root")
+        XCTAssertFalse(publicEntry.allocatesDiscoveryStorageForTesting, "public entry inside its root stores nothing")
+    }
+
+    func testLegacyListingCreditsRootObservedUnderAnotherSpelling() async throws {
+        // A legacy listing through an in-root folder link observes its root as stored on disk.
+        // The captured root can be spelled differently: URL paths decompose accents, and a root
+        // missing when the pass mapped it keeps its configured case. Both name the same folder.
+        let probe = try directory()
+        let caseInsensitive = try probe.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            .volumeSupportsCaseSensitiveNames == false
+        var variants = [(label: "precomposed accent", configured: "Caf\u{E9}", stored: "Caf\u{E9}")]
+        if caseInsensitive { variants.append((label: "letter case", configured: "root", stored: "Root")) }
+        _ = try makeDirectory(in: probe, storedName: "Caf\u{E9}")
+
+        for variant in variants {
+            let manager = FileManager.default
+            let parent = try directory()
+            let enclosing = parent.appendingPathComponent("Ext/Outer")
+            let root = enclosing.appendingPathComponent(variant.configured)
+            let external = parent.appendingPathComponent("External")
+            try manager.createDirectory(at: enclosing.deletingLastPathComponent(), withIntermediateDirectories: false)
+            try manager.createDirectory(at: external, withIntermediateDirectories: false)
+            try Data(line(1).utf8).write(to: external.appendingPathComponent("a.jsonl"))
+            let scannedRoot = SourceRoot(agent: .claudeCode, url: root, isDefault: false)
+            let calls = OSAllocatedUnfairLock(initialState: 0)
+            let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [scannedRoot]), listing: {
+                guard calls.withLock({ count in count += 1; return count }) == 1 else { return [] }
+                let manager = FileManager.default
+                try manager.createDirectory(at: enclosing, withIntermediateDirectories: false)
+                guard (enclosing.path + "/" + variant.stored).withCString({ mkdir($0, 0o755) }) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                try manager.createSymbolicLink(at: root.appendingPathComponent("proj"), withDestinationURL: external)
+                let file = DiscoveredSourceFile(agent: .claudeCode, root: root,
+                    url: root.appendingPathComponent("proj/a.jsonl"), format: .claudeJSONL)
+                XCTAssertNotNil(file.observedRootPath, "listing observed the root, \(variant.label)")
+                try manager.removeItem(at: enclosing)
+                return [file]
+            })
+            let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
+                target: enclosing.appendingPathComponent("missing.jsonl"), after: [source, GeminiSource(root: enclosing)])
+            XCTAssertEqual(calls.withLock { $0 }, 1, "listed once, \(variant.label)")
+            XCTAssertTrue(NestedDirectoryStatus.observe(enclosing.path).isAbsent, "enclosing root absent, \(variant.label)")
+            XCTAssertTrue(keepsBackoff, "the observed root disputes the enclosing root's absence, \(variant.label)")
+        }
+    }
+
+    func testPublicEntryUnderSymlinkedRootStoresNoRootObservation() throws {
+        // A root configured through a link, such as a dotfiles folder, lists entries in the link's
+        // target. They are inside the root's physical folder, where the parent walk credits it.
+        let manager = FileManager.default
+        let workspace = try directory()
+        let target = workspace.appendingPathComponent("Dotfiles/claude")
+        try manager.createDirectory(at: target, withIntermediateDirectories: true)
+        try Data(line(1).utf8).write(to: target.appendingPathComponent("a.jsonl"))
+        let alias = workspace.appendingPathComponent("claude")
+        try manager.createSymbolicLink(at: alias, withDestinationURL: target)
+
+        let file = DiscoveredSourceFile(agent: .claudeCode, root: alias,
+            url: alias.appendingPathComponent("a.jsonl"), format: .claudeJSONL)
+        XCTAssertEqual(file.listedParentPath, TraceFileIO.canonicalPath(target.path).path, "listed in the link's target")
+        XCTAssertNil(file.observedRootPath, "the listed parent is inside the root's physical folder")
+        XCTAssertFalse(file.allocatesDiscoveryStorageForTesting, "an entry inside a linked root stores nothing")
+    }
+
+    func testBuiltInArrayDiscoveryDoesNotFollowFolderLinks() throws {
+        // Built-in enumeration does not descend into folder links, so every entry it lists has a
+        // parent under the root, and the coordinator's parent walk credits the root from it.
+        // If enumeration ever follows folder links, array discovery also needs the root's
+        // preflight observation, which `discoverFiles` does not return.
+        let manager = FileManager.default
+        let workspace = try directory()
+        let root = workspace.appendingPathComponent("Root")
+        let local = root.appendingPathComponent("local")
+        let external = workspace.appendingPathComponent("External")
+        try manager.createDirectory(at: local, withIntermediateDirectories: true)
+        try manager.createDirectory(at: external, withIntermediateDirectories: false)
+        try Data(line(1).utf8).write(to: local.appendingPathComponent("present.jsonl"))
+        try Data(line(1).utf8).write(to: external.appendingPathComponent("a.jsonl"))
+        try manager.createSymbolicLink(at: root.appendingPathComponent("proj"), withDestinationURL: external)
+
+        let files = try ClaudeCodeSource(sourceRoots: [SourceRoot(agent: .claudeCode, url: root, isDefault: false)]).discover()
+        XCTAssertEqual(files.map { URL(fileURLWithPath: $0.discoveryPath).lastPathComponent }, ["present.jsonl"],
+            "only the file under the root is listed")
+        XCTAssertEqual(files.first?.listedParentPath, TraceFileIO.canonicalPath(local.path).path, "listed under the root")
+    }
+
     func testDiscoveryScopeMatcherUsesFilesystemComponentBoundaries() {
         func path(_ value: String, caseSensitive: Bool = true) -> TraceFileIO.CanonicalPath {
             .init(path: value, comparisonKey: TraceFileIO.comparisonKey(value, caseSensitive: caseSensitive),
