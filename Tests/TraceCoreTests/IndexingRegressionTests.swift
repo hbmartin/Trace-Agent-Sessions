@@ -13634,12 +13634,32 @@ final class IndexingRegressionTests: XCTestCase {
     }
 
     func testTransientAncestorLinkDoesNotCreditAbsentEnclosingRoot() async throws {
+        try await assertTransientAncestorLinkDoesNotCreditAbsentEnclosingRoot(
+            in: directory(), bridgeName: "Bridge", replacementName: "Replacement")
+
+        // HFS+ can distinguish names that Foundation's case folding joins. Run the
+        // same retry scenario on a volume offering those semantics.
+        let probe = try directory()
+        guard try probe.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            .volumeSupportsCaseSensitiveNames == false else { return }
+        let bridgeName = "Straße", replacementName = "STRASSE"
+        try FileManager.default.createDirectory(at: probe.appendingPathComponent(replacementName),
+            withIntermediateDirectories: false)
+        guard !FileManager.default.fileExists(atPath: probe.appendingPathComponent(bridgeName).path) else { return }
+        XCTAssertEqual(TraceFileIO.comparisonKey(bridgeName, caseSensitive: false),
+            TraceFileIO.comparisonKey(replacementName, caseSensitive: false))
+        try await assertTransientAncestorLinkDoesNotCreditAbsentEnclosingRoot(
+            in: directory(), bridgeName: bridgeName, replacementName: replacementName)
+    }
+
+    private func assertTransientAncestorLinkDoesNotCreditAbsentEnclosingRoot(
+        in parent: URL, bridgeName: String, replacementName: String
+    ) async throws {
         let manager = FileManager.default
-        let parent = try directory()
-        let bridge = parent.appendingPathComponent("Bridge")
+        let bridge = parent.appendingPathComponent(bridgeName)
         let enclosing = bridge.appendingPathComponent("Outer")
         let scanner = enclosing.appendingPathComponent("Root")
-        let replacement = parent.appendingPathComponent("Replacement")
+        let replacement = parent.appendingPathComponent(replacementName)
         let replacementRoot = replacement.appendingPathComponent("Outer/Root")
         let external = parent.appendingPathComponent("External")
         try manager.createDirectory(at: replacementRoot, withIntermediateDirectories: true)
@@ -13656,6 +13676,7 @@ final class IndexingRegressionTests: XCTestCase {
             let file = DiscoveredSourceFile(agent: .claudeCode, root: scanner,
                 url: scanner.appendingPathComponent("proj/a.jsonl"), format: .claudeJSONL)
             XCTAssertEqual(file.listedParentPath, TraceFileIO.canonicalPath(external.path).path)
+            XCTAssertEqual(file.observedRootPath, TraceFileIO.canonicalPath(replacementRoot.path).path)
             try FileManager.default.removeItem(at: bridge)
             return [file]
         })
@@ -13816,6 +13837,47 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertTrue(keepsBackoff, "matching continues after the ancestor cache fills")
     }
 
+    func testListedRetryParentCacheReusesEveryParentAtCapacity() {
+        var cache = ListedRetryDirectoryCache()
+        let parents = (0..<256).map { "/root/parent\($0)" }
+        for path in parents { XCTAssertTrue(cache.shouldWalkParent(path), path) }
+        for path in parents + parents { XCTAssertFalse(cache.shouldWalkParent(path), path) }
+        XCTAssertTrue(cache.shouldWalkParent("/root/new"), "a miss still gets a walk")
+        XCTAssertFalse(cache.shouldWalkParent("/root/new"), "the new parent is cached")
+    }
+
+    func testListedRetryAncestorCacheKeepsSharedKeysAtCapacity() {
+        var cache = ListedRetryDirectoryCache()
+        let sharedPath = "/root" + String(repeating: "/a", count: 255)
+        let shortest = "/root/b".utf8.count
+        var checks = 0
+        for index in 0..<1_000 {
+            var current: String? = sharedPath + "/leaf\(index)"
+            while let key = current, key.utf8.count >= shortest {
+                checks += 1
+                guard cache.shouldVisitAncestor(key, caseSensitive: false) else { break }
+                current = TraceFileIO.parentPath(of: key)
+            }
+        }
+        XCTAssertLessThanOrEqual(checks, 2_254)
+        XCTAssertTrue(cache.shouldVisitAncestor(sharedPath, caseSensitive: true), "case rules have separate caches")
+    }
+
+    func testDirectoryObservationRejectsSymlinksAlongProofPath() throws {
+        let manager = FileManager.default
+        let workspace = try directory()
+        let target = workspace.appendingPathComponent("Target")
+        let child = target.appendingPathComponent("Child")
+        let alias = workspace.appendingPathComponent("Link")
+        try manager.createDirectory(at: child, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: target)
+        let direct = TraceFileIO.scanPathSpelling(child.path)
+        XCTAssertNotNil(TraceFileIO.observedDirectoryPhysicalPath(direct, rejectingSymlinks: true))
+        XCTAssertNotNil(TraceFileIO.observedDirectoryPhysicalPath(alias.appendingPathComponent("Child").path))
+        XCTAssertNil(TraceFileIO.observedDirectoryPhysicalPath(alias.path, rejectingSymlinks: true))
+        XCTAssertNil(TraceFileIO.observedDirectoryPhysicalPath(alias.appendingPathComponent("Child").path, rejectingSymlinks: true))
+    }
+
     /// Create a folder through mkdir with the name's own bytes. FileManager and URL would store
     /// a decomposed accent, while POSIX tools and other runtimes can store a precomposed one.
     private func makeDirectory(in parent: URL, storedName name: String) throws -> URL {
@@ -13850,48 +13912,58 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertFalse(publicEntry.allocatesDiscoveryStorageForTesting, "public entry inside its root stores nothing")
     }
 
-    func testLegacyListingCreditsRootObservedUnderAnotherSpelling() async throws {
-        // A legacy listing through an in-root folder link observes its root as stored on disk.
-        // The captured root can be spelled differently: URL paths decompose accents, and a root
-        // missing when the pass mapped it keeps its configured case. Both name the same folder.
+    func testLegacyListingCreditsRootWithStoredPrecomposedAccent() async throws {
         let probe = try directory()
-        let caseInsensitive = try probe.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
-            .volumeSupportsCaseSensitiveNames == false
-        var variants = [(label: "precomposed accent", configured: "Caf\u{E9}", stored: "Caf\u{E9}")]
-        if caseInsensitive { variants.append((label: "letter case", configured: "root", stored: "Root")) }
         _ = try makeDirectory(in: probe, storedName: "Caf\u{E9}")
+        try await assertLegacyListingCreditsRoot(in: probe, configured: "Caf\u{E9}", stored: "Caf\u{E9}")
+    }
 
-        for variant in variants {
+    func testLegacyListingCreditsRootWithDifferentLetterCase() async throws {
+        let parent = try directory()
+        guard try parent.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            .volumeSupportsCaseSensitiveNames == false else { throw XCTSkip("Requires a case-insensitive volume") }
+        try await assertLegacyListingCreditsRoot(in: parent, configured: "root", stored: "Root")
+    }
+
+    private func assertLegacyListingCreditsRoot(in parent: URL, configured: String, stored: String) async throws {
+        // A legacy listing outside the physical root observes the root before it disappears.
+        // Both spellings must reach that same directory while it is still present.
+        let manager = FileManager.default
+        let enclosing = parent.appendingPathComponent("Ext/Outer")
+        let root = enclosing.appendingPathComponent(configured)
+        let external = parent.appendingPathComponent("External")
+        try manager.createDirectory(at: enclosing.deletingLastPathComponent(), withIntermediateDirectories: false)
+        try manager.createDirectory(at: external, withIntermediateDirectories: false)
+        try Data(line(1).utf8).write(to: external.appendingPathComponent("a.jsonl"))
+        let scannedRoot = SourceRoot(agent: .claudeCode, url: root, isDefault: false)
+        let scanSpelling = TraceFileIO.scanPathSpelling(scannedRoot.scanPath.path)
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [scannedRoot]), listing: {
+            guard calls.withLock({ count in count += 1; return count }) == 1 else { return [] }
             let manager = FileManager.default
-            let parent = try directory()
-            let enclosing = parent.appendingPathComponent("Ext/Outer")
-            let root = enclosing.appendingPathComponent(variant.configured)
-            let external = parent.appendingPathComponent("External")
-            try manager.createDirectory(at: enclosing.deletingLastPathComponent(), withIntermediateDirectories: false)
-            try manager.createDirectory(at: external, withIntermediateDirectories: false)
-            try Data(line(1).utf8).write(to: external.appendingPathComponent("a.jsonl"))
-            let scannedRoot = SourceRoot(agent: .claudeCode, url: root, isDefault: false)
-            let calls = OSAllocatedUnfairLock(initialState: 0)
-            let source = WholeDiscoveryFallbackSource(base: .init(sourceRoots: [scannedRoot]), listing: {
-                guard calls.withLock({ count in count += 1; return count }) == 1 else { return [] }
-                let manager = FileManager.default
-                try manager.createDirectory(at: enclosing, withIntermediateDirectories: false)
-                guard (enclosing.path + "/" + variant.stored).withCString({ mkdir($0, 0o755) }) == 0 else {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                }
-                try manager.createSymbolicLink(at: root.appendingPathComponent("proj"), withDestinationURL: external)
-                let file = DiscoveredSourceFile(agent: .claudeCode, root: root,
-                    url: root.appendingPathComponent("proj/a.jsonl"), format: .claudeJSONL)
-                XCTAssertNotNil(file.observedRootPath, "listing observed the root, \(variant.label)")
-                try manager.removeItem(at: enclosing)
-                return [file]
-            })
-            let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
-                target: enclosing.appendingPathComponent("missing.jsonl"), after: [source, GeminiSource(root: enclosing)])
-            XCTAssertEqual(calls.withLock { $0 }, 1, "listed once, \(variant.label)")
-            XCTAssertTrue(NestedDirectoryStatus.observe(enclosing.path).isAbsent, "enclosing root absent, \(variant.label)")
-            XCTAssertTrue(keepsBackoff, "the observed root disputes the enclosing root's absence, \(variant.label)")
-        }
+            try manager.createDirectory(at: enclosing, withIntermediateDirectories: false)
+            guard (enclosing.path + "/" + stored).withCString({ mkdir($0, 0o755) }) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            try manager.createSymbolicLink(at: root.appendingPathComponent("proj"), withDestinationURL: external)
+            let file = DiscoveredSourceFile(agent: .claudeCode, root: root,
+                url: root.appendingPathComponent("proj/a.jsonl"), format: .claudeJSONL)
+            let physicalPath = try XCTUnwrap(TraceFileIO.observedDirectoryPhysicalPath(root.path))
+            XCTAssertFalse(physicalPath.utf8.elementsEqual(scanSpelling.utf8), "fixture must exercise alternate spelling")
+            try manager.removeItem(at: enclosing)
+
+            let context = try XCTUnwrap(DiscoveredSourceFile.ListingRootContext.current)
+            XCTAssertTrue(file.observedListingRoot(at: scanSpelling, in: context))
+            XCTAssertFalse(file.observedListingRoot(at: scanSpelling, in: nil))
+            let laterContext = DiscoveredSourceFile.ListingRootContext(agent: .claudeCode, scanPath: scannedRoot.scanPath)
+            XCTAssertFalse(file.observedListingRoot(at: scanSpelling, in: laterContext))
+            return [file]
+        })
+        let keepsBackoff = try await retryLinkKeepsBackoff(parent: parent,
+            target: enclosing.appendingPathComponent("missing.jsonl"), after: [source, GeminiSource(root: enclosing)])
+        XCTAssertEqual(calls.withLock { $0 }, 1, "listed once")
+        XCTAssertTrue(NestedDirectoryStatus.observe(enclosing.path).isAbsent, "enclosing root absent")
+        XCTAssertTrue(keepsBackoff, "the observed root disputes the enclosing root's absence")
     }
 
     func testPublicEntryUnderSymlinkedRootStoresNoRootObservation() throws {

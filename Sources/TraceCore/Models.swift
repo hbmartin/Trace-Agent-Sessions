@@ -1340,6 +1340,36 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
     // The entry was listed in its canonical path's folder, so that path gives the listed parent.
     private var useCanonicalLeafParent = false
 
+    final class ListingRootContext: Sendable {
+        @TaskLocal static var current: ListingRootContext?
+
+        private let agent: AgentKind
+        private let scanSpelling: String
+        private let comparisonKey: String
+        private let isCaseSensitive: Bool
+
+        init(agent: AgentKind, scanPath: TraceFileIO.CanonicalPath) {
+            self.agent = agent
+            scanSpelling = TraceFileIO.scanPathSpelling(scanPath.path)
+            isCaseSensitive = scanPath.isCaseSensitive
+            comparisonKey = TraceFileIO.comparisonKey(scanSpelling, caseSensitive: isCaseSensitive)
+        }
+
+        fileprivate func confirmsAlternateSpelling(_ physicalPath: String, agent: AgentKind) -> Bool {
+            guard self.agent == agent, !physicalPath.utf8.elementsEqual(scanSpelling.utf8),
+                  TraceFileIO.comparisonKey(physicalPath, caseSensitive: isCaseSensitive) == comparisonKey,
+                  let scanned = TraceFileIO.observedDirectoryPhysicalPath(scanSpelling, rejectingSymlinks: true)
+            else { return false }
+            return scanned.utf8.elementsEqual(physicalPath.utf8)
+        }
+    }
+
+    struct ListingRootObservation: Sendable {
+        let physicalPath: String
+        let path: String
+        let confirmedContext: ListingRootContext?
+    }
+
     // Entries listed in their canonical path's folder need no extra allocation. Other
     // observations are boxed with a separate value for the larger discovery failure.
     private final class FailureStorage: Sendable {
@@ -1348,12 +1378,12 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
     }
     private final class DiscoveryStorage: Sendable {
         let listedParentPath: String?
-        let observedRootPath: String?
+        let observedRoot: ListingRootObservation?
         let failure: FailureStorage?
 
-        init(listedParentPath: String?, observedRootPath: String?, failure: DiscoveryFailure?) {
+        init(listedParentPath: String?, observedRoot: ListingRootObservation?, failure: DiscoveryFailure?) {
             self.listedParentPath = listedParentPath
-            self.observedRootPath = observedRootPath
+            self.observedRoot = observedRoot
             self.failure = failure.map(FailureStorage.init)
         }
     }
@@ -1367,7 +1397,13 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
     }
 
     /// A legacy listing outside its declared root's physical tree can observe the root directly.
-    var observedRootPath: String? { discoveryStorage?.observedRootPath }
+    var observedRootPath: String? { discoveryStorage?.observedRoot?.path }
+
+    func observedListingRoot(at scanSpelling: String, in context: ListingRootContext?) -> Bool {
+        guard let observation = discoveryStorage?.observedRoot else { return false }
+        return observation.physicalPath.utf8.elementsEqual(scanSpelling.utf8)
+            || (context != nil && observation.confirmedContext === context)
+    }
 
     var allocatesDiscoveryStorageForTesting: Bool { discoveryStorage != nil }
 
@@ -1375,9 +1411,9 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
         get { discoveryStorage?.failure?.value }
         set {
             let parent = discoveryStorage?.listedParentPath
-            let root = observedRootPath
+            let root = discoveryStorage?.observedRoot
             discoveryStorage = parent != nil || root != nil || newValue != nil
-                ? DiscoveryStorage(listedParentPath: parent, observedRootPath: root, failure: newValue) : nil
+                ? DiscoveryStorage(listedParentPath: parent, observedRoot: root, failure: newValue) : nil
         }
     }
 
@@ -1396,14 +1432,20 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
         // A parent inside the root's folder, as configured or as observed now, gives the parent
         // walk its evidence. Only a listing that reaches outside both records the root itself.
         let rootPath = root.standardized.path
-        let observedRoot = parent.flatMap { physicalParent -> String? in
+        let observedRoot = parent.flatMap { physicalParent -> ListingRootObservation? in
             guard !TraceFileIO.isPath(physicalParent, within: TraceFileIO.scanPathSpelling(rootPath)),
-                  let physicalRoot = TraceFileIO.observedDirectoryPath(rootPath),
-                  !TraceFileIO.isPath(physicalParent, within: physicalRoot) else { return nil }
-            return physicalRoot
+                  let physicalRoot = TraceFileIO.observedDirectoryPhysicalPath(rootPath) else { return nil }
+            let rootSpelling = TraceFileIO.observedPathSpelling(physicalRoot)
+            guard !TraceFileIO.isPath(physicalParent, within: rootSpelling) else { return nil }
+            // A case fold can join names that refer to different directories. Verify the
+            // captured scanner spelling while the listing exists, without following a retarget.
+            let confirmedContext = ListingRootContext.current.flatMap { context in
+                context.confirmsAlternateSpelling(physicalRoot, agent: agent) ? context : nil
+            }
+            return .init(physicalPath: physicalRoot, path: rootSpelling, confirmedContext: confirmedContext)
         }
         self.init(agent: agent, root: root, canonicalPath: canonical, format: format,
-            discoveryPath: discoveryPath, listedParentPath: parent, observedRootPath: observedRoot)
+            discoveryPath: discoveryPath, listedParentPath: parent, observedRoot: observedRoot)
     }
 
     init(agent: AgentKind, root: URL, url: URL, format: SourceFormat, capturedRegularNonLink: Bool,
@@ -1427,7 +1469,7 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
     }
 
     init(agent: AgentKind, root: URL, canonicalPath: TraceFileIO.CanonicalPath, format: SourceFormat,
-         discoveryPath: String? = nil, listedParentPath: String? = nil, observedRootPath: String? = nil,
+         discoveryPath: String? = nil, listedParentPath: String? = nil, observedRoot: ListingRootObservation? = nil,
          discoveryFailure: DiscoveryFailure? = nil) {
         self.discoveryPath = discoveryPath ?? canonicalPath.path
         self.agent = agent
@@ -1439,8 +1481,8 @@ public struct DiscoveredSourceFile: Hashable, Sendable {
             useCanonicalLeafParent = listedParentPath.utf8.elementsEqual(canonicalParent.utf8)
         }
         let storedParent = useCanonicalLeafParent ? nil : listedParentPath
-        if storedParent != nil || observedRootPath != nil || discoveryFailure != nil {
-            discoveryStorage = DiscoveryStorage(listedParentPath: storedParent, observedRootPath: observedRootPath,
+        if storedParent != nil || observedRoot != nil || discoveryFailure != nil {
+            discoveryStorage = DiscoveryStorage(listedParentPath: storedParent, observedRoot: observedRoot,
                 failure: discoveryFailure)
         }
     }

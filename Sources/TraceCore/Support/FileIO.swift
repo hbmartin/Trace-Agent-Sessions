@@ -136,11 +136,20 @@ public enum TraceFileIO {
     /// reported paths already account for firmlinks, including names reached through the Data volume.
     /// The result is spelled like canonical paths, so byte comparisons with them hold.
     static func observedDirectoryPath(_ path: String) -> String? {
-        let attributes = directoryPathAttributes(at: path)
-        if let physical = attributes.path { return observedPathSpelling(physical) }
-        guard attributes.pathUnavailable else { return nil }
+        observedDirectoryPhysicalPath(path).map(observedPathSpelling)
+    }
 
-        let descriptor = open(path, O_SEARCH | O_CLOEXEC)
+    /// Keep kernel name bytes for identity checks, apart from the stable macOS alias spelling.
+    static func observedDirectoryPhysicalPath(_ path: String, rejectingSymlinks: Bool = false) -> String? {
+        if !rejectingSymlinks {
+            let attributes = directoryPathAttributes(at: path)
+            if let physical = attributes.path { return scanPathSpelling(physical) }
+            guard attributes.pathUnavailable else { return nil }
+        }
+
+        let lookupPath = rejectingSymlinks ? expandedPrivateAlias(path) : path
+        let flags = O_SEARCH | O_CLOEXEC | (rejectingSymlinks ? O_NOFOLLOW_ANY : 0)
+        let descriptor = open(lookupPath, flags)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
         var status = stat()
@@ -149,15 +158,15 @@ public enum TraceFileIO {
             buffer.initialize(repeating: 0)
             guard let base = buffer.baseAddress, fcntl(descriptor, F_GETPATH, base) == 0,
                   base.pointee == 0x2f, let physical = String(validatingCString: base) else { return nil }
-            return observedPathSpelling(physical)
+            return scanPathSpelling(physical)
         }
     }
 
     /// The kernel reports a name's stored bytes, and a folder made by a POSIX tool can store a
     /// precomposed accent. URL paths decompose accents with Foundation's file-system rules, which
     /// keep some characters such as U+212A, so spell the observation through URL as well.
-    private static func observedPathSpelling(_ physical: String) -> String {
-        URL(fileURLWithPath: scanPathSpelling(physical), isDirectory: true).path
+    static func observedPathSpelling(_ physical: String) -> String {
+        URL(fileURLWithPath: physical, isDirectory: true).path
     }
 
     private static func directoryPathAttributes(at path: String) -> (path: String?, pathUnavailable: Bool) {
@@ -212,6 +221,11 @@ public enum TraceFileIO {
         defer { free(resolved) }
         return String(cString: resolved) == "/private/" + name
     })
+
+    private static func expandedPrivateAlias(_ path: String) -> String {
+        let name = String(decoding: path.utf8.dropFirst().prefix { $0 != 0x2f }, as: UTF8.self)
+        return privateTopLevelAliases.contains(name) ? "/private" + path : path
+    }
 
     /// Walk paths at slash bytes. A slash and a following combining mark can share a Swift Character.
     static func parentPath(of path: String) -> String? {
