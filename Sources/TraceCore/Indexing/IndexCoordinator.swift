@@ -1216,7 +1216,8 @@ public actor IndexCoordinator {
 
             func recordListedRetryDirectories(
                 _ result: DiscoveryResult, root: SourceRoot, context: SourceRootPathContext,
-                scannerAlreadyObserved: Bool, directlyObservedIDs: Set<String>
+                listingRootContext: DiscoveredSourceFile.ListingRootContext?, scannerAlreadyObserved: Bool,
+                directlyObservedIDs: Set<String>
             ) throws -> Bool {
                 // Keys use the scan-path spelling, so a listed parent spelled through /private still matches.
                 func matchKey(_ path: String, caseSensitive: Bool) -> String {
@@ -1256,22 +1257,15 @@ public actor IndexCoordinator {
                 // The listed parent was resolved during discovery. A fresh lookup could follow
                 // a different alias, and the canonical file path could point at a link's target.
                 // Every tracked root is at or below the scanned root, and a folder already walked
-                // had each match on its chain removed, so a walk stops at either one. Both caches
-                // only save work, so each starts over when full: a repeated walk finds no match.
-                let cacheLimit = 256
-                var processedParents: Set<String> = []
-                var visitedKeys: [Bool: Set<String>] = [:]
+                // had each match on its chain removed, so a walk stops at either one.
+                var cache = ListedRetryDirectoryCache()
                 func recordListedParent(_ path: String) {
-                    if processedParents.count >= cacheLimit { processedParents.removeAll(keepingCapacity: true) }
-                    guard processedParents.insert(path).inserted else { return }
+                    guard cache.shouldWalkParent(path) else { return }
                     for caseSensitive in [true, false] {
                         guard pendingRoots[caseSensitive] != nil, let shortest = shortestKeyLengths[caseSensitive] else { continue }
                         var key = matchKey(path, caseSensitive: caseSensitive)
                         while key.utf8.count >= shortest {
-                            if visitedKeys[caseSensitive, default: []].count >= cacheLimit {
-                                visitedKeys[caseSensitive]?.removeAll(keepingCapacity: true)
-                            }
-                            guard visitedKeys[caseSensitive, default: []].insert(key).inserted else { break }
+                            guard cache.shouldVisitAncestor(key, caseSensitive: caseSensitive) else { break }
                             if let matches = pendingRoots[caseSensitive]?.removeValue(forKey: key) {
                                 credit(matches, caseSensitive: caseSensitive)
                                 if pendingRoots[caseSensitive] == nil { break }
@@ -1283,20 +1277,21 @@ public actor IndexCoordinator {
                 }
 
                 // A legacy entry listed through a link can observe its declared root separately.
-                // Match that physical observation to the captured scanner path under the walk's
-                // rule, since the two can differ in case or accent spelling. A lexical descendant
-                // can have been enumerated through an alias installed during the pass.
+                // Alternate spellings need proof from the listing, when the directory still exists.
                 let scannerCaseSensitive = context.scanPath.isCaseSensitive
+                let scannerSpelling = TraceFileIO.scanPathSpelling(context.scanPath.path)
                 let scannerKey = matchKey(context.scanPath.path, caseSensitive: scannerCaseSensitive)
                 for file in result.files {
                     if pendingRoots.isEmpty { return scannerObserved }
                     try Task.checkCancellation()
                     guard file.agent == root.agent else { continue }
                     if let parent = file.listedParentPath { recordListedParent(parent) }
-                    if !scannerObserved, let observed = file.observedRootPath,
-                       matchKey(observed, caseSensitive: scannerCaseSensitive) == scannerKey,
-                       let matches = pendingRoots[scannerCaseSensitive]?.removeValue(forKey: scannerKey) {
-                        credit(matches, caseSensitive: scannerCaseSensitive)
+                    if !scannerObserved, file.observedListingRoot(at: scannerSpelling, in: listingRootContext),
+                       var matches = pendingRoots[scannerCaseSensitive]?[scannerKey],
+                       let index = matches.firstIndex(where: { $0.id == root.id }) {
+                        let scanner = matches.remove(at: index)
+                        pendingRoots[scannerCaseSensitive]?[scannerKey] = matches.isEmpty ? nil : matches
+                        credit([scanner], caseSensitive: scannerCaseSensitive)
                     }
                 }
                 for link in result.rejectedFileLinks {
@@ -1334,14 +1329,17 @@ public actor IndexCoordinator {
                     if !rootWasPresent && !rootSeenDuringDiscovery { _ = recordCurrentRootPresence() }
                 }
                 let before = owners.map { $0.observe() }
+                let listingRootContext = rootWasPresent ? nil : DiscoveredSourceFile.ListingRootContext(
+                    agent: root.agent, scanPath: context.scanPath)
                 var result: DiscoveryResult
                 do {
-                    if !owners.isEmpty, let trackingSource = source as? any NestedRootTrackingSource {
-                        let scopeByID = Dictionary(uniqueKeysWithValues: owners.map { ($0.root.id, $0.scopeInAncestor) })
-                        result = try trackingSource.discoverResult(scopedTo: requestedPaths,
-                            tracking: .init(scannerID: root.id, directories: scopeByID))
-                    } else {
-                        result = try source.discoverResult(scopedTo: requestedPaths)
+                    result = try DiscoveredSourceFile.ListingRootContext.$current.withValue(listingRootContext) {
+                        if !owners.isEmpty, let trackingSource = source as? any NestedRootTrackingSource {
+                            let scopeByID = Dictionary(uniqueKeysWithValues: owners.map { ($0.root.id, $0.scopeInAncestor) })
+                            return try trackingSource.discoverResult(scopedTo: requestedPaths,
+                                tracking: .init(scannerID: root.id, directories: scopeByID))
+                        }
+                        return try source.discoverResult(scopedTo: requestedPaths)
                     }
                 } catch is CancellationError {
                     throw CancellationError()
@@ -1370,7 +1368,8 @@ public actor IndexCoordinator {
                         }
                     }
                     rootSeenDuringDiscovery = try recordListedRetryDirectories(result, root: root, context: context,
-                        scannerAlreadyObserved: rootWasPresent || rootSeenDuringDiscovery, directlyObservedIDs: directlyObservedIDs)
+                        listingRootContext: listingRootContext, scannerAlreadyObserved: rootWasPresent || rootSeenDuringDiscovery,
+                        directlyObservedIDs: directlyObservedIDs)
                 }
                 var projected: [String: [DiscoveryFailure]] = [:]
                 if !result.failures.isEmpty {
@@ -2690,6 +2689,29 @@ public actor IndexCoordinator {
         candidate.rootSelectionDepth > existing.rootSelectionDepth
             || (candidate.rootSelectionDepth == existing.rootSelectionDepth
                 && candidate.url.path < existing.url.path)
+    }
+}
+
+struct ListedRetryDirectoryCache {
+    private let limit = 256
+    private var parents: Set<String> = []
+    private var ancestors: [Bool: Set<String>] = [:]
+
+    mutating func shouldWalkParent(_ path: String) -> Bool {
+        if parents.count == limit {
+            guard !parents.contains(path) else { return false }
+            parents.removeAll(keepingCapacity: true)
+        }
+        return parents.insert(path).inserted
+    }
+
+    mutating func shouldVisitAncestor(_ key: String, caseSensitive: Bool) -> Bool {
+        if ancestors[caseSensitive, default: []].count < limit {
+            return ancestors[caseSensitive, default: []].insert(key).inserted
+        }
+        // Keep the shared ancestors from the first walks. Evicting partway up a new
+        // path can discard the keys that would stop all subsequent walks.
+        return ancestors[caseSensitive]?.contains(key) != true
     }
 }
 
