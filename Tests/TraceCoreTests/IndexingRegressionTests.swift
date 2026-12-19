@@ -2499,7 +2499,10 @@ final class IndexingRegressionTests: XCTestCase {
             await fixture.clock.advance(by: .seconds(delay) - .milliseconds(1))
             XCTAssertEqual(fixture.wholeScans(2), walks)
             XCTAssertTrue(fixture.published(2).isEmpty)
-            await fixture.clock.advance(by: .milliseconds(1) + .nanoseconds(1))
+            // Settle setup at the exact deadline. Advancing past it can let a
+            // finishing scan arm the next interval one tick before the clock stops.
+            await fixture.clock.advance(by: .milliseconds(1))
+            await fixture.evaluateDueWork()
             try await waitForCondition { fixture.wholeScans(2) == walks + 1 }
             await fixture.scheduler.waitUntilIdle()
             XCTAssertTrue(fixture.published(2).isEmpty)
