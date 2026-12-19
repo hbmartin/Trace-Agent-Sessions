@@ -7,7 +7,7 @@ import GRDB
 import os
 import SwiftUI
 import XCTest
-@testable import TraceCore
+@_spi(TraceApp) @testable import TraceCore
 
 #if DEBUG
 @MainActor

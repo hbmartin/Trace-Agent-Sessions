@@ -798,3 +798,13 @@ interruption preceded them. This includes rollback conflicts that retain evidenc
 and block export verification. Failures after initial verification are labeled
 `verification` or `preparation setup`. Read-only verification messages omit
 publication and synchronization states.
+
+## Scan and recovery contract
+
+A provider may enumerate a parent to answer a file request. Only the verified request scopes authorize removal. Admission uses the captured root mapping and provider identity. Equivalent warnings may collapse after every observation has contributed to protection. Link history is read before pruning and failed sites retain the last qualified targets. Unknown ownership can withhold external absence while a proven sibling deletion proceeds.
+
+One reader handles each provider and canonical target. Every accepting root and verified lexical alias shares the read outcome. A partial final line keeps its uncommitted suffix. Failed or incomplete reads withhold navigation at the affected paths. A failed external read also holds dependent stream work. An independent stream can advance through its own completed prefix.
+
+An unavailable nested owner adds a blocker. An examined whole root may replace its blocker list. A later availability check cannot supply a missed directory walk. Only a qualifying cleanup can complete the matching durable root token. A narrow refresh can commit bytes while that token remains pending. A concurrently changed source stays indexed for fresh observation. An old generation cannot delete from its replacement.
+
+The checkpoint probe remains in `IndexScheduler.swift`. The ingress preparer recognizes the mailbox in both the historical `TraceModel.swift` and current `IndexingService.swift` layouts. The current driver imports the app-only TraceCore routing interface, so it measures the same classification and reservation work as the app. The preparation contract still selects whether historical fixtures retain topology fields. Run the preparer on an isolated export of the revision under test.

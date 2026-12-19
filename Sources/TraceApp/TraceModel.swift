@@ -6,7 +6,7 @@ import Darwin
 import Foundation
 import GRDB
 import os
-import TraceCore
+@_spi(TraceApp) import TraceCore
 
 struct SidebarRevealRequest: Equatable, Sendable {
     let token = UUID()
@@ -48,396 +48,6 @@ enum WatcherGroupingPolicy {
             return volumeIdentifier + ":root:" + digest
         }
     }
-}
-
-/// Serial, owner-scoped handoff from watcher queues to the main actor.
-final class SourceIngressMailbox: Sendable {
-    enum Transfer: Sendable, Equatable {
-        case rejected, ordinaryTransferred, recoveryTransferred, retired
-    }
-    struct Prepared: Sendable {
-        var changes: SourceChanges
-        var recoveryEligible: Bool
-        private var canonicalPaths: Set<TraceFileIO.CanonicalPath>
-        private var canonicalReconciliation: Set<TraceFileIO.CanonicalPath>
-        private var canonicalRoots: [String: Set<TraceFileIO.CanonicalPath>]
-        private var navigationPaths: Set<TraceFileIO.CanonicalPath>
-        private var navigationReconciliation: Set<TraceFileIO.CanonicalPath>
-        init(changes: SourceChanges, recoveryEligible: Bool,
-             canonicalPaths: Set<TraceFileIO.CanonicalPath>? = nil,
-             canonicalReconciliation: Set<TraceFileIO.CanonicalPath>? = nil,
-             canonicalRoots: [String: Set<TraceFileIO.CanonicalPath>]? = nil,
-             navigationRoots: [TraceFileIO.CanonicalPath]? = nil) {
-            self.changes = changes; self.recoveryEligible = recoveryEligible
-            let needsInputs = changes.hasIndexWork || (!changes.watermarks.isEmpty && changes.checkpointReservations.isEmpty)
-            self.canonicalPaths = needsInputs ? (canonicalPaths ?? Set(changes.paths.map(TraceFileIO.canonicalPath))) : []
-            self.canonicalReconciliation = needsInputs ? (canonicalReconciliation ?? Set(changes.reconciliationPaths.map(TraceFileIO.canonicalPath))) : []
-            self.canonicalRoots = needsInputs ? (canonicalRoots ?? changes.streamRoots.mapValues { Set($0.map(TraceFileIO.canonicalPath)) }) : [:]
-            let paths = self.canonicalPaths, reconciliation = self.canonicalReconciliation
-            navigationPaths = navigationRoots.map { roots in paths.filter { path in roots.contains { $0.contains(path) } } } ?? paths
-            navigationReconciliation = navigationRoots.map { roots in
-                Set(reconciliation.flatMap { path in roots.compactMap { root in
-                    root.intersects(path) ? (path.contains(root) ? root : path) : nil
-                } })
-            } ?? reconciliation
-        }
-        mutating func merge(_ other: Self) {
-            changes.merge(other.changes)
-            recoveryEligible = recoveryEligible || other.recoveryEligible
-            navigationPaths.formUnion(other.navigationPaths)
-            navigationReconciliation.formUnion(other.navigationReconciliation)
-            canonicalPaths.formUnion(other.canonicalPaths)
-            canonicalReconciliation.formUnion(other.canonicalReconciliation)
-            for (stream, roots) in other.canonicalRoots { canonicalRoots[stream, default: []].formUnion(roots) }
-        }
-        var navigationInputs: IndexNavigationInputs {
-            .init(canonicalPaths: navigationPaths, canonicalReconciliationPaths: navigationReconciliation)
-        }
-        var checkpointInputs: IndexCheckpointInputs? {
-            guard !changes.watermarks.isEmpty, changes.checkpointReservations.isEmpty else { return nil }
-            return .init(watermarks: changes.watermarks, canonicalStreamRoots: canonicalRoots,
-                hasIndexWork: changes.hasIndexWork, wrappedStreams: changes.wrappedStreams,
-                canonicalPaths: canonicalPaths, canonicalReconciliationPaths: canonicalReconciliation,
-                streamEpochs: changes.streamEpochs)
-        }
-    }
-    final class Boundary: Sendable {
-        let value: Prepared
-        private let inputs: IndexCheckpointInputs?
-        private let navigationInputs: IndexNavigationInputs
-        private struct Enrollment { var reservations: [IndexCheckpointReservation]?; var navigation: [IndexNavigationWork]?; var retired = false }
-        private let enrollment = OSAllocatedUnfairLock(initialState: Enrollment())
-        init(_ value: Prepared) { self.value = value; inputs = value.checkpointInputs; navigationInputs = value.navigationInputs }
-        @MainActor func reservations(in ledger: IndexCheckpointLedger, acceptsCheckpoints: Bool = true) -> [IndexCheckpointReservation] {
-            enrollment.withLock { state in
-                if state.reservations == nil {
-                    state.reservations = !acceptsCheckpoints ? [] : !value.changes.checkpointReservations.isEmpty
-                        ? value.changes.checkpointReservations : inputs.map { [ledger.reserve($0)] } ?? []
-                }
-                return state.reservations!
-            }
-        }
-        @MainActor func navigation(in ledger: IndexNavigationWorkLedger) -> [IndexNavigationWork] {
-            enrollment.withLock { state in
-                if state.navigation == nil { state.navigation = value.changes.navigationWork.isEmpty ? ledger.reserve(navigationInputs) : value.changes.navigationWork }
-                return state.navigation!
-            }
-        }
-        func takeUndeliveredWork() -> (checkpoints: [IndexCheckpointReservation], navigation: [IndexNavigationWork])? {
-            enrollment.withLock { state in
-                guard !state.retired, let reserved = state.reservations else { return nil }
-                state.retired = true
-                return (reserved, state.navigation ?? [])
-            }
-        }
-        /// Only the undelivered suffix is taken. Delivered coverage may remain
-        /// unpaid in the ledger without becoming delivery debt again.
-        func takeUndeliveredReservations() -> [IndexCheckpointReservation]? {
-            takeUndeliveredWork()?.checkpoints
-        }
-    }
-    struct Delivery: Sendable {
-        let boundary: Boundary
-        var changes: SourceChanges
-        let startsBoundary: Bool
-        let endsBoundary: Bool
-        let diagnostics: [String]?
-        @MainActor func enrolled(in ledger: IndexCheckpointLedger) -> SourceChanges {
-            var changes = changes
-            changes.checkpointReservations = boundary.reservations(in: ledger)
-            return changes
-        }
-    }
-    static func checkpointable(_ changes: SourceChanges, excluding unavailable: Set<String>) -> SourceChanges {
-        var changes = changes
-        changes.watermarks = changes.watermarks.filter { !unavailable.contains($0.key) }
-        changes.streamRoots = changes.streamRoots.filter { !unavailable.contains($0.key) }
-        changes.wrappedStreams.subtract(unavailable)
-        return changes
-    }
-    /// Content preparation and reservation qualification share canonical values.
-    static func normalizeTranscript(_ changes: SourceChanges,
-                                    rootsByAgent: [AgentKind: [TraceFileIO.CanonicalPath]],
-                                    unavailableStreams: Set<String>) -> Prepared {
-        let roots = rootsByAgent.values.flatMap { $0 }
-        var relevant = changes, eligible = false, recoveryReconciliation = false
-        var canonicalByRaw: [String: TraceFileIO.CanonicalPath] = [:]
-        var paths: Set<TraceFileIO.CanonicalPath> = [], reconciliation: Set<TraceFileIO.CanonicalPath> = []
-        for path in changes.paths {
-            let canonical = TraceFileIO.canonicalPath(path)
-            canonicalByRaw[path] = canonical
-            guard roots.contains(where: { $0.contains(canonical) }) else { continue }
-            if rootsByAgent.contains(where: { agent, roots in
-                TraceFileIO.isSessionTranscript(URL(fileURLWithPath: canonical.path), agent: agent)
-                    && roots.contains { $0.contains(canonical) }
-            }) { eligible = true }
-            paths.insert(canonical)
-        }
-        // FSEvents preserves the observed location before canonicalizing its
-        // target. Rediscover the owning root for an external file link; never
-        // admit an external directory tree as a configured transcript source.
-        var locations = TraceFileIO.FileLocationResolver()
-        for raw in changes.lexicalPaths.union(changes.paths) {
-            let canonical = canonicalByRaw[raw] ?? TraceFileIO.canonicalPath(raw)
-            guard !roots.contains(where: { $0.contains(canonical) }) || changes.lexicalPaths.contains(raw) || changes.structuralPaths.contains(raw) else { continue }
-            let location = locations.location(raw)
-            guard !location.matchesCanonicalPath(canonical) else { continue }
-            for (agent, configured) in rootsByAgent {
-                for root in configured where location.isWithin(root) {
-                    reconciliation.insert(root)
-                    if TraceFileIO.isSessionTranscript(URL(fileURLWithPath: raw), agent: agent) { eligible = true }
-                }
-            }
-        }
-        for path in changes.reconciliationPaths {
-            let canonical = TraceFileIO.canonicalPath(path)
-            for root in roots where root.intersects(canonical) {
-                reconciliation.insert(canonical.contains(root) ? root : canonical)
-                recoveryReconciliation = true
-            }
-        }
-        // Directory creation can arrive as topology alone. Only a structural
-        // change at a configured nested root needs to wake its deferred scan.
-        if !changes.structuralPaths.isEmpty {
-            let nestedRoots = rootsByAgent.values.flatMap { configured in
-                configured.filter { root in
-                    configured.contains { $0.comparisonKey != root.comparisonKey && $0.contains(root) }
-                }
-            }
-            if !nestedRoots.isEmpty {
-                let locale = Locale(identifier: "en_US_POSIX")
-                func nameKey(_ path: String) -> String {
-                    (path as NSString).lastPathComponent.folding(options: .caseInsensitive, locale: locale)
-                }
-                let nestedByName = Dictionary(grouping: nestedRoots, by: { nameKey($0.path) })
-                for path in changes.structuralPaths {
-                    guard let candidates = nestedByName[nameKey(path)] else { continue }
-                    let location = locations.location(path)
-                    for root in candidates where location.matchesCanonicalPath(root) {
-                        reconciliation.insert(root)
-                        recoveryReconciliation = true
-                    }
-                }
-            }
-        }
-        relevant.paths = Set(paths.map(\.path)); relevant.reconciliationPaths = Set(reconciliation.map(\.path))
-        discardConsumedTopology(&relevant)
-        relevant = checkpointable(relevant, excluding: unavailableStreams)
-        let known = Dictionary(roots.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        let canonicalRoots = relevant.watermarks.isEmpty || !relevant.checkpointReservations.isEmpty ? [:]
-            : relevant.streamRoots.mapValues { Set($0.map { known[$0] ?? TraceFileIO.canonicalPath($0) }) }
-        return .init(changes: relevant, recoveryEligible: eligible || recoveryReconciliation,
-            canonicalPaths: paths, canonicalReconciliation: reconciliation, canonicalRoots: canonicalRoots)
-    }
-    static func normalizeMetadata(_ changes: SourceChanges, navigationRoots: [TraceFileIO.CanonicalPath] = []) -> Prepared {
-        // CodexMetadataWatcher has already mapped lexical/structural topology to
-        // configured indexing paths before this app-only handoff.
-        var relevant = changes
-        discardConsumedTopology(&relevant)
-        return .init(changes: relevant, recoveryEligible: relevant.hasIndexWork, navigationRoots: navigationRoots)
-    }
-    private static func discardConsumedTopology(_ changes: inout SourceChanges) {
-        changes.lexicalPaths = []; changes.structuralPaths = []
-    }
-    private struct Chunk: Sendable { let changes: SourceChanges; let diagnostics: [String]? }
-    private final class Ingress: Sendable {
-        private struct State {
-            var pages: [UInt64: [Chunk]] = [:]
-            var head: UInt64 = 0, tail: UInt64 = 0
-            var running = false, closed = false
-            #if DEBUG
-            var aggregating = 0
-            #endif
-        }
-        private let state = OSAllocatedUnfairLock(initialState: State())
-        var isClosed: Bool { state.withLock { $0.closed } }
-        func append(_ changes: SourceChanges, diagnostics: [String]?) -> Bool {
-            state.withLock { value in
-                guard !value.closed else { return false }
-                if value.pages[value.tail]?.count == 128 { value.tail &+= 1 }
-                value.pages[value.tail, default: []].append(.init(changes: changes, diagnostics: diagnostics))
-                guard !value.running else { return false }
-                value.running = true; return true
-            }
-        }
-        func take() -> [Chunk]? {
-            state.withLock { value in
-                guard !value.closed, let page = value.pages.removeValue(forKey: value.head) else {
-                    value.running = false; return nil
-                }
-                if value.head == value.tail { value.tail &+= 1 }
-                value.head &+= 1
-                #if DEBUG
-                value.aggregating = page.count
-                #endif
-                return page
-            }
-        }
-        #if DEBUG
-        func didAggregate() { state.withLock { $0.aggregating = 0 } }
-        var queuedForTesting: Int { state.withLock { $0.aggregating + $0.pages.values.reduce(0) { $0 + $1.count } } }
-        #endif
-        func close() {
-            let retired = state.withLock { value in
-                value.closed = true
-                let pages = value.pages; value.pages = [:]; return pages
-            }
-            withExtendedLifetime(retired) {}
-        }
-    }
-    private actor Coalescer {
-        private struct Group {
-            var value: Prepared
-            var callbacks = 1
-            var diagnostics: [String]?
-            var inputCount: Int { Self.count(value.changes) }
-            func canMerge(_ other: Prepared) -> Bool {
-                callbacks < 128 && inputCount + Self.count(other.changes) <= 128
-                    && value.changes.checkpointReservations.isEmpty == other.changes.checkpointReservations.isEmpty
-                    && (!value.changes.checkpointReservations.isEmpty || value.changes.watermarks.isEmpty == other.changes.watermarks.isEmpty)
-            }
-            static func count(_ changes: SourceChanges) -> Int {
-                changes.paths.count + changes.reconciliationPaths.count + changes.lexicalPaths.count + changes.structuralPaths.count
-            }
-        }
-        /// Partition all path roles; controls and the complete obligation remain
-        /// boundary-owned and never acquire invented intermediate watermarks.
-        private struct Fragments {
-            let original: SourceChanges
-            let values: [String]
-            let ends: [Int]
-            let count: Int
-            init(_ changes: SourceChanges) {
-                original = changes
-                if Group.count(changes) <= 128 { values = []; ends = []; count = 1; return }
-                let sets = [changes.paths, changes.reconciliationPaths, changes.lexicalPaths, changes.structuralPaths]
-                var values: [String] = [], ends: [Int] = []
-                for set in sets { values.append(contentsOf: set); ends.append(values.count) }
-                self.values = values; self.ends = ends; count = (values.count + 127) / 128
-            }
-            func value(from index: Int, suffix: Bool = false) -> SourceChanges {
-                guard !values.isEmpty else { return original }
-                let lower = index * 128, upper = suffix ? values.count : min(lower + 128, values.count)
-                var changes = original
-                func part(_ role: Int) -> Set<String> {
-                    let start = role == 0 ? 0 : ends[role - 1]
-                    let from = min(ends[role], max(start, lower)), through = max(from, min(ends[role], upper))
-                    return Set(values[from..<through])
-                }
-                changes.paths = part(0); changes.reconciliationPaths = part(1)
-                changes.lexicalPaths = part(2); changes.structuralPaths = part(3)
-                return changes
-            }
-        }
-        private var groups: [UInt64: Group] = [:]
-        private var head: UInt64 = 0, tail: UInt64 = 0
-        private var deliveryTask: Task<Void, Never>?
-        private let ingress: Ingress
-        private let prepare: @Sendable (SourceChanges) -> Prepared
-        private let receive: @MainActor @Sendable (Delivery) async -> Transfer
-        private let retire: @MainActor @Sendable (SourceChanges) async -> Void
-        init(ingress: Ingress, prepare: @escaping @Sendable (SourceChanges) -> Prepared,
-             receive: @escaping @MainActor @Sendable (Delivery) async -> Transfer,
-             retire: @escaping @MainActor @Sendable (SourceChanges) async -> Void) {
-            self.ingress = ingress; self.prepare = prepare; self.receive = receive; self.retire = retire
-        }
-        func include(_ chunks: [Chunk]) {
-            guard !ingress.isClosed else { return }
-            for chunk in chunks {
-                let value = prepare(chunk.changes)
-                let canMerge = groups[tail]?.canMerge(value) ?? false
-                if canMerge {
-                    var group = groups.removeValue(forKey: tail)!
-                    group.value.merge(value); group.callbacks += 1
-                    if let diagnostic = chunk.diagnostics { group.diagnostics = diagnostic }
-                    groups[tail] = group
-                } else {
-                    if groups[tail] != nil { tail &+= 1 }
-                    groups[tail] = .init(value: value, diagnostics: chunk.diagnostics)
-                }
-            }
-            if deliveryTask == nil { deliveryTask = Task { await deliver() } }
-        }
-        private func deliver() async {
-            defer { deliveryTask = nil }
-            while !ingress.isClosed, let group = groups.removeValue(forKey: head) {
-                if head == tail { tail &+= 1 }
-                head &+= 1
-                let boundary = Boundary(group.value), fragments = Fragments(group.value.changes)
-                var next = 0
-                fragmentLoop: while next < fragments.count, !ingress.isClosed {
-                    let outcome = await receive(.init(boundary: boundary, changes: fragments.value(from: next),
-                        startsBoundary: next == 0, endsBoundary: next == fragments.count - 1,
-                        diagnostics: next == 0 ? group.diagnostics : nil))
-                    switch outcome {
-                    case .rejected: break fragmentLoop
-                    case .ordinaryTransferred: next += 1
-                    case .recoveryTransferred, .retired: next = fragments.count
-                    }
-                    // Complete transfer is recorded before any suspension.
-                    if next < fragments.count { await Task.yield() }
-                }
-                if next < fragments.count, let work = boundary.takeUndeliveredWork() {
-                    var remainder = fragments.value(from: next, suffix: true)
-                    remainder.checkpointReservations = work.checkpoints
-                    remainder.navigationWork = work.navigation
-                    await retire(remainder)
-                }
-            }
-            if ingress.isClosed { groups.removeAll() }
-        }
-        func close() async {
-            // The receiver owns its in-flight transfer until it returns. Closure
-            // cannot guess that outcome or re-send accepted work.
-            await deliveryTask?.value
-            groups.removeAll()
-        }
-        #if DEBUG
-        func snapshotForTesting() -> (queued: Int, pending: Bool, paths: Int, delivering: Bool) {
-            (ingress.queuedForTesting, !groups.isEmpty, groups.values.reduce(0) { $0 + $1.value.changes.paths.count }, deliveryTask != nil)
-        }
-        #endif
-    }
-    private let ingress: Ingress
-    private let coalescer: Coalescer
-    init(prepare: @escaping @Sendable (SourceChanges) -> Prepared,
-         receivePrepared: @escaping @MainActor @Sendable (Delivery) async -> Transfer,
-         retire: @escaping @MainActor @Sendable (SourceChanges) async -> Void) {
-        let ingress = Ingress()
-        self.ingress = ingress
-        coalescer = Coalescer(ingress: ingress, prepare: prepare, receive: { delivery in
-            guard !ingress.isClosed else { return .rejected }
-            return await receivePrepared(delivery)
-        }, retire: retire)
-    }
-    func enqueue(_ changes: SourceChanges, diagnostics: [String]? = nil) {
-        guard ingress.append(changes, diagnostics: diagnostics) else { return }
-        let ingress = ingress, coalescer = coalescer
-        Task.detached {
-            while let chunks = ingress.take() {
-                await coalescer.include(chunks)
-                #if DEBUG
-                ingress.didAggregate()
-                #endif
-                await Task.yield()
-            }
-        }
-    }
-    func close() {
-        ingress.close()
-        let coalescer = coalescer
-        Task { await coalescer.close() }
-    }
-    deinit { close() }
-    #if DEBUG
-    func snapshotForTesting() async -> (queued: Int, pending: Bool, paths: Int, delivering: Bool) {
-        await coalescer.snapshotForTesting()
-    }
-    func observationForTesting() -> @Sendable () async -> (queued: Int, pending: Bool, paths: Int, delivering: Bool) {
-        let coalescer = coalescer
-        return { await coalescer.snapshotForTesting() }
-    }
-    #endif
 }
 
 @MainActor
@@ -907,7 +517,7 @@ final class TraceModel: ObservableObject {
     }
     private var metadataMonitoringWarnings: [String] = []
     private var schedulerPausedCheckpointStreams: Set<String> = []
-    private var sourceIngressMailboxes: [SourceIngressMailbox] = []
+    private let indexingService = IndexingService()
     private var sourceMonitoringWarnings: [String] = []
     private var checkpointMonitoringWarnings: [String] {
         (checkpointReadFailures.isEmpty && schedulerPausedCheckpointStreams.isEmpty) ? [] : ["Some source checkpoints could not be loaded. Live updates continue; checkpointing will resume after source monitoring restarts."]
@@ -936,9 +546,6 @@ final class TraceModel: ObservableObject {
         if !settings.onboardingComplete { return "Complete onboarding to rebuild the index." }
         return nil
     }
-    private var watchers: [FSEventsWatcher] = []
-    private var metadataWatcher: CodexMetadataWatcher?
-    private var watcherTeardownTask: Task<Void, Never>?
     private struct WatcherOwner: Equatable, Sendable {
         let database: IndexDatabase
         let attachment: UUID
@@ -1619,12 +1226,12 @@ final class TraceModel: ObservableObject {
     /// Raw safety/fallback inputs use the same background preparation as live
     /// ingress. Enrollment follows the owner check, so stale work creates no debt.
     private func prepareSourceWork(_ changes: SourceChanges) async -> SourceChanges? {
-        let filtered = SourceIngressMailbox.checkpointable(changes, excluding: unavailableCheckpointStreams)
+        let filtered = SourceRoutingPlan.checkpointable(changes, excluding: unavailableCheckpointStreams)
         guard filtered.navigationWork.isEmpty || (!filtered.watermarks.isEmpty && filtered.checkpointReservations.isEmpty) else { return filtered }
         guard let owner = database, !terminating else { return nil }
         let navigationRoots: [TraceFileIO.CanonicalPath]? = watcherRootsByAgent.isEmpty ? nil : Array(watcherRootsByAgent.values.joined())
         let (canonical, navigationInputs) = await Task.detached {
-            let prepared = SourceIngressMailbox.Prepared(changes: filtered, recoveryEligible: false, navigationRoots: navigationRoots)
+            let prepared = SourceRoutingPlan(changes: filtered, recoveryEligible: false, navigationRoots: navigationRoots)
             return (prepared, prepared.navigationInputs)
         }.value
         var prepared = canonical
@@ -1637,7 +1244,7 @@ final class TraceModel: ObservableObject {
         }
         #endif
         guard !terminating, database === owner else { return nil }
-        prepared.changes = SourceIngressMailbox.checkpointable(prepared.changes, excluding: unavailableCheckpointStreams)
+        prepared.changes = SourceRoutingPlan.checkpointable(prepared.changes, excluding: unavailableCheckpointStreams)
         var changes = prepared.changes
         if changes.navigationWork.isEmpty { changes.navigationWork = navigationWorkLedger.reserve(navigationInputs) }
         if !changes.watermarks.isEmpty, changes.checkpointReservations.isEmpty {
@@ -2500,7 +2107,7 @@ final class TraceModel: ObservableObject {
     private var pendingStartupRecovery = IndexRecoveryWork()
     private var watcherRootsByAgent: [AgentKind: [TraceFileIO.CanonicalPath]] = [:]
     private var watchedSourceRoots: [URL] = []
-    private var watcherGeneration: UInt64 = 0
+    private var watcherGeneration: UInt64 { indexingService.generation }
     private var safetyVerificationTask: Task<Void, Never>?
     private var hydrationOrder: [Int64] = []
     private struct MessageIdentity: Equatable {
@@ -3354,8 +2961,8 @@ final class TraceModel: ObservableObject {
             observe: { delivery, outcome in
                 if outcome != .ordinaryTransferred || delivery.endsBoundary { finish(.success(outcome)) }
             })
-        sourceIngressMailboxes.append(mailbox)
-        defer { mailbox.close(); sourceIngressMailboxes.removeAll { $0 === mailbox }; completion.finish() }
+        indexingService.register(mailbox)
+        defer { indexingService.close(mailbox); completion.finish() }
         mailbox.enqueue(changes, diagnostics: diagnostics)
         let deadline = Task {
             do { try await Task.sleep(for: timeout) }
@@ -3394,8 +3001,8 @@ final class TraceModel: ObservableObject {
 
     var workflowGenerationForTesting: UUID { indexWorkflow.generation }
     var usageRecoveryEventForTesting: UInt64 { usageRecoverySequence }
-    var activeWatcherCountForTesting: Int { watchers.count }
-    var metadataWatcherAttachedForTesting: Bool { metadataWatcher != nil }
+    var activeWatcherCountForTesting: Int { indexingService.watcherCount }
+    var metadataWatcherAttachedForTesting: Bool { indexingService.metadataAttached }
     var safetyVerificationActiveForTesting: Bool { safetyVerificationTask != nil }
     private(set) var watcherPreparationWaitingForTesting = false
     private(set) var watcherReadinessWaitingForTesting = false
@@ -4450,7 +4057,7 @@ final class TraceModel: ObservableObject {
             let recoveryActivity = recovery.isEmpty ? nil : Self.recoveryActivity(for: recovery, sources: demand.sources)
             let baseActivity = self.startupReconciliationPaths.isEmpty
                 ? (buffered.paths.isEmpty && buffered.reconciliationPaths.isEmpty
-                    ? self.startupActivity : self.activity(for: buffered))
+                    ? self.startupActivity : SourceRoutingPlan.activity(for: buffered))
                 : self.startupActivity
             let startupWork = self.navigationWorkLedger.reserve(preparedStartup)
             let usesCommittedScope = !includesRebuild && self.rebuildRequest?.database === self.database
@@ -7015,7 +6622,7 @@ final class TraceModel: ObservableObject {
         _ = try? await rootSynchronizationTask?.value
         rootSynchronizationTask = nil
         rootSynchronizationID = nil
-        await watcherTeardownTask?.value
+        await indexingService.waitForTeardown()
         await schedulerTeardownTask?.value
         schedulerTeardownTask = nil
         await scheduler?.stop()
@@ -7121,7 +6728,7 @@ final class TraceModel: ObservableObject {
             watcherStartup = deferred
             return .deferredByOnboarding(deferred.receipt)
         }
-        let retryFailedMonitoring = current.map { $0.ready && $0.hasTranscriptRoots && watchers.isEmpty } ?? false
+        let retryFailedMonitoring = current.map { $0.ready && $0.hasTranscriptRoots && indexingService.watcherCount == 0 } ?? false
         let force = forceRootReconciliation || sourceReloadActivation == owner
             || retryFailedMonitoring || current?.phase == .deferred
         if let startup = current {
@@ -7166,7 +6773,7 @@ final class TraceModel: ObservableObject {
             watcherPreparationWaitingForTesting = false
         }
         #endif
-        await watcherTeardownTask?.value
+        await indexingService.waitForTeardown()
         guard watcherStartupIsCurrent(startup), !Task.isCancelled else { return .superseded }
         let roots = sources.flatMap(\.roots).map(\.scanURL)
         startup.hasTranscriptRoots = !roots.isEmpty
@@ -7262,7 +6869,7 @@ final class TraceModel: ObservableObject {
         let unavailable = unavailableCheckpointStreams
         let transcriptIngress = makeSourceIngress(database: database, generation: generation,
             kind: .transcript(safety: false), rootsByAgent: rootsByAgent, unavailableStreams: unavailable)
-        sourceIngressMailboxes.append(transcriptIngress)
+        indexingService.register(transcriptIngress)
         let replacements = configurations.map { configuration in
             (configuration, FSEventsWatcher(roots: configuration.roots, identifier: configuration.id,
                 sinceWhen: configuration.checkpoint, tracksWatermarks: configuration.tracksWatermarks
@@ -7280,17 +6887,17 @@ final class TraceModel: ObservableObject {
             if didStart { started.append(watcher) }
             else { failedRoots += configuration.roots }
         }
-        watchers = started
+        indexingService.install(started)
         let metadataIngress = makeSourceIngress(database: database, generation: generation,
             kind: .metadata, rootsByAgent: rootsByAgent, unavailableStreams: [])
-        sourceIngressMailboxes.append(metadataIngress)
+        indexingService.register(metadataIngress)
         #if DEBUG
         currentMetadataIngressForTesting = metadataIngress
         #endif
         let metadataWatcher = CodexMetadataWatcher(metadataDirectories: metadataRoots, mapping: sidecarMapping) { changes, diagnostics in
             metadataIngress.enqueue(changes, diagnostics: diagnostics)
         }
-        self.metadataWatcher = metadataWatcher
+        indexingService.install(metadataWatcher)
         TraceTestHooks.appendLine("enter,generation=\(generation),revision=\(sourceConfigurationRevision)", pathKey: "TRACE_TEST_METADATA_START_AUDIT_PATH")
         guard watcherStartupIsCurrent(startup), !Task.isCancelled else { return .superseded }
         await metadataWatcher.start()
@@ -7374,9 +6981,7 @@ final class TraceModel: ObservableObject {
     }
 
     private func sourceIngressRejection(database: IndexDatabase, generation: UInt64) -> SourceIngressMailbox.Transfer? {
-        if self.database !== database || terminating { return .retired }
-        if watcherGeneration != generation { return .rejected }
-        return nil
+        indexingService.rejection(for: generation, attached: self.database === database && !terminating)
     }
 
     private func receiveSourceIngress(_ delivery: SourceIngressMailbox.Delivery, database: IndexDatabase,
@@ -7398,17 +7003,10 @@ final class TraceModel: ObservableObject {
         }
         // Warning publication may synchronously replace the attachment or watcher.
         if let rejection = sourceIngressRejection(database: database, generation: generation) { return rejection }
-        let navigationWork = delivery.boundary.navigation(in: navigationWorkLedger)
-        let reservations = delivery.boundary.reservations(in: checkpointLedger, acceptsCheckpoints: acceptsCheckpoints)
-        if delivery.startsBoundary, delivery.boundary.value.recoveryEligible || safety {
-            var complete = delivery.boundary.value.changes; complete.checkpointReservations = reservations
-            complete.navigationWork = navigationWork
-            if enrollDeferredRebuildRecovery(changes: complete, safety: safety) != nil {
-                return .recoveryTransferred
-            }
-        }
-        var changes = delivery.changes; changes.checkpointReservations = reservations
-        changes.navigationWork = navigationWork
+        guard let changes = indexingService.admit(delivery, acceptsCheckpoints: acceptsCheckpoints, safety: safety,
+            navigation: navigationWorkLedger, checkpoints: checkpointLedger, enroll: { complete in
+                enrollDeferredRebuildRecovery(changes: complete, safety: safety) != nil
+            }) else { return .recoveryTransferred }
         let outcome = await routeSourceChanges(changes, acceptsCheckpoints: acceptsCheckpoints, safety: safety)
         #if DEBUG
         if let gate = sourceIngressAfterTransferGateForTesting {
@@ -7455,64 +7053,24 @@ final class TraceModel: ObservableObject {
             pathKey: "TRACE_TEST_WATCHER_RECONFIG_AUDIT_PATH"
         )
         var changes = changes
-        if rebuildRequest?.database === database, rebuildRequest?.reset.isCommitted == false {
-            await scheduler.requestOrdinaryRecovery(paths: changes.paths,
-                reconciliationPaths: changes.reconciliationPaths,
-                activity: safety ? .safetyVerification : (changes.hasIndexWork ? activity(for: changes) : .fileChanges),
-                satisfiesSafetyReconciliation: safety ? true : nil,
-                watermarks: changes.watermarks, streamRoots: changes.streamRoots,
-                onOrdinaryWorkCompleted: completion, checkpointReservations: changes.checkpointReservations, navigationWork: changes.navigationWork)
-        } else if let completion {
-            changes.navigationWork = IndexNavigationWork.coalesced(changes.navigationWork + navigationWorkForScope(settings.indexScope, hasIndexWork: changes.hasIndexWork || safety))
-            await scheduler.request(paths: changes.paths,
-                reconciliationPaths: changes.reconciliationPaths, scope: settings.indexScope,
-                activity: safety ? .safetyVerification : (changes.hasIndexWork ? activity(for: changes) : .fileChanges),
-                satisfiesSafetyReconciliation: safety ? true : nil,
-                watermarks: changes.watermarks, streamRoots: changes.streamRoots,
-                onRebuildReset: {}, onRebuildDeferred: {}, onOrdinaryWorkCompleted: completion,
-                checkpointReservations: changes.checkpointReservations, navigationWork: changes.navigationWork)
-        } else {
-            changes.navigationWork = IndexNavigationWork.coalesced(changes.navigationWork + navigationWorkForScope(settings.indexScope, hasIndexWork: changes.hasIndexWork || safety))
-            await scheduler.request(paths: changes.paths,
-                reconciliationPaths: changes.reconciliationPaths, scope: settings.indexScope,
-                activity: safety ? .safetyVerification : (changes.hasIndexWork ? activity(for: changes) : .fileChanges),
-                satisfiesSafetyReconciliation: safety ? true : nil,
-                watermarks: changes.watermarks, streamRoots: changes.streamRoots,
-                checkpointReservations: changes.checkpointReservations, navigationWork: changes.navigationWork)
+        let pendingReset = rebuildRequest?.database === database && rebuildRequest?.reset.isCommitted == false
+        let scope = pendingReset ? nil : settings.indexScope
+        if let scope {
+            changes.navigationWork = IndexNavigationWork.coalesced(changes.navigationWork
+                + navigationWorkForScope(scope, hasIndexWork: changes.hasIndexWork || safety))
         }
+        await scheduler.submit(.init(changes: changes, scope: scope, safety: safety), completion: completion)
         TraceTestHooks.appendLine(changes.paths.sorted().joined(separator: "\n"), pathKey: "TRACE_TEST_SOURCE_CHANGES_AUDIT_PATH")
-    }
-
-    private func activity(for changes: SourceChanges) -> IndexActivity {
-        guard changes.requiresReconciliation else {
-            return changes.historyDone ? .launchCatchUp : .fileChanges
-        }
-        if changes.recoveryReasons.contains(.eventsDropped)
-            || changes.recoveryReasons.contains(.eventIDsWrapped) { return .eventStreamRecovery }
-        if changes.recoveryReasons.contains(.rootChanged) { return .rootRecovery }
-        if changes.requiresReconciliation { return .subtreeRecovery }
-        return changes.historyDone ? .launchCatchUp : .fileChanges
     }
 
     private func beginWatcherConfiguration() -> UInt64 {
         retireCheckpointPreparation()
-        sourceIngressMailboxes.forEach { $0.close() }; sourceIngressMailboxes = []
         watcherStartup?.task?.cancel()
         watcherStartup = nil
-        watcherGeneration &+= 1
-        let retiring = watchers
-        let retiringMetadata = metadataWatcher
-        let previousTeardown = watcherTeardownTask
-        watchers = []
-        metadataWatcher = nil
+        indexingService.retireWatchers()
         monitoringWarnings = checkpointMonitoringWarnings
         metadataMonitoringWarnings = []
         sourceMonitoringWarnings = []
-        watcherTeardownTask = Task.detached(priority: .utility) {
-            await previousTeardown?.value
-            retiring.forEach { $0.stop() }
-            retiringMetadata?.stop()
-        }
         safetyVerificationTask?.cancel()
         safetyVerificationTask = nil
         return watcherGeneration

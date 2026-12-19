@@ -22,12 +22,15 @@ def extract(source, preparation_contract):
     if preparation_contract not in {'consumed-topology', 'preserved-topology'}:
         raise ValueError('Unsupported preparation contract')
     marker = 'final class SourceIngressMailbox: Sendable {'
-    end_marker = '\n@MainActor\nenum ModelPublicationBatch'
+    routed = 'typealias Prepared = SourceRoutingPlan' in source
+    end_marker = ('\n@MainActor\nfinal class IndexingService' if routed
+                  else '\n@MainActor\nenum ModelPublicationBatch')
     if source.count(marker) != 1 or source.count(end_marker) != 1:
         raise ValueError('Missing unique source-ingress boundaries')
     start = source.index(marker)
     end = source.index(end_marker, start)
     mailbox = source[start:end]
+    prepared = routed or 'struct Prepared: Sendable' in mailbox
     common = r'''
 @MainActor private enum IngressMeasurement {
     static let ledger = IndexCheckpointLedger()
@@ -49,11 +52,12 @@ def extract(source, preparation_contract):
 }
 '''
     # Expected outputs describe the app preparation contract, not collector observations.
-    preparation = swift_body(source, '    static func normalizeTranscript(' if 'struct Prepared: Sendable' in mailbox else '    private func normalizeTranscriptChanges(')
+    preparation = swift_body(source, '    static func normalizeTranscript(' if prepared else '    private func normalizeTranscriptChanges(')
     keeps_auxiliary = preparation_contract == 'preserved-topology'
     common += '\n@MainActor func benchmarkIngressExpectedAuxiliaryCount(_ count: Int) -> Int { ' + ('count' if keeps_auxiliary else '0') + ' }\n'
-    header = 'import Foundation\nimport os\nimport TraceCore\n\n' + mailbox + '\n' + common
-    if 'struct Prepared: Sendable' in mailbox:
+    core = '@_spi(TraceApp) import TraceCore' if routed else 'import TraceCore'
+    header = 'import Foundation\nimport os\n' + core + '\n\n' + mailbox + '\n' + common
+    if prepared:
         wrapper = r'''
 @MainActor func makeBenchmarkMailbox(_ receive: @escaping @MainActor @Sendable (SourceChanges) async -> Void, retired: @escaping @MainActor @Sendable () -> Void) -> SourceIngressMailbox {
     let roots = IngressMeasurement.roots
@@ -96,9 +100,9 @@ def extract(source, preparation_contract):
         wrapper = wrapper.replace('let changes = delivery.enrolled(in: IngressMeasurement.ledger)',
             'var changes = delivery.enrolled(in: IngressMeasurement.ledger)\n        changes.navigationWork = delivery.boundary.navigation(in: IngressMeasurement.navigation)')
     normalization = ('SourceIngressMailbox.normalizeTranscript(input, rootsByAgent: IngressMeasurement.roots, unavailableStreams: []).changes'
-                     if 'struct Prepared: Sendable' in mailbox else 'normalizeBenchmarkChanges(input).changes')
+                     if prepared else 'normalizeBenchmarkChanges(input).changes')
     observed = normalization
-    if 'struct Prepared: Sendable' in mailbox:
+    if prepared:
         observed += ', SourceIngressMailbox.normalizeMetadata(input).changes'
     preflight = r'''
 @MainActor func benchmarkValidatePreparationContract() throws {
@@ -117,7 +121,7 @@ def extract(source, preparation_contract):
 }
 '''.replace('OBSERVED', observed).replace('CONTRACT', preparation_contract)
     metadata = ""
-    if "struct Prepared: Sendable" in mailbox:
+    if prepared:
         signatures = re.findall(r"static\s+func\s+normalizeMetadata\s*\((.*?)\)\s*->\s*Prepared\s*\{", mailbox, re.S)
         compact = [re.sub(r"\s+", "", value) for value in signatures]
         current = "_changes:SourceChanges,navigationRoots:[TraceFileIO.CanonicalPath]=[]"
@@ -127,7 +131,7 @@ def extract(source, preparation_contract):
         arguments = ", navigationRoots: roots" if compact[0] == current else ""
         metadata = "\nfunc benchmarkMetadataPrepared(_ input: SourceChanges, roots: [TraceFileIO.CanonicalPath]) -> SourceIngressMailbox.Prepared {\n    SourceIngressMailbox.normalizeMetadata(input" + arguments + ")\n}\n"
 
-    return header + wrapper + preflight + (metadata if "struct Prepared: Sendable" in mailbox else "")
+    return header + wrapper + preflight + (metadata if prepared else "")
 
 
 
@@ -137,7 +141,13 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--preparation-contract', choices=['consumed-topology', 'preserved-topology'], required=True)
     args = parser.parse_args()
-    source = (args.root / 'Sources/TraceApp/TraceModel.swift').read_text()
+    app = args.root / 'Sources/TraceApp'
+    candidates = [path.read_text() for path in (app / 'IndexingService.swift', app / 'TraceModel.swift')
+                  if path.is_file()]
+    layouts = [source for source in candidates if 'final class SourceIngressMailbox: Sendable {' in source]
+    if len(layouts) != 1:
+        raise ValueError('Missing unique source-ingress layout')
+    source = layouts[0]
     args.output.write_text(extract(source, args.preparation_contract))
 
 

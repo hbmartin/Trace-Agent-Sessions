@@ -2,7 +2,7 @@
 import Darwin
 import Foundation
 import os
-import TraceCore
+@_spi(TraceApp) import TraceCore
 
 private func footprint() -> UInt64 {
     var value = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)

@@ -233,7 +233,7 @@ private func cpuSeconds() -> Double { 0 }
         spec = importlib.util.spec_from_file_location('ingress_extraction', ROOT / 'Scripts/prepare-source-ingress-benchmark.py')
         extraction = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(extraction)
-        source = (ROOT / 'Sources/TraceApp/TraceModel.swift').read_text()
+        source = (ROOT / 'Sources/TraceApp/IndexingService.swift').read_text()
         generated = extraction.extract(source, 'consumed-topology')
         self.assertIn('SourceIngressMailbox.normalizeTranscript', generated)
         self.assertIn('delivery.enrolled(in:', generated)
@@ -245,7 +245,7 @@ private func cpuSeconds() -> Double { 0 }
         spec = importlib.util.spec_from_file_location('metadata_signatures', ROOT / 'Scripts/prepare-source-ingress-benchmark.py')
         extraction = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(extraction)
-        source = (ROOT / 'Sources/TraceApp/TraceModel.swift').read_text()
+        source = (ROOT / 'Sources/TraceApp/IndexingService.swift').read_text()
         signature = 'static func normalizeMetadata(_ changes: SourceChanges, navigationRoots: [TraceFileIO.CanonicalPath] = [])'
         for current in [source, source.replace(signature, 'static func normalizeMetadata(\n _ changes: SourceChanges,\n navigationRoots: [TraceFileIO.CanonicalPath] = [])')]:
             generated = extraction.extract(current, 'consumed-topology')
@@ -268,7 +268,7 @@ private func cpuSeconds() -> Double { 0 }
         spec = importlib.util.spec_from_file_location('ingress_setup', ROOT / 'Scripts/prepare-source-ingress-benchmark.py')
         extraction = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(extraction)
-        current = (ROOT / 'Sources/TraceApp/TraceModel.swift').read_text()
+        current = (ROOT / 'Sources/TraceApp/IndexingService.swift').read_text()
         historical = """final class SourceIngressMailbox: Sendable {}
 @MainActor
 enum ModelPublicationBatch {}
@@ -299,7 +299,7 @@ enum ModelPublicationBatch {}
         spec = importlib.util.spec_from_file_location('ingress_transfer', ROOT / 'Scripts/prepare-source-ingress-benchmark.py')
         extraction = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(extraction)
-        source = (ROOT / 'Sources/TraceApp/TraceModel.swift').read_text()
+        source = (ROOT / 'Sources/TraceApp/IndexingService.swift').read_text()
         self.assertIn('return .ordinaryTransferred', extraction.extract(source, 'consumed-topology'))
         self.assertIn('retire: { _ in retired() }', extraction.extract(source, 'consumed-topology'))
         self.assertNotIn('preconditionFailure', extraction.extract(source, 'consumed-topology'))
@@ -310,16 +310,20 @@ enum ModelPublicationBatch {}
         spec = importlib.util.spec_from_file_location('ingress_auxiliary', ROOT / 'Scripts/prepare-source-ingress-benchmark.py')
         extraction = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(extraction)
-        source = (ROOT / 'Sources/TraceApp/TraceModel.swift').read_text()
+        source = (ROOT / 'Sources/TraceApp/IndexingService.swift').read_text()
         candidate = extraction.extract(source, 'consumed-topology')
         self.assertIn('benchmarkIngressExpectedAuxiliaryCount(_ count: Int) -> Int { 0 }', candidate)
         baseline = extraction.extract(source, 'preserved-topology')
         self.assertIn('benchmarkIngressExpectedAuxiliaryCount(_ count: Int) -> Int { count }', baseline)
-        refactored = source.replace('changes.lexicalPaths = []; changes.structuralPaths = []',
-                                    'changes.lexicalPaths.removeAll(); changes.structuralPaths.removeAll()')
-        self.assertNotEqual(refactored, source)
-        self.assertIn('benchmarkIngressExpectedAuxiliaryCount(_ count: Int) -> Int { 0 }',
-                      extraction.extract(refactored, 'consumed-topology'))
+        # The optimized driver links the same TraceCore planner as the app.
+        self.assertIn('@_spi(TraceApp) import TraceCore', candidate)
+        self.assertIn('typealias Prepared = SourceRoutingPlan', candidate)
+        self.assertNotIn('final class IndexingService', candidate)
+        historical = source.replace('typealias Prepared = SourceRoutingPlan', 'struct Prepared: Sendable {}')
+        historical = historical.replace('final class IndexingService', 'enum ModelPublicationBatch')
+        legacy = extraction.extract(historical, 'consumed-topology')
+        self.assertNotIn('@_spi(TraceApp)', legacy)
+        self.assertIn('benchmarkIngressExpectedAuxiliaryCount(_ count: Int) -> Int { 0 }', legacy)
         with self.assertRaisesRegex(ValueError, 'Unsupported preparation contract'):
             extraction.extract(source, 'guessed')
         with self.assertRaises(TypeError):
@@ -329,7 +333,7 @@ enum ModelPublicationBatch {}
         spec = importlib.util.spec_from_file_location('ingress_preflight', ROOT / 'Scripts/prepare-source-ingress-benchmark.py')
         extraction = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(extraction)
-        source = (ROOT / 'Sources/TraceApp/TraceModel.swift').read_text()
+        source = (ROOT / 'Sources/TraceApp/IndexingService.swift').read_text()
         for contract in ['consumed-topology', 'preserved-topology']:
             generated = extraction.extract(source, contract)
             preflight = generated[generated.index('@MainActor func benchmarkValidatePreparationContract'):]

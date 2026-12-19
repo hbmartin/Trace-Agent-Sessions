@@ -5,7 +5,7 @@ import Darwin
 import GRDB
 import os
 import XCTest
-@testable import TraceCore
+@_spi(TraceApp) @testable import TraceCore
 
 final class IndexingRegressionTests: XCTestCase {
 
@@ -2875,6 +2875,38 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(classify(.unreadable, absent: false), .failure)
         XCTAssertEqual(classify(.unreadable), .linkedRootAbsence)
         XCTAssertEqual(calls, 2)
+    }
+
+    func testSourceRoutingPreservesEpochsAndSeparatesSafetyFromRecovery() throws {
+        let root = try directory(), file = root.appendingPathComponent("session.jsonl")
+        let canonical = TraceFileIO.canonicalPath(root.path)
+        var changes = SourceChanges()
+        changes.paths = [file.path]
+        changes.reconciliationPaths = [root.path]
+        changes.lexicalPaths = [file.path]
+        changes.structuralPaths = [file.path]
+        changes.watermarks = ["offline": 22, "live": 3]
+        changes.wrappedStreams = ["offline", "live"]
+        let epoch = IndexEventStreamEpoch()
+        changes.streamEpochs = ["live": epoch]
+        changes.streamRoots = ["offline": [root.path], "live": [root.path]]
+        for reason in [FSEventsRecoveryReason.eventsDropped, .eventIDsWrapped] {
+            changes.recoveryReasons = [reason]
+            let route = SourceRoutingPlan.normalizeTranscript(changes, rootsByAgent: [.claudeCode: [canonical]],
+                unavailableStreams: ["offline"])
+            XCTAssertEqual(route.changes.wrappedStreams, ["live"])
+            XCTAssertEqual(route.changes.streamEpochs["live"], epoch)
+            XCTAssertEqual(route.changes.watermarks, ["live": 3])
+            XCTAssertTrue(route.recoveryEligible)
+            XCTAssertTrue(route.changes.lexicalPaths.isEmpty && route.changes.structuralPaths.isEmpty)
+            XCTAssertNotNil(route.checkpointInputs)
+            let recovery = SourceIndexRequest(changes: route.changes, scope: nil, safety: false)
+            XCTAssertNil(recovery.scope)
+            XCTAssertEqual(recovery.activity, .eventStreamRecovery)
+            let safety = SourceIndexRequest(changes: route.changes, scope: .proseOnly, safety: true)
+            XCTAssertEqual(safety.activity, .safetyVerification)
+            XCTAssertEqual(safety.scope, .proseOnly)
+        }
     }
 
     func testRecoveryPolicySelectsWorkAndKeepsRetryBudgetsSeparate() {

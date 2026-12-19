@@ -19,6 +19,16 @@ Trace is a native menu-bar app backed by a reusable `TraceCore` framework. Its o
 6. Store only list metadata, a 160-character preview, collapsed tool summary, locators, and contentless FTS postings. Full bodies are decoded from their smallest source byte range when visible or expanded.
 7. Reconcile every root on launch, then coalesce low-latency file-level FSEvents into incremental refreshes. Event paths use symlink-resolved, case-folded comparison keys so macOS path aliases cannot hide changes.
 
+### Who decides what a scan proves
+
+1. The app's `IndexingService` owns the watcher generation, mailboxes and ordered teardown. It reserves checkpoint and navigation work for the complete event before asynchronous fragment delivery. A replacement can reject an unaccepted fragment. It cannot retract an earlier transfer. `TraceModel` retains UI intent, including the selection, bookmarks and window state.
+2. TraceCore's `SourceRoutingPlan` classifies transcript and metadata events once. It preserves stream epochs, recognizes nested directory creation and clips navigation work to configured roots. `SourceIndexRequest` chooses normal or committed-scope recovery while a reset is pending. These types use the app-only Swift interface.
+3. `IndexCoordinator` holds the pass permit. `ScanRequest` freezes identity and scope. `ReconciliationPlan` consumes observations and link history. The database checks the generation and source identity again inside each removal transaction. See the [adapter contract](../docs/adapter-discovery-and-measurement.md#scan-and-recovery-contract).
+4. `ScanCommits` and `ScanEvidence` supply the terminal result. Navigation is applied before the public progress callback. Checkpoint proof is retained before scheduler retirement. Ordinary completion and each stream's completed prefix remain independent. Progress text cannot pay a receipt.
+5. `RecoveryPolicy` selects work and deadlines from the clock value, owner revision, events and available slots. `IndexScheduler` owns sleeps, cancellation and reservations. A cancelled filesystem probe keeps its slot until the operation returns. The limits are two per scheduler and four per process. A fresh event takes precedence over a delayed retry. Reset and ordinary work retain separate budgets.
+
+The [retry experiment](../docs/validation/2026-12-19-retry-timing/README.md) justified retaining early checks for qualified absence. Nested probes start at five seconds and double to a sixty-second cap. The alternate classifier remains confined to tests.
+
 ## Search
 
 Ordinary terms become quoted FTS5 prefix terms joined by `AND`; quoted phrases remain phrases. Agent, project, date, and error predicates run in the same statement. Recency uses row-ID keysets. Relevance uses `(BM25 score, row ID)` keysets. Pages are capped at 200 results and superseded UI searches are cancelled.
