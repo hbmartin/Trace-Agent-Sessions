@@ -2813,6 +2813,22 @@ final class IndexingRegressionTests: XCTestCase {
 
     // Grow the real timer by keeping both probe slots occupied. Only a due
     // verification can walk the target ancestor while those slots are held.
+    // At a fixed clock instant, a timer can still be waiting for actor admission
+    // and a dispatched operation can still be waiting for a probe thread.
+    private func assertNestedReturnPending(_ fixture: NestedRetryFixture, admissions: Int, walks: Int,
+                                           label: String) async {
+        await fixture.scheduler.waitUntilIdle()
+        let due = await fixture.scheduler.retryDueForTesting
+        let admitted = await fixture.scheduler.nestedProbeAdmissionsForTesting
+        let target = await fixture.retrySnapshot()
+        XCTAssertFalse(due, label)
+        XCTAssertEqual(admitted, admissions, label)
+        XCTAssertEqual(target?.remaining, .milliseconds(1), label)
+        XCTAssertFalse(fixture.probes.paths.contains(fixture.ownerPaths[2]), label)
+        XCTAssertEqual(fixture.wholeScans(2), walks, label)
+        XCTAssertTrue(fixture.published(2).isEmpty, label)
+    }
+
     private func prepareNestedInterval(_ fixture: NestedRetryFixture, interval: Int, stalled: Bool) async throws {
         if interval == 5 {
             if stalled {
@@ -2831,9 +2847,9 @@ final class IndexingRegressionTests: XCTestCase {
             let pending = await fixture.retrySnapshot()
             XCTAssertEqual(pending?.action, .verify)
             XCTAssertEqual(pending?.remaining, .seconds(delay))
+            let admissions = await fixture.scheduler.nestedProbeAdmissionsForTesting
             await fixture.clock.advance(by: .seconds(delay) - .milliseconds(1))
-            XCTAssertEqual(fixture.wholeScans(2), walks)
-            XCTAssertTrue(fixture.published(2).isEmpty)
+            await assertNestedReturnPending(fixture, admissions: admissions, walks: walks, label: "setup \(delay)s")
             // Settle setup at the exact deadline. Advancing past it can let a
             // finishing scan arm the next interval one tick before the clock stops.
             await fixture.clock.advance(by: .milliseconds(1))
@@ -2899,17 +2915,20 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(armed?.reconciliationPaths, before.reconciliationPaths, label)
         XCTAssertEqual(armed?.eventDuringProbe, false, label)
 
+        let admissions = await fixture.scheduler.nestedProbeAdmissionsForTesting
         await fixture.clock.advance(by: due - .milliseconds(1))
-        await fixture.scheduler.waitUntilIdle()
+        await assertNestedReturnPending(fixture, admissions: admissions, walks: walks, label: label)
         let early = try await fixture.database.search(query: "message 2")
         XCTAssertTrue(early.results.isEmpty, label)
-        XCTAssertEqual(checks(), 0, label)
-        XCTAssertEqual(fixture.wholeScans(2), walks, label)
-        XCTAssertTrue(fixture.published(2).isEmpty, label)
 
         let wall = ContinuousClock.now
-        if event == .justBefore { await notifyOwner() }
         let advancesImmediately = event == .justBefore && interval > 5 && !directOnly
+        if event == .justBefore {
+            await notifyOwner()
+            if !advancesImmediately {
+                await assertNestedReturnPending(fixture, admissions: admissions, walks: walks, label: label)
+            }
+        }
         // TestClock can enqueue a sleep at equality after advance has run. Cross
         // the exact deadline asserted above by one tick, as in the stall fixture.
         let tick = Duration.nanoseconds(1)
@@ -2918,8 +2937,10 @@ final class IndexingRegressionTests: XCTestCase {
         try await waitForNestedReturn(fixture, label: label)
         let hits = try await fixture.database.search(query: "message 2").results
         let elapsed = wall.duration(to: .now)
-        let latency = start.duration(to: fixture.clock.now) - (advancesImmediately ? .zero : tick)
-        XCTAssertEqual(latency, advancesImmediately ? due - .milliseconds(1) : due, label)
+        let latency = start.duration(to: try XCTUnwrap(fixture.publications(2).first?.instant, label))
+        let expected = advancesImmediately ? due - .milliseconds(1) : due
+        XCTAssertGreaterThanOrEqual(latency, expected, label)
+        XCTAssertLessThanOrEqual(latency, advancesImmediately ? expected : expected + tick, label)
         XCTAssertEqual(hits.map(\.sourcePath), [TraceFileIO.canonicalPath(file.path).path], label)
         if event == .justAfter {
             await fixture.clock.advance(by: .milliseconds(1) - tick)
@@ -3521,7 +3542,6 @@ final class IndexingRegressionTests: XCTestCase {
             }
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTAssertEqual(gate.timedOutPaths, [], "The test must release every held nested probe")
     }
 
     private func nestedRetryFixture(names: [String] = ["a", "b", "c"], heldOwners: Set<Int>, faultingRoot: Int? = nil,
@@ -3547,7 +3567,7 @@ final class IndexingRegressionTests: XCTestCase {
         let ledger = IndexCheckpointLedger()
         for name in names { ledger.seed(stream: name, checkpoint: nil) }
         let scans = OSAllocatedUnfairLock<[String: Set<UUID>]>(initialState: [:])
-        let checkpoints = OSAllocatedUnfairLock<[String: [UInt64]]>(initialState: [:])
+        let checkpoints = OSAllocatedUnfairLock<[String: [NestedRetryFixture.Publication]]>(initialState: [:])
         let markerPaths = markers.map { TraceFileIO.canonicalPath($0.path).path }
         let ownerPaths = owners.map { TraceFileIO.canonicalPath($0.path).path }
         let probes = NestedProbeGate(heldPaths: Set(heldOwners.map { ownerPaths[$0] }))
@@ -3556,8 +3576,11 @@ final class IndexingRegressionTests: XCTestCase {
                 scans.withLock { _ = $0[path, default: []].insert(update.passID) }
             }
         }, clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+            let instant = clock.now
             checkpoints.withLock { values in
-                for (stream, checkpoint) in updates { values[stream, default: []].append(checkpoint.value) }
+                for (stream, checkpoint) in updates {
+                    values[stream, default: []].append(.init(value: checkpoint.value, instant: instant))
+                }
             }
         })
         addTeardownBlock {
@@ -16613,7 +16636,11 @@ private struct NestedRetryFixture {
     let ledger: IndexCheckpointLedger
     let probes: NestedProbeGate
     let scans: OSAllocatedUnfairLock<[String: Set<UUID>]>
-    let checkpoints: OSAllocatedUnfairLock<[String: [UInt64]]>
+    struct Publication {
+        let value: UInt64
+        let instant: TestClock<Duration>.Instant
+    }
+    let checkpoints: OSAllocatedUnfairLock<[String: [Publication]]>
     let faultingSource: ProvenanceRaceSource?
 
     func deferOwners(_ indices: [Int], checkpoints: [Int] = []) async {
@@ -16649,7 +16676,8 @@ private struct NestedRetryFixture {
     }
 
     func wholeScans(_ index: Int) -> Int { scans.withLock { $0[markerPaths[index]]?.count ?? 0 } }
-    func published(_ index: Int) -> [UInt64] { checkpoints.withLock { $0[roots[index].lastPathComponent] ?? [] } }
+    func publications(_ index: Int) -> [Publication] { checkpoints.withLock { $0[roots[index].lastPathComponent] ?? [] } }
+    func published(_ index: Int) -> [UInt64] { publications(index).map(\.value) }
 }
 
 private final class NestedProbeGate: Sendable {
@@ -16658,20 +16686,22 @@ private final class NestedProbeGate: Sendable {
     private struct ProbeObservations {
         var paths: [String] = []
         var held: Set<String> = []
-        var timedOut: Set<String> = []
     }
 
     private let heldPaths: Set<String>
-    private let holding = OSAllocatedUnfairLock(initialState: true)
-    private let release = DispatchSemaphore(value: 0)
+    private let release = DispatchGroup()
     private let observations = OSAllocatedUnfairLock(initialState: ProbeObservations())
     let handled = OSAllocatedUnfairLock(initialState: 0)
 
-    init(heldPaths: Set<String>) { self.heldPaths = heldPaths }
+    private let holding = OSAllocatedUnfairLock(initialState: true)
+
+    init(heldPaths: Set<String>) {
+        self.heldPaths = heldPaths
+        release.enter()
+    }
 
     var paths: [String] { observations.withLock { $0.paths } }
     var heldProbePaths: Set<String> { observations.withLock { $0.held } }
-    var timedOutPaths: Set<String> { observations.withLock { $0.timedOut } }
 
     func install(on scheduler: IndexScheduler, reportUnavailableOnFirstProbeOf firstUnavailableOwner: String? = nil,
                  holdFirstUnavailable: Bool = false) async throws {
@@ -16689,11 +16719,9 @@ private final class NestedProbeGate: Sendable {
             if reportUnavailable && !holdFirstUnavailable { return false }
             if self.heldPaths.contains(path), self.holding.withLock({ $0 }) {
                 self.observations.withLock { _ = $0.held.insert(path) }
-                // The held negative result spans an indexing pass as well as the event handoff.
-                let timeout: DispatchTimeInterval = .seconds(reportUnavailable ? 120 : 20)
-                if self.release.wait(timeout: .now() + timeout) == .timedOut {
-                    self.observations.withLock { _ = $0.timedOut.insert(path) }
-                }
+                // Only explicit release (also registered in XCTest teardown)
+                // frees capacity. Wall-clock watchdogs belong on the test driver.
+                self.release.wait()
             }
             return !reportUnavailable && NestedDirectoryStatus.observe(path).isDirectory
         }
@@ -16705,9 +16733,7 @@ private final class NestedProbeGate: Sendable {
             defer { holding = false }
             return holding
         }
-        if wasHolding {
-            for _ in heldPaths { release.signal() }
-        }
+        if wasHolding { release.leave() }
     }
 }
 
