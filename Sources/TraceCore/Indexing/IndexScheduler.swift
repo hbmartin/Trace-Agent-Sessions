@@ -1338,6 +1338,30 @@ public actor IndexScheduler {
     func nestedFailureBackoffForTesting(_ ancestor: String) -> Bool? {
         deferredNestedRetries[TraceFileIO.canonicalPath(ancestor)]?.reconciliationFailed
     }
+    struct NestedRetrySnapshot: Equatable {
+        enum Action { case probe, verify, reconcile }
+        let action: Action?
+        let remaining: Duration?
+        let revision: UInt64
+        let owners: Set<TraceFileIO.CanonicalPath>
+        let verificationRequested: Bool
+        let eventDuringProbe: Bool
+        let reconciliationPaths: Set<String>
+    }
+
+    func nestedRetrySnapshotForTesting(_ ancestor: String) -> NestedRetrySnapshot? {
+        guard let retry = deferredNestedRetries[TraceFileIO.canonicalPath(ancestor)] else { return nil }
+        let next = nextNestedAction(for: retry, capacity: nestedProbeCapacity)
+        let action: NestedRetrySnapshot.Action? = switch next?.action {
+        case .probe: .probe
+        case .verify: .verify
+        case .reconcile: .reconcile
+        case nil: nil
+        }
+        return .init(action: action, remaining: next.map { clock.now.duration(to: $0.deadline) },
+            revision: retry.ownerRevision, owners: retry.owners, verificationRequested: retry.verificationRequested,
+            eventDuringProbe: retry.matchingEventDuringProbe, reconciliationPaths: retry.batch.reconciliationPaths)
+    }
     var dormantFilePathsForTesting: Set<String> { dormantBatch?.paths ?? [] }
     var dormantReconciliationPathsForTesting: Set<String> { dormantBatch?.reconciliationPaths ?? [] }
     var retainedOrdinaryReceiptCountForTesting: Int {

@@ -914,6 +914,21 @@ public actor IndexCoordinator {
         }
     }
 
+    #if DEBUG
+    private var retryFailureForTesting: (@Sendable (RetryDiscoveryOutcome) -> Bool)?
+
+    func setRetryFailureForTesting(_ classify: @escaping @Sendable (RetryDiscoveryOutcome) -> Bool) {
+        retryFailureForTesting = classify
+    }
+    #endif
+
+    private func countsAsRetryFailure(_ outcome: RetryDiscoveryOutcome) -> Bool {
+        #if DEBUG
+        if let retryFailureForTesting { return retryFailureForTesting(outcome) }
+        #endif
+        return outcome == .failure
+    }
+
     struct RootRetryFailures: Sendable {
         var filePaths: Set<String> = []
         var externalFilePaths: Set<String> = []
@@ -1740,7 +1755,7 @@ public actor IndexCoordinator {
                     status.failedReconciliationPaths.insert(failedScope.path)
                     retryFailuresByRoot[ancestor, default: .init()].reconciliationPaths.insert(failedScope.path)
                     let outcome = RetryDiscoveryOutcome(entry, isInAbsentRoot: isInAbsentRoot)
-                    if outcome == .failure {
+                    if countsAsRetryFailure(outcome) {
                         retryFailuresByRoot[ancestor, default: .init()].hasNonAbsenceDiscoveryFailure = true
                     }
                     if firstDiscoveryError == nil { firstDiscoveryError = failure.message }

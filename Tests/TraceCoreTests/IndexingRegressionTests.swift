@@ -2460,7 +2460,159 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertFalse(backoff(.ordinary(retained: true), previous: true))
     }
 
+    private enum ReturnEvent: CaseIterable { case burst, none, justBefore, justAfter, stalled }
+
+    func testNestedReturnAtFiveSeconds() async throws { try await checkNestedReturn(interval: 5) }
+    func testNestedReturnAtTenSeconds() async throws { try await checkNestedReturn(interval: 10) }
+    func testNestedReturnAtTwentySeconds() async throws { try await checkNestedReturn(interval: 20) }
+    func testNestedReturnAtFortySeconds() async throws { try await checkNestedReturn(interval: 40) }
+    func testNestedReturnAtSixtySeconds() async throws { try await checkNestedReturn(interval: 60) }
+
+    private func checkNestedReturn(interval: Int) async throws {
+        for event in ReturnEvent.allCases {
+            for directOnly in [false, true] {
+                try await measureNestedReturn(interval: interval, event: event, directOnly: directOnly)
+            }
+        }
+    }
+
+    // Grow the real timer by keeping both probe slots occupied. Only a due
+    // verification can walk the target ancestor while those slots are held.
+    private func prepareNestedInterval(_ fixture: NestedRetryFixture, interval: Int, stalled: Bool) async throws {
+        if interval == 5 {
+            if stalled {
+                await fixture.deferOwners([0, 1])
+                await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
+                try await waitForCondition { fixture.probes.heldProbePaths.count == 2 }
+            }
+            await fixture.deferOwners([2], checkpoints: [2])
+            return
+        }
+        try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
+        try await verifyNestedBlockers(fixture)
+        for delay in [10, 20, 40] where delay < interval {
+            let walks = fixture.wholeScans(2)
+            await fixture.sendEvent(for: 2)
+            let pending = await fixture.retrySnapshot()
+            XCTAssertEqual(pending?.action, .verify)
+            XCTAssertEqual(pending?.remaining, .seconds(delay))
+            await fixture.clock.advance(by: .seconds(delay) - .milliseconds(1))
+            XCTAssertEqual(fixture.wholeScans(2), walks)
+            XCTAssertTrue(fixture.published(2).isEmpty)
+            await fixture.clock.advance(by: .milliseconds(1) + .nanoseconds(1))
+            try await waitForCondition { fixture.wholeScans(2) == walks + 1 }
+            await fixture.scheduler.waitUntilIdle()
+            XCTAssertTrue(fixture.published(2).isEmpty)
+        }
+        if !stalled {
+            // Let the unrelated retries finish so they cannot compete at the deadline.
+            try fixture.restoreOwner(0)
+            try fixture.restoreOwner(1)
+            fixture.probes.releaseAll()
+            try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
+            await fixture.scheduler.waitUntilIdle()
+        }
+    }
+
+    private func measureNestedReturn(interval: Int, event: ReturnEvent, directOnly: Bool) async throws {
+        let fixture = try await nestedRetryFixture(heldOwners: [0, 1], additionalSource: { _, roots in
+            let hidden = roots[2].appendingPathComponent(".nested")
+            try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: hidden.appendingPathComponent("link.jsonl"),
+                withDestinationURL: roots[2].appendingPathComponent("owner/session.jsonl"))
+            return ClaudeCodeSource(roots: [hidden])
+        })
+        defer { fixture.probes.releaseAll() }
+        if directOnly { await fixture.useDirectAbsenceOnly() }
+        let label = "interval=\(interval) event=\(event) directOnly=\(directOnly)"
+        let stalled = event == .stalled
+        try await prepareNestedInterval(fixture, interval: interval, stalled: stalled)
+        let initial = await fixture.retrySnapshot()
+        let before = try XCTUnwrap(initial, label)
+        XCTAssertFalse(before.verificationRequested, label)
+        XCTAssertEqual(before.owners, [TraceFileIO.canonicalPath(fixture.ownerPaths[2])], label)
+        XCTAssertFalse(before.reconciliationPaths.isEmpty, label)
+        if !stalled {
+            XCTAssertEqual(before.action, .probe, label)
+            XCTAssertEqual(before.remaining, .seconds(interval), label)
+        }
+
+        try fixture.restoreOwner(2)
+        let file = fixture.owners[2].appendingPathComponent("session.jsonl")
+        try Data(line(2).utf8).write(to: file)
+        let start = fixture.clock.now
+        let walks = fixture.wholeScans(2)
+        func checks() -> Int { fixture.probes.paths.filter { $0 == fixture.ownerPaths[2] }.count }
+        func notifyOwner() async {
+            // This event matches the owner without supplying the new file's path.
+            await fixture.scheduler.request(paths: [fixture.owners[2].appendingPathComponent("other.jsonl").path])
+            await fixture.scheduler.waitUntilIdle()
+        }
+        if event == .burst || stalled {
+            for _ in 0..<3 { await notifyOwner() }
+        }
+        let due: Duration = event == .burst && !directOnly ? .seconds(5) : .seconds(interval)
+        let armed = await fixture.retrySnapshot()
+        XCTAssertEqual(armed?.remaining, due, label)
+        XCTAssertEqual(armed?.action, stalled ? .verify : .probe, label)
+        XCTAssertEqual(armed?.verificationRequested, event == .burst || stalled, label)
+        XCTAssertEqual(armed?.revision, before.revision, label)
+        XCTAssertEqual(armed?.owners, before.owners, label)
+        XCTAssertEqual(armed?.reconciliationPaths, before.reconciliationPaths, label)
+        XCTAssertEqual(armed?.eventDuringProbe, false, label)
+
+        await fixture.clock.advance(by: due - .milliseconds(1))
+        await fixture.scheduler.waitUntilIdle()
+        let early = try await fixture.database.search(query: "message 2")
+        XCTAssertTrue(early.results.isEmpty, label)
+        XCTAssertEqual(checks(), 0, label)
+        XCTAssertEqual(fixture.wholeScans(2), walks, label)
+        XCTAssertTrue(fixture.published(2).isEmpty, label)
+
+        let wall = ContinuousClock.now
+        if event == .justBefore { await notifyOwner() }
+        let advancesImmediately = event == .justBefore && interval > 5 && !directOnly
+        // TestClock can enqueue a sleep at equality after advance has run. Cross
+        // the exact deadline asserted above by one tick, as in the stall fixture.
+        let tick = Duration.nanoseconds(1)
+        if !advancesImmediately { await fixture.clock.advance(by: .milliseconds(1) + tick) }
+        // No kick or additional watcher input. A restored owner must recover on its own.
+        do {
+            try await waitForCondition { fixture.published(2) == [42] }
+        } catch {
+            let pending = await fixture.retrySnapshot()
+            XCTFail("\(label) checks=\(checks()) walks=\(fixture.wholeScans(2) - walks) remaining=\(String(describing: pending?.remaining))")
+            throw error
+        }
+        await fixture.scheduler.waitUntilIdle()
+        let hits = try await fixture.database.search(query: "message 2").results
+        let elapsed = wall.duration(to: .now)
+        let latency = start.duration(to: fixture.clock.now) - (advancesImmediately ? .zero : tick)
+        XCTAssertEqual(latency, advancesImmediately ? due - .milliseconds(1) : due, label)
+        XCTAssertEqual(hits.map(\.sourcePath), [TraceFileIO.canonicalPath(file.path).path], label)
+        if event == .justAfter {
+            await fixture.clock.advance(by: .milliseconds(1) - tick)
+            await notifyOwner()
+        }
+        let remaining = await fixture.retrySnapshot()
+        XCTAssertNil(remaining, label)
+        XCTAssertEqual(fixture.published(2), [42], label)
+        XCTAssertEqual(checks(), stalled ? 0 : 1, label)
+        XCTAssertEqual(fixture.wholeScans(2) - walks, 1, label)
+        print("RETRY_RETURN \(label) latency=\(latency) wall=\(elapsed) checks=\(checks()) " +
+            "walks=\(fixture.wholeScans(2) - walks) hits=\(hits.count) pending=\(remaining != nil)")
+        try await finishNestedRetryFixture(fixture, probes: fixture.probes.paths.count)
+    }
+
     func testDescendantLinkBackoffRequiresCurrentConfiguredRootAbsence() async throws {
+        try await checkDescendantLinkBackoff(directOnly: false)
+    }
+
+    func testDirectAbsenceOnlyDescendantLinkBackoff() async throws {
+        try await checkDescendantLinkBackoff(directOnly: true)
+    }
+
+    private func checkDescendantLinkBackoff(directOnly: Bool) async throws {
         enum LinkTarget: CaseIterable {
             case absentOwner, unconfigured, presentOwner, returningOwner, absentDefault, blockedOwner
             case unmountedAliasOwner, staleNestedOwner, caseSensitiveOwner, scannedPresentOwner
@@ -2584,6 +2736,8 @@ final class IndexingRegressionTests: XCTestCase {
                 }
             })
             defer { fixture.probes.releaseAll() }
+            if directOnly { await fixture.useDirectAbsenceOnly() }
+            let keepsBackoff = directOnly || scenario.keepsBackoff
             let destination = try XCTUnwrap(target.withLock { $0 })
             let targetRoot = destination.deletingLastPathComponent()
             try await holdNestedProbesThroughStall(fixture, checkpoints: [2])
@@ -2624,14 +2778,18 @@ final class IndexingRegressionTests: XCTestCase {
                 XCTAssertTrue(NestedDirectoryStatus.observe(targetRoot.path).isAbsent)
             }
             let backoff = await fixture.scheduler.nestedFailureBackoffForTesting(fixture.roots[2].path)
-            XCTAssertEqual(backoff, scenario.keepsBackoff, "\(scenario)")
+            XCTAssertEqual(backoff, keepsBackoff, "\(scenario)")
             XCTAssertTrue(fixture.published(2).isEmpty)
 
             fixture.probes.releaseAll()
             try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
             await fixture.sendEvent(for: 2)
-            let delay = await fixture.scheduler.armedRetryDelayForTesting
-            XCTAssertEqual(delay, .seconds(scenario.keepsBackoff ? 10 : 5), "\(scenario)")
+            let delay = await fixture.retrySnapshot()?.remaining
+            XCTAssertEqual(delay, .seconds(keepsBackoff ? 10 : 5), "\(scenario)")
+            // A separate retry in the stale nested owner case still wakes the
+            // shared timer at five seconds even when this ancestor waits ten.
+            let timer = await fixture.scheduler.armedRetryDelayForTesting
+            XCTAssertEqual(timer, .seconds(keepsBackoff && scenario != .staleNestedOwner ? 10 : 5), "\(scenario)")
 
             try fixture.restoreOwner(2)
             if scenario == .blockedOwner {
@@ -2664,15 +2822,27 @@ final class IndexingRegressionTests: XCTestCase {
                 try FileManager.default.createSymbolicLink(at: link, withDestinationURL: targetRoot)
             }
             try Data(line(2).utf8).write(to: destination)
+            let walks = fixture.wholeScans(2)
             await fixture.sendEvent(for: 2)
+            let immediate = try await fixture.database.search(query: "message 2").results.count
+            XCTAssertTrue(fixture.published(2).isEmpty, "\(scenario)")
             await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
             await fixture.evaluateDueWork()
-            if scenario.keepsBackoff {
+            if keepsBackoff {
                 XCTAssertFalse(fixture.probes.paths.contains(fixture.ownerPaths[2]), "\(scenario)")
                 XCTAssertTrue(fixture.published(2).isEmpty)
                 await fixture.clock.advance(by: .seconds(5))
             }
             try await waitForCondition { fixture.published(2) == [42] }
+            await fixture.scheduler.waitUntilIdle()
+            let settled = try await fixture.database.search(query: "message 2").results
+            let pending = await fixture.scheduler.nestedRetrySnapshotForTesting(fixture.roots[2].path)
+            XCTAssertEqual(settled.count, 1, "\(scenario)")
+            XCTAssertNil(pending, "\(scenario)")
+            XCTAssertEqual(fixture.published(2), [42], "\(scenario)")
+            let checks = fixture.probes.paths.filter { $0 == fixture.ownerPaths[2] }.count
+            print("RETRY_LINK \(scenario) directOnly=\(directOnly) delay=\(String(describing: delay)) timer=\(String(describing: timer)) " +
+                "immediateHits=\(immediate) settledHits=\(settled.count) checks=\(checks) walks=\(fixture.wholeScans(2) - walks)")
             try await finishNestedRetryFixture(fixture, probes: 3)
         }
     }
@@ -2821,6 +2991,8 @@ final class IndexingRegressionTests: XCTestCase {
 
             await fixture.clock.advance(by: .seconds(1))
             if sendFreshEvent { await fixture.sendEvent(for: 0) }
+            let inFlight = await fixture.scheduler.nestedRetrySnapshotForTesting(fixture.roots[0].path)
+            XCTAssertEqual(inFlight?.eventDuringProbe, sendFreshEvent)
             XCTAssertEqual(fixture.probes.handled.withLock { $0 }, 0, "The test must release the negative result")
             try fixture.restoreOwner(0)
             fixture.probes.releaseAll()
@@ -16090,6 +16262,14 @@ private struct NestedRetryFixture {
         }
         await scheduler.request(reconciliationPaths: Set(indices.map { owners[$0].path }), checkpointReservations: reservations)
         await scheduler.waitUntilIdle()
+    }
+
+    func retrySnapshot() async -> IndexScheduler.NestedRetrySnapshot? {
+        await scheduler.nestedRetrySnapshotForTesting(roots[2].path)
+    }
+
+    func useDirectAbsenceOnly() async {
+        await coordinator.setRetryFailureForTesting { $0 != .directAbsence }
     }
 
     func sendEvent(for index: Int) async {
