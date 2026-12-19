@@ -851,12 +851,36 @@ public actor IndexCoordinator {
     }
 
     struct ScheduledExecutionResult: Sendable {
-        let progress: IndexProgress
+        let outcome: ScanEvidence.Outcome
+        let evidence: ScanEvidence
+        let presentation: IndexProgress
         let commits: ScanCommits
-        var passID: UUID { progress.passID }
-        var generation: IndexContentGeneration? { progress.checkpointContentGeneration }
-        var scope: IndexScope? { progress.checkpointScope }
-        var coverage: IndexNavigationCoverage? { progress.navigationCoverage }
+
+        var passID: UUID { presentation.passID }
+        var generation: IndexContentGeneration { evidence.generation }
+        var scope: IndexScope? { evidence.scope }
+        var coverage: IndexNavigationCoverage? { outcome == .complete ? evidence.navigation : nil }
+
+        var progress: IndexProgress {
+            var value = evidence.progress(presentation, commits: commits)
+            switch outcome {
+            case .complete: value.phase = .complete
+            case .failed: value.phase = .failed
+            case .cancelled: value.phase = .cancelled
+            }
+            return value
+        }
+
+        // Only an examined, completed ancestor can discharge a deferred
+        // receipt. Merely observing a refreshed list of blockers is weaker.
+        func uncoveredAncestors(_ covered: Set<TraceFileIO.CanonicalPath>) -> Set<TraceFileIO.CanonicalPath> {
+            covered.filter { ancestor in
+                !completedRootReconciliations.contains(ancestor)
+                    || nestedReconciliationBlockers[ancestor] != nil
+                    || retryReconciliationPaths.contains(ancestor.path)
+                    || retryFailuresByRoot[ancestor]?.hitDescriptorLimit == true
+            }
+        }
 
         let performedFullScan: Bool
         // Checkpoint proof retains every failed scope. Scheduling also needs the
@@ -878,6 +902,7 @@ public actor IndexCoordinator {
                           activity: IndexActivity, satisfiesSafetyReconciliation: Bool,
                           onRebuildReset: @escaping @Sendable () -> Void,
                           onIndexReset: @escaping @Sendable (IndexContentGeneration) -> Void,
+                          navigationExecutions: [IndexNavigationWork.Execution] = [],
                           progress: @escaping @Sendable (IndexProgress) async -> Void) async -> ScheduledExecutionResult {
         await gate.acquire()
         let result = await run(scope: scope, paths: fullScan ? nil : Set(canonicalPaths.map(\.path)),
@@ -885,7 +910,7 @@ public actor IndexCoordinator {
             metadataPaths: paths, metadataReconciliationPaths: reconciliationPaths, pathsAreCanonical: true,
             preservingCommittedScope: preservingCommittedScope, onRebuildReset: onRebuildReset,
             onIndexReset: onIndexReset, activity: activity,
-            satisfiesSafetyReconciliation: satisfiesSafetyReconciliation, progress: progress)
+            satisfiesSafetyReconciliation: satisfiesSafetyReconciliation, navigationExecutions: navigationExecutions, progress: progress)
         await gate.release()
         return result
     }
@@ -899,6 +924,7 @@ public actor IndexCoordinator {
                      pathsAreCanonical: Bool = false, preservingCommittedScope: Bool = false, onRebuildReset: @escaping @Sendable () -> Void = {},
                      onIndexReset: @escaping @Sendable (IndexContentGeneration) -> Void = { _ in }, activity: IndexActivity,
                      satisfiesSafetyReconciliation: Bool,
+                     navigationExecutions: [IndexNavigationWork.Execution] = [],
                      progress: @escaping @Sendable (IndexProgress) async -> Void) async -> ScheduledExecutionResult {
         // Directory notifications require discovery, not negative leaf evidence.
         let directoryInputs = Set((paths ?? []).filter { path in
@@ -918,7 +944,8 @@ public actor IndexCoordinator {
         var wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath> = []
         var completedRootReconciliations: Set<TraceFileIO.CanonicalPath> = []
         var status = IndexProgress(phase: .discovering)
-        status.checkpointContentGeneration = database.contentGeneration
+        var evidence = ScanEvidence(generation: database.contentGeneration)
+        let outcome: ScanEvidence.Outcome
         status.activity = activity
         status.incremental = activity == .fileChanges
         status.metadataWarning = codexWarningMessage()
@@ -947,7 +974,7 @@ public actor IndexCoordinator {
             try Task.checkCancellation()
             let oldScope = try await database.storedIndexScope()
             let scope = preservingCommittedScope ? (oldScope ?? requestedScope) : requestedScope
-            status.checkpointScope = scope
+            evidence.scope = scope
             try Task.checkCancellation()
             if rebuild || (!preservingCommittedScope && oldScope != scope) {
                 #if DEBUG
@@ -967,7 +994,7 @@ public actor IndexCoordinator {
                     })
                 } catch { resetError = error }
                 if committed.withLock({ $0 }) {
-                    status.checkpointContentGeneration = database.contentGeneration
+                    evidence.generation = database.contentGeneration
                     deferredCodexSessionIDs = [:]
                     codexWarnings = codexWarnings.filter { $0.key.kind != .deferredLegacy }
                     status.metadataWarning = codexWarningMessage()
@@ -996,7 +1023,7 @@ public actor IndexCoordinator {
                 marker: .touch(pathKey: "TRACE_TEST_SCOPE_RESET_ENTERED_PATH")
             ) : nil
             try Task.checkCancellation()
-            await progress(status)
+            await progress(evidence.progress(status, commits: commits))
             if let delay = scopeResetDelay {
                 try await TraceTestHooks.waitForRelease(
                     pathKey: "TRACE_TEST_SCOPE_RESET_RELEASE_PATH", timeoutMilliseconds: delay
@@ -1402,7 +1429,7 @@ public actor IndexCoordinator {
                         guard let context = mappingContexts[root.id], let registered = rootIDs[root.id] else { continue }
                         let scope = root.rootScope(in: context)
                         try discover(source: source, request: .init(passID: status.passID, ordinal: pendingDiscovery.count,
-                            generation: status.checkpointContentGeneration, revision: status.mutationRevision,
+                            generation: evidence.generation, revision: status.mutationRevision,
                             databaseRootID: registered, agent: source.agent, root: root, context: context,
                             requestedPaths: [scope.scanPath.path], scopes: [scope], lookupPaths: [scope.scanPath.path], widening: []))
                     }
@@ -1446,7 +1473,7 @@ public actor IndexCoordinator {
                                     return url.deletingLastPathComponent().path
                                 })
                             try discover(source: source, request: .init(passID: status.passID, ordinal: pendingDiscovery.count,
-                                generation: status.checkpointContentGeneration, revision: status.mutationRevision,
+                                generation: evidence.generation, revision: status.mutationRevision,
                                 databaseRootID: registered, agent: source.agent, root: root, context: context,
                                 requestedPaths: inputs, scopes: scopes, lookupPaths: discoveryScopes, widening: widening))
                         }
@@ -1531,7 +1558,7 @@ public actor IndexCoordinator {
                 // An availability observation can withhold coverage without
                 // replacing narrower errors or claiming successful enumeration.
                 let request = ScanRequest(passID: status.passID, ordinal: plans.count,
-                    generation: status.checkpointContentGeneration, revision: status.mutationRevision,
+                    generation: evidence.generation, revision: status.mutationRevision,
                     databaseRootID: registered, agent: source.agent, root: owner, context: context,
                     requestedPaths: [], scopes: [], lookupPaths: [], widening: [])
                 plans.append(.init(request: request, result: .init(files: [], observations: [issue.observation]),
@@ -1634,7 +1661,7 @@ public actor IndexCoordinator {
                 if plan.wholeView { wholeRootObservationIDs.insert(plan.request.root.id) }
                 let stillBlocked = existingReconciliationTokens[rootID] != nil && plan.wholeRoot && plan.externalProtected
                 if !plan.blockers.isEmpty || stillBlocked {
-                    status.failedReconciliationPaths.insert(ancestor.path)
+                    evidence.failedReconciliationPaths.insert(ancestor.path)
                 }
                 if plan.blockers.isEmpty, stillBlocked {
                     retryFailuresByRoot[ancestor, default: .init()].reconciliationPaths.insert(ancestor.path)
@@ -1648,7 +1675,7 @@ public actor IndexCoordinator {
                         retryFailuresByRoot[ancestor, default: .init()].descriptorLimitedScopes.insert(failedScope.path)
                     }
                     status.failedFiles += 1
-                    status.failedReconciliationPaths.insert(failedScope.path)
+                    evidence.failedReconciliationPaths.insert(failedScope.path)
                     retryFailuresByRoot[ancestor, default: .init()].reconciliationPaths.insert(failedScope.path)
                     let outcome = RetryDiscoveryOutcome(entry, isInAbsentRoot: isInAbsentRoot)
                     if countsAsRetryFailure(outcome) {
@@ -1663,9 +1690,9 @@ public actor IndexCoordinator {
             })
             try await database.replaceDiscoveryErrors(discoveryErrorReplacements,
                 requiringFullReconciliation: requiringFullReconciliation,
-                expectedGeneration: status.checkpointContentGeneration)
-            let canonicalFailures = status.failedReconciliationPaths.map(TraceFileIO.canonicalPath)
-            status.failedReconciliationPaths = Set(Self.minimalCanonicalScopes(canonicalFailures).map(\.path))
+                expectedGeneration: evidence.generation)
+            let canonicalFailures = evidence.failedReconciliationPaths.map(TraceFileIO.canonicalPath)
+            evidence.failedReconciliationPaths = Set(Self.minimalCanonicalScopes(canonicalFailures).map(\.path))
             var unverifiedFiles: Set<SourceFileKey> = []
             var uniqueFiles: [SourceFileKey: DiscoveredSourceFile] = [:]
             for file in allFiles {
@@ -1705,13 +1732,13 @@ public actor IndexCoordinator {
                 status.currentFileBytes = 0
                 status.currentFileTotalBytes = (try? TraceFileIO.fingerprint(url: file.url).size) ?? 0
                 status.mutationRevision = await mutations.version()
-                await progress(status)
+                await progress(evidence.progress(status, commits: commits))
                 let key = SourceFileKey(agent: file.agent, comparisonPath: file.canonicalPath.comparisonKey)
                 var shouldRefreshMissingCodexTitle = false
                 var needsFailureRecount = false
                 do {
                     // The callback runs serially after committed batches, and never mutates the database.
-                    let baseStatus = status
+                    let baseStatus = evidence.progress(status, commits: commits)
                     let outcome = try await process(
                         file: file, using: source, rootID: rootID, scope: scope,
                         mutation: { await mutations.markChanged() }
@@ -1733,8 +1760,6 @@ public actor IndexCoordinator {
                     }
                     shouldRefreshMissingCodexTitle = !fullScan && file.agent == .codex
                         && (outcome.changed || metadataChanged)
-                    if outcome.changed { status.indexedFiles += 1 } else { status.unchangedFiles += 1 }
-                    status.committedBytes += outcome.committedBytes
                     if !outcome.complete { unverifiedFiles.insert(key) }
                     let read = ScanReadOutcome.processed(complete: outcome.complete, changed: outcome.changed,
                         committedBytes: outcome.committedBytes)
@@ -1746,7 +1771,7 @@ public actor IndexCoordinator {
                     let message = safeIndexDescription(error, operation: "Index source", fallback: "Could not update the index. Try again.")
                     if firstFileError == nil { firstFileError = message }
                     status.error = firstFileError ?? firstDiscoveryError
-                    status.failedPaths.insert(file.url.path)
+                    evidence.failedPaths.insert(file.url.path)
                     // A stream-root reconciliation must not checkpoint past a
                     // failed external target whose canonical path lies outside
                     // its root. This affects checkpoint qualification only; the
@@ -1762,7 +1787,7 @@ public actor IndexCoordinator {
                         }
                         if !context.scanPath.contains(file.canonicalPath) {
                             retryFailuresByRoot[context.scanPath, default: .init()].externalFilePaths.insert(file.url.path)
-                            status.failedReconciliationPaths.insert(context.scanPath.path)
+                            evidence.failedReconciliationPaths.insert(context.scanPath.path)
                             retryFailuresByRoot[context.scanPath, default: .init()].reconciliationPaths.insert(context.scanPath.path)
                             if descriptorLimited {
                                 retryFailuresByRoot[context.scanPath, default: .init()].descriptorLimitedScopes.insert(context.scanPath.path)
@@ -1827,14 +1852,14 @@ public actor IndexCoordinator {
                     updateFailureCounts(&status, try? await database.unresolvedSourceFailureCounts())
                 }
                 status.mutationRevision = await mutations.version()
-                await progress(status)
+                await progress(evidence.progress(status, commits: commits))
             }
             try Task.checkCancellation()
             var staleRoots: Set<String> = []
             if !plans.isEmpty {
                 if fullScan || !reconciliationPaths.isEmpty {
                     status.phase = .reconciling
-                    await progress(status)
+                    await progress(evidence.progress(status, commits: commits))
                 }
                 try Task.checkCancellation()
                 let liveByAgent = Dictionary(grouping: allFiles, by: \.agent).mapValues { files in
@@ -1879,8 +1904,8 @@ public actor IndexCoordinator {
                 if !completedReconciliation.isEmpty { try await cleanupProbe?(.beforeTokenCompletion) }
                 try Task.checkCancellation()
                 #endif
-                if let generation = status.checkpointContentGeneration {
-                    let rejected = try await database.completeRootReconciliation(completedReconciliation, generation: generation)
+                if !completedReconciliation.isEmpty {
+                    let rejected = try await database.completeRootReconciliation(completedReconciliation, generation: evidence.generation)
                     for id in rejected {
                         guard let owner = plansByRootID[id]?.request.root.id else { continue }
                         completedRootIDs.remove(owner)
@@ -1890,7 +1915,7 @@ public actor IndexCoordinator {
                 for id in staleRoots {
                     guard let path = mappingContexts[id]?.scanPath else { continue }
                     wholeRootBlockerViews.remove(path)
-                    status.failedReconciliationPaths.insert(path.path)
+                    evidence.failedReconciliationPaths.insert(path.path)
                     retryFailuresByRoot[path, default: .init()].reconciliationPaths.insert(path.path)
                 }
                 completedRootReconciliations = Set(activeRootsByPath.compactMap { path, ids in
@@ -1952,7 +1977,7 @@ public actor IndexCoordinator {
             }
             status.phase = .aggregating
             status.mutationRevision = await mutations.version()
-            await progress(status)
+            await progress(evidence.progress(status, commits: commits))
             do {
                 status.rollupsChanged = try await database.rebuildUsageRollupsIfDirty()
             }
@@ -1995,21 +2020,21 @@ public actor IndexCoordinator {
             #if DEBUG
             report?.finished = true
             #endif
-            status.navigationCoverage = status.checkpointContentGeneration.map { .init(contentGeneration: $0, scope: scope, regions: regions, performedFullScan: fullScan) }
-            status.phase = .complete
+            evidence.navigation = .init(contentGeneration: evidence.generation, scope: scope, regions: regions, performedFullScan: fullScan)
+            outcome = .complete
             status.currentPath = nil
             status.agent = nil
         } catch is CancellationError {
-            status.phase = .cancelled
+            outcome = .cancelled
         } catch {
-            status.phase = .failed
+            outcome = .failed
             status.error = safeIndexDescription(error, operation: "Index pass", fallback: "Could not update the index. Try again.")
         }
         status.indexChanged = await mutations.hasChanges()
         status.mutationRevision = await mutations.version()
         let counts = try? await database.unresolvedSourceFailureCounts()
         updateFailureCounts(&status, counts)
-        if status.phase == .complete {
+        if outcome == .complete {
             failures.succeeded("Index pass")
             if let counts {
                 if counts.fileFailures == 0 { failures.succeeded("Index source") }
@@ -2022,19 +2047,29 @@ public actor IndexCoordinator {
         #if DEBUG
         if var report {
             report.commits = commits
-            report.failedPaths = status.failedPaths
-            report.failedReconciliation = status.failedReconciliationPaths
+            report.failedPaths = evidence.failedPaths
+            report.failedReconciliation = evidence.failedReconciliationPaths
             scanReportForTesting = report
         }
         #endif
-        await progress(status)
-        return .init(progress: status, commits: commits, performedFullScan: performedFullScan,
+        let result = ScheduledExecutionResult(outcome: outcome, evidence: evidence, presentation: status,
+            commits: commits, performedFullScan: performedFullScan,
             retryReconciliationPaths: Set(retryFailuresByRoot.values.flatMap(\.reconciliationPaths)),
             retryFailuresByRoot: retryFailuresByRoot,
             nestedReconciliationBlockers: nestedReconciliationBlockers,
             nestedBlockersWithAvailabilityFailures: nestedBlockersWithAvailabilityFailures,
             wholeRootBlockerViews: wholeRootBlockerViews,
             completedRootReconciliations: completedRootReconciliations)
+        // Transfer committed navigation before any cancellable presentation
+        // callback, even when the scheduler has already begun retiring.
+        if let coverage = result.coverage, !navigationExecutions.isEmpty {
+            let context = database.checkpointContext
+            if coverage.contentGeneration == context.generation, coverage.scope == context.scope {
+                IndexNavigationWork.observe(coverage, executions: navigationExecutions)
+            }
+        }
+        await progress(result.progress)
+        return result
     }
 
     private func safeIndexDescription(_ error: Error, operation: String, fallback: String) -> String {

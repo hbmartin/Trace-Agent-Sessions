@@ -1857,7 +1857,7 @@ public actor IndexScheduler {
             let execution = batch
             let navigationExecutions = IndexNavigationWork.begin(batch.navigationWork)
             let forward: @Sendable (IndexProgress) async -> Void = { [weak self] update in
-                await self?.forwardProgress(update, generation: execution.generation, navigationExecutions: navigationExecutions)
+                await self?.forwardProgress(update, generation: execution.generation)
             }
             let operation = Task {
                 await coordinator.executeScheduled(paths: executionPaths, reconciliationPaths: execution.reconciliationPaths,
@@ -1869,42 +1869,26 @@ public actor IndexScheduler {
                     onIndexReset: { content in
                         let coverage = ledger.committedReset(content: content, scope: execution.scope, extending: checkpointCoverage)
                         resetCoverage.withLock { $0 = coverage }
-                    }, progress: forward)
+                    }, navigationExecutions: navigationExecutions, progress: forward)
             }
             self.operation = operation
             let executionResult = await operation.value
             defer { IndexNavigationWork.finish(navigationExecutions) }
-            let result = executionResult.progress
             self.operation = nil
-            // Proof transfer precedes stop/replacement checks. A complete pass is
-            // database-owned even if its scheduler is being retired.
-            let committedCoverage = resetCoverage.withLock { $0 }
-            let performedFullScan = executionResult.performedFullScan
-            let qualifiedDeferred = coveredDeferredRoots.filter { ancestor in
-                executionResult.completedRootReconciliations.contains(ancestor)
-                    && executionResult.nestedReconciliationBlockers[ancestor] == nil
-                    && !executionResult.retryReconciliationPaths.contains(ancestor.path)
-                    && executionResult.retryFailuresByRoot[ancestor]?.hitDescriptorLimit != true
-            }
-            let deferredWithoutCoverage = coveredDeferredRoots.subtracting(qualifiedDeferred)
-            let reconciliationFailures = result.phase == .complete
-                ? Set(result.failedReconciliationPaths.map(TraceFileIO.canonicalPath)).union(deferredWithoutCoverage) : []
-            if result.phase == .complete {
-                if let navigation = result.navigationCoverage {
-                    let context = coordinator.checkpointContext
-                    if navigation.contentGeneration == context.generation, navigation.scope == context.scope {
-                        IndexNavigationWork.observe(navigation, executions: navigationExecutions)
-                    }
-                }
-                let coverage = committedCoverage ?? checkpointCoverage
+            // Proof belongs to committed work. Transfer it before a retiring
+            // scheduler drops its callbacks or a new owner takes over.
+            let coverage = resetCoverage.withLock { $0 } ?? checkpointCoverage
+            let deferredWithoutCoverage = executionResult.uncoveredAncestors(coveredDeferredRoots)
+            let evidence = executionResult.evidence
+            let reconciliationFailures = executionResult.outcome == .complete
+                ? Set(evidence.failedReconciliationPaths.map(TraceFileIO.canonicalPath)).union(deferredWithoutCoverage) : []
+            if executionResult.outcome == .complete {
                 checkpointLedger.retain(.init(coverage: coverage, paths: canonicalPaths,
-                    reconciliation: canonicalReconciliation,
-                    failures: Set(result.failedPaths.map(TraceFileIO.canonicalPath)),
-                    reconciliationFailures: reconciliationFailures,
-                    fullScan: performedFullScan, content: result.checkpointContentGeneration, scope: result.checkpointScope ?? batch.scope, activity: batch.activity))
-            }
-            if result.phase != .complete {
-                checkpointLedger.finishExecution(committedCoverage ?? checkpointCoverage)
+                    reconciliation: canonicalReconciliation, failures: Set(evidence.failedPaths.map(TraceFileIO.canonicalPath)),
+                    reconciliationFailures: reconciliationFailures, fullScan: executionResult.performedFullScan,
+                    content: executionResult.generation, scope: executionResult.scope ?? batch.scope, activity: batch.activity))
+            } else {
+                checkpointLedger.finishExecution(coverage)
             }
             if batch.generation == configurationGeneration { checkpointLedger.releaseReset(installationID) }
             guard !stopping else { return }
@@ -1923,7 +1907,7 @@ public actor IndexScheduler {
                 mergeCanonicalStreamRoots(batch.streamRoots)
                 continue
             }
-            if result.phase == .complete {
+            if executionResult.outcome == .complete {
                 // A verified owner list can end nested polling even while unrelated
                 // failures still prevent the receipts from being acknowledged.
                 let retiredDeferred = coveredDeferredRoots.filter { ancestor in
@@ -1944,8 +1928,8 @@ public actor IndexScheduler {
                     retainedDeferredRoots: deferredWithoutCoverage.subtracting(retiredDeferred),
                     retiredDeferredRoots: retiredDeferred)
                 completeOrdinary(batch.ordinaryReceipts, paths: executionPaths,
-                    reconciliationPaths: batch.reconciliationPaths, fullScan: performedFullScan,
-                    failures: result.failedPaths, failedReconciliationPaths: reconciliationFailures)
+                    reconciliationPaths: batch.reconciliationPaths, fullScan: executionResult.performedFullScan,
+                    failures: evidence.failedPaths, failedReconciliationPaths: reconciliationFailures)
                 // Failed paths retain their stream watermarks through scheduled
                 // and dormant recovery. Unrelated streams can advance independently.
                 await drainCheckpointProofs()
@@ -1958,7 +1942,7 @@ public actor IndexScheduler {
                     deferredNestedRetries[ancestor]?.postpone(from: clock.now)
                 }
                 scheduleRetry()
-            } else if result.phase == .failed {
+            } else if executionResult.outcome == .failed {
                 if batch.rebuild {
                     if batch.resetRetryAttempt == 0 && batch.permitsResetRetry {
                         retainForRetry(batch, reset: true)
@@ -1970,24 +1954,15 @@ public actor IndexScheduler {
                 } else {
                     parkDormant(batch)
                 }
-            } else if result.phase == .cancelled, !stopping {
+            } else if executionResult.outcome == .cancelled, !stopping {
                 if batch.rebuild && !batch.permitsResetRetry { deferResetAndRecoverOrdinary(batch) }
                 else { retainForRetry(batch, reset: batch.rebuild) }
             }
         }
     }
 
-    private func forwardProgress(_ update: IndexProgress, generation: UInt64,
-                                 navigationExecutions: [IndexNavigationWork.Execution]) async {
-        // A cancelled operation may still finish database awaits and its final
-        // callback. The app also checks cancellation after the main-actor hop.
+    private func forwardProgress(_ update: IndexProgress, generation: UInt64) async {
         guard !Task.isCancelled, !stopping, generation == configurationGeneration else { return }
-        if update.phase == .complete, let coverage = update.navigationCoverage {
-            let context = coordinator.checkpointContext
-            if coverage.contentGeneration == context.generation, coverage.scope == context.scope {
-                IndexNavigationWork.observe(coverage, executions: navigationExecutions)
-            }
-        }
         await progress(update)
     }
 
@@ -2072,7 +2047,7 @@ public actor IndexScheduler {
                                                  selectedAncestors: Set<TraceFileIO.CanonicalPath>,
                                                  retainedDeferredRoots: Set<TraceFileIO.CanonicalPath>,
                                                  retiredDeferredRoots: Set<TraceFileIO.CanonicalPath>) {
-        let result = execution.progress
+        let result = execution.evidence
         let blockers = execution.nestedReconciliationBlockers
         let handoffRoots = selectedAncestors.isEmpty ? [] : retiredDeferredRoots
         let externalFailures = batch.retryAttempt > 0
