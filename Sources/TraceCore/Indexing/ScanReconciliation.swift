@@ -87,8 +87,7 @@ enum LinkMembershipChange: Equatable, Sendable {
     case file(String), unavailable, changed(String), nonRegular(authoritative: Bool)
 }
 
-#if DEBUG
-// Candidate policy. It receives neither a database nor a link index. It cannot
+// This policy receives neither a database nor a link index. It cannot
 // advance a checkpoint, mutate membership or turn an observation into a commit.
 struct ReconciliationPlan: Sendable {
     let request: ScanRequest
@@ -201,20 +200,22 @@ struct ReconciliationPlan: Sendable {
     var canFinish: Bool { wholeView && !protected.contains(where: Self.external.intersects) }
 
     func removes(_ row: IndexedSourcePath, isLive: Bool) -> Bool {
+        guard !isLive, row.rootID == request.databaseRootID else { return false }
         let scope = request.root.navigationScope(forStoredPath: row.path, in: request.context)
         return (scanned.contains(where: \.isRoot) || scanned.contains(where: { $0.contains(scope) }))
             && !protected.contains(where: \.isRoot)
             && !protected.contains(where: { $0.contains(scope) })
-            && !isLive && row.rootID == request.databaseRootID
     }
 }
 
+#if DEBUG
 // Opt-in and scoped to one synthetic pass. Compare the input to each existing
 // write before it runs. No row inventory or execution callbacks are retained.
 struct ScanComparison: Sendable {
     typealias Path = TraceFileIO.CanonicalPath
     private(set) var differences: Set<String> = []
     private(set) var plans: [Int: ReconciliationPlan] = [:]
+    var usesPlannedRemoval = false
     private(set) var candidatesByRoot: [Int64: Int] = [:]
     var candidateCount: Int { candidatesByRoot.values.reduce(0, +) }
     private(set) var removals: Set<Int64> = []
