@@ -1146,6 +1146,38 @@ public actor IndexScheduler {
         var batch: Batch
         let deadline: AnyClock<Duration>.Instant
     }
+    enum NestedScan {
+        case verification, afterSuccessfulProbe, ordinary(retained: Bool)
+
+        /// Only a selected retry can impose backoff. A separate covering scan
+        /// can clear it only while retaining this ancestor's deferred work.
+        func requiresBackoff(previous: Bool, ancestor: TraceFileIO.CanonicalPath,
+                             owners: Set<TraceFileIO.CanonicalPath>, wholeRoot: Bool,
+                             availabilityFailures: Set<TraceFileIO.CanonicalPath>,
+                             failuresByRoot: [TraceFileIO.CanonicalPath: IndexCoordinator.RootRetryFailures]) -> Bool {
+            switch self {
+            case .afterSuccessfulProbe:
+                // Remaining blockers contradict the successful probe.
+                return true
+            case .ordinary(let retained):
+                guard previous && retained else { return previous }
+            case .verification:
+                break
+            }
+            guard wholeRoot, !owners.isEmpty, owners.isDisjoint(with: availabilityFailures) else { return true }
+            if let direct = failuresByRoot[ancestor],
+               !direct.filePaths.isEmpty || !direct.reconciliationPaths.isEmpty || direct.hitDescriptorLimit {
+                return true
+            }
+            // The ancestor retry covers separately scanned sources and hidden
+            // roots, including shared files regardless of their retry routing.
+            return failuresByRoot.contains { root, failures in
+                (!failures.filePaths.isEmpty || failures.hasNonAbsenceDiscoveryFailure)
+                    && root != ancestor && ancestor.contains(root)
+            }
+        }
+    }
+
     private struct DeferredNestedRetry {
         enum State: Equatable { case waiting, probing(UUID), ready, reconciling }
         var batch: Batch
@@ -2068,34 +2100,14 @@ public actor IndexScheduler {
                 let descriptorRetryNotBefore = !selected && failures?.hitDescriptorLimit == true
                     ? clock.now.advanced(by: Self.nestedProbeInterval) : nil
                 deferred.updateOwners(owners, wholeRoot: wholeRoot, descriptorRetryNotBefore: descriptorRetryNotBefore)
-                // Remaining blockers contradict a probe that reported all owners available.
-                let mayClearBackoff = selected ? deferred.verificationScan
-                    : deferred.reconciliationFailed && retainedDeferredRoots.contains(ancestor)
-                let hasCleanBlockerView: Bool
-                if mayClearBackoff, wholeRoot, !owners.isEmpty,
-                   owners.isDisjoint(with: execution.nestedBlockersWithAvailabilityFailures) {
-                    let hasDirectFailures = failures.map {
-                        !$0.filePaths.isEmpty || !$0.reconciliationPaths.isEmpty || $0.hitDescriptorLimit
-                    } ?? false
-                    // The ancestor's retry reconciles its whole path for every source, so separately scanned
-                    // descendants belong to this view: another agent's root, or a hidden root that the
-                    // ancestor's own walk skips. Their lasting failures keep event probes on backoff until a
-                    // clean covering scan, as the ancestor's own failures do. Absence alone does not count.
-                    // The descendant's file paths include shared files regardless of retry routing.
-                    let hasDescendantFailures = execution.retryFailuresByRoot.contains { root, failures in
-                        (!failures.filePaths.isEmpty || failures.hasNonAbsenceDiscoveryFailure)
-                            && root != ancestor && ancestor.contains(root)
-                    }
-                    hasCleanBlockerView = !hasDirectFailures && !hasDescendantFailures
-                } else {
-                    hasCleanBlockerView = false
-                }
-                if selected {
-                    deferred.reconciliationFailed = !hasCleanBlockerView
-                    deferred.postpone(from: clock.now)
-                } else if hasCleanBlockerView {
-                    deferred.reconciliationFailed = false
-                }
+                let scan: NestedScan = selected
+                    ? (deferred.verificationScan ? .verification : .afterSuccessfulProbe)
+                    : .ordinary(retained: retainedDeferredRoots.contains(ancestor))
+                deferred.reconciliationFailed = scan.requiresBackoff(previous: deferred.reconciliationFailed,
+                    ancestor: ancestor, owners: owners, wholeRoot: wholeRoot,
+                    availabilityFailures: execution.nestedBlockersWithAvailabilityFailures,
+                    failuresByRoot: execution.retryFailuresByRoot)
+                if selected { deferred.postpone(from: clock.now) }
                 if case let .probing(id) = previousRetry.state, deferred.state != previousRetry.state {
                     nestedProbes[id]?.operation.cancel()
                 }

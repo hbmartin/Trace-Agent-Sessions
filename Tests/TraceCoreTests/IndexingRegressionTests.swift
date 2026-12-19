@@ -2175,8 +2175,13 @@ final class IndexingRegressionTests: XCTestCase {
         try await waitForCondition { fixture.probes.handled.withLock { $0 } == 2 }
         try fixture.restoreOwner(2)
         await fixture.sendEvent(for: 2)
+        let delay = await fixture.scheduler.armedRetryDelayForTesting
+        XCTAssertEqual(delay, .seconds(5))
         await fixture.clock.advance(by: .seconds(5) + .nanoseconds(1))
         await fixture.evaluateDueWork()
+        // The scheduler can go idle after dispatching the operation. Keep virtual
+        // time fixed while waiting for the operation queue to record the probe.
+        try await waitForCondition { fixture.probes.paths.contains(fixture.ownerPaths[2]) }
         XCTAssertTrue(fixture.probes.paths.contains(fixture.ownerPaths[2]), "A clean verification re-enables the earlier probe")
         try await waitForCondition { fixture.published(2) == [42] }
         try await finishNestedRetryFixture(fixture, probes: 3)
@@ -2397,6 +2402,62 @@ final class IndexingRegressionTests: XCTestCase {
             try await waitForCondition { fixture.published(2) == [42] }
             try await finishNestedRetryFixture(fixture, probes: 3)
         }
+    }
+
+    func testRetryDiscoveryOutcomeOnlyConsultsRootProofForEligibleLinks() throws {
+        let url = try directory()
+        let root = SourceRoot(agent: .claudeCode, url: url, isDefault: false)
+        let scope = try XCTUnwrap(root.scope(forRelativePath: "link.jsonl"))
+        var calls = 0
+        func classify(_ kind: DiscoveryFailure.Kind, issue: DiscoveryPathIssue? = nil,
+                      link: Bool = true, target: Bool = true, absent: Bool = true) -> IndexCoordinator.RetryDiscoveryOutcome {
+            var failure = DiscoveryFailure(agent: .claudeCode, root: url, path: scope.scanPath.path,
+                message: "unavailable", kind: kind)
+            failure.pathIssue = issue
+            failure.retryAbsenceTarget = target ? root.scanPath : nil
+            let entry = NormalizedDiscoveryFailure(failure: failure, scope: scope, linkLocation: link ? scope : nil)
+            return .init(entry) { path in
+                calls += 1
+                XCTAssertEqual(path, root.scanPath)
+                return absent
+            }
+        }
+
+        XCTAssertEqual(classify(.missingRoot), .directAbsence)
+        XCTAssertEqual(classify(.unreadable, issue: .ancestorNotDirectory), .directAbsence)
+        XCTAssertEqual(classify(.missingRoot, issue: .descriptorLimit), .failure)
+        XCTAssertEqual(classify(.unreadable, link: false), .failure)
+        XCTAssertEqual(classify(.unreadable, target: false), .failure)
+        XCTAssertEqual(calls, 0)
+        XCTAssertEqual(classify(.unreadable, absent: false), .failure)
+        XCTAssertEqual(classify(.unreadable), .linkedRootAbsence)
+        XCTAssertEqual(calls, 2)
+    }
+
+    func testNestedBackoffDistinguishesRetainingAndImposingDelay() throws {
+        let url = try directory()
+        let ancestor = TraceFileIO.canonicalPath(url.path)
+        let owner = TraceFileIO.canonicalPath(url.appendingPathComponent("owner").path)
+        let child = TraceFileIO.canonicalPath(url.appendingPathComponent(".nested").path)
+        func backoff(_ scan: IndexScheduler.NestedScan, previous: Bool = false, whole: Bool = true,
+                     unavailable: Bool = false, failures: [TraceFileIO.CanonicalPath: IndexCoordinator.RootRetryFailures] = [:]) -> Bool {
+            scan.requiresBackoff(previous: previous, ancestor: ancestor, owners: [owner], wholeRoot: whole,
+                availabilityFailures: unavailable ? [owner] : [], failuresByRoot: failures)
+        }
+
+        XCTAssertFalse(backoff(.verification))
+        XCTAssertTrue(backoff(.afterSuccessfulProbe))
+        XCTAssertTrue(backoff(.verification, whole: false))
+        XCTAssertTrue(backoff(.verification, unavailable: true))
+        XCTAssertTrue(backoff(.verification, failures: [ancestor: .init(descriptorLimitedScopes: [ancestor.path])]))
+        XCTAssertTrue(backoff(.verification, failures: [child: .init(filePaths: ["shared"])]))
+        let broken = [child: IndexCoordinator.RootRetryFailures(hasNonAbsenceDiscoveryFailure: true)]
+        XCTAssertTrue(backoff(.verification, failures: broken))
+        XCTAssertFalse(backoff(.ordinary(retained: true), failures: broken))
+        XCTAssertTrue(backoff(.ordinary(retained: true), previous: true, failures: broken))
+        XCTAssertTrue(backoff(.ordinary(retained: false), previous: true))
+        XCTAssertTrue(backoff(.ordinary(retained: true), previous: true, whole: false))
+        XCTAssertFalse(backoff(.ordinary(retained: true), previous: true))
     }
 
     func testDescendantLinkBackoffRequiresCurrentConfiguredRootAbsence() async throws {
