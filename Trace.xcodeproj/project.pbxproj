@@ -106,6 +106,7 @@
 		E88315C1A56D6A111F8355BD /* AppReviewFollowupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9397CFA39FDCD9FEA3E732EB /* AppReviewFollowupTests.swift */; };
 		E9E3C09146CF9A431B5B80FF /* GRDBCustomSQLite.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3B509482FA384389F0B03FB2 /* GRDBCustomSQLite.framework */; };
 		EB3AD855E7BD8DA02BD392C7 /* TraceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D03ADE606E2CC428A022FEC /* TraceApp.swift */; };
+		EC7A2D579CF18F46784D624E /* RecoveryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECB72926B52408B5AAB8B6FD /* RecoveryPolicy.swift */; };
 		F3032AAE5930698032767E3B /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87EC2B12F9B2F53048E1FEAD /* AppSettings.swift */; };
 		F3E9351A18A45C22EE98CAF5 /* IndexCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9AC88BC249F82F18DBEF7B1 /* IndexCoordinator.swift */; };
 		F4911668BCBDCA847ED6ECF4 /* GRDBCustomSQLite.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3B509482FA384389F0B03FB2 /* GRDBCustomSQLite.framework */; };
@@ -344,6 +345,7 @@
 		DE63235837824A96DD691778 /* PreferencesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesView.swift; sourceTree = "<group>"; };
 		E12A1596445B962ADE86EBF9 /* TraceModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceModel.swift; sourceTree = "<group>"; };
 		E925EC3EDBA1427449F2F364 /* TraceExternalClientFixture.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = TraceExternalClientFixture.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		ECB72926B52408B5AAB8B6FD /* RecoveryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryPolicy.swift; sourceTree = "<group>"; };
 		ED0A4DC1A055D667D39815C7 /* RecencySearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecencySearchTests.swift; sourceTree = "<group>"; };
 		F05B6EA410FA9F0A964F81FA /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
 		F1F974B9D529524C310FED6D /* IndexClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndexClockTests.swift; sourceTree = "<group>"; };
@@ -678,6 +680,7 @@
 				604F4CDADDF4B634A182B998 /* FSEventsWatcher.swift */,
 				D9AC88BC249F82F18DBEF7B1 /* IndexCoordinator.swift */,
 				8F6AEF2B84E5973986385FE5 /* IndexScheduler.swift */,
+				ECB72926B52408B5AAB8B6FD /* RecoveryPolicy.swift */,
 				5C406649EF9389898A569B57 /* ScanReconciliation.swift */,
 				229724F1ECAA29496B3E06EE /* SessionMetadata.swift */,
 			);
@@ -1156,6 +1159,7 @@
 				009812D1B67957D25CB4037F /* Models.swift in Sources */,
 				701E05BD1A730E563782F35E /* PricingCatalog.swift in Sources */,
 				FDBC421F1BDB28486AA7F434 /* ProjectCanonicalizer.swift in Sources */,
+				EC7A2D579CF18F46784D624E /* RecoveryPolicy.swift in Sources */,
 				1AE3AB61B0B8484AE1EF0A0B /* ScanReconciliation.swift in Sources */,
 				2C34136414E1C856B97A3652 /* SessionMetadata.swift in Sources */,
 				86C34898D759E2A93689BA86 /* SessionSource.swift in Sources */,

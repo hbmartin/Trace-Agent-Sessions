@@ -2877,6 +2877,55 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(calls, 2)
     }
 
+    func testRecoveryPolicySelectsWorkAndKeepsRetryBudgetsSeparate() {
+        let now = AnyClock(TestClock<Duration>()).now
+        let earlier = now.advanced(by: .seconds(-1))
+        XCTAssertEqual(RecoveryPolicy.firstDue([now, earlier, earlier], now: now), 1)
+        XCTAssertNil(RecoveryPolicy.firstDue([now], now: earlier))
+        XCTAssertEqual(RecoveryPolicy.wakeup(deadlines: [now], nested: earlier), earlier)
+        XCTAssertNil(RecoveryPolicy.wakeup(deadlines: [], nested: nil))
+        XCTAssertEqual(RecoveryPolicy.work(incoming: true, ordinary: true, due: 1), .incoming)
+        XCTAssertEqual(RecoveryPolicy.work(incoming: false, ordinary: true, due: 1), .ordinary)
+        XCTAssertEqual(RecoveryPolicy.work(incoming: false, ordinary: false, due: 1), .retry(1))
+        XCTAssertEqual(RecoveryPolicy.work(incoming: false, ordinary: false, due: nil), .nestedOrReceipts)
+        for spent in [0, 1] {
+            XCTAssertEqual(RecoveryPolicy.failure(rebuild: true, allowsReset: true,
+                resetAttempt: spent, ordinaryAttempt: 1, cancelled: false), spent == 0 ? .retryReset : .deferReset)
+            XCTAssertEqual(RecoveryPolicy.failure(rebuild: false, allowsReset: true,
+                resetAttempt: 1, ordinaryAttempt: spent, cancelled: false), spent == 0 ? .retryOrdinary : .park)
+            XCTAssertEqual(RecoveryPolicy.failure(rebuild: true, allowsReset: false,
+                resetAttempt: spent, ordinaryAttempt: 0, cancelled: true), .deferReset)
+        }
+    }
+
+    func testRecoveryPolicyReplaysCapacityChangesWithoutStartingProbes() throws {
+        let now = AnyClock(TestClock<Duration>()).now
+        let root = TraceFileIO.canonicalPath(try directory().path)
+        let id = UUID(), started = now.advanced(by: .seconds(4))
+        var retry = RecoveryPolicy.Nested(owners: [root], now: now)
+        retry.state = .probing(id)
+        XCTAssertTrue(retry.receive([root], now: started))
+        XCTAssertFalse(retry.receive([root], now: started))
+        for saturated in [false, true] {
+            let next = try XCTUnwrap(RecoveryPolicy.next(for: retry,
+                capacity: .init(processSaturated: saturated, localStallDeadline: nil), reservedAt: started))
+            XCTAssertEqual(next.action, .verify(cancelingProbe: id))
+            XCTAssertEqual(now.duration(to: next.deadline), .seconds(saturated ? 5 : 9))
+        }
+        let revision = retry.ownerRevision
+        let sibling = TraceFileIO.canonicalPath(try directory().path)
+        retry.updateOwners([sibling], wholeRoot: false, descriptorRetryNotBefore: nil)
+        XCTAssertEqual(retry.owners, [root, sibling])
+        XCTAssertFalse(retry.finish(ownerRevision: revision, available: true, now: started))
+        XCTAssertEqual(retry.state, .waiting)
+        XCTAssertEqual(now.duration(to: retry.probeDeadline), .seconds(9))
+        retry.updateOwners([], wholeRoot: true, descriptorRetryNotBefore: now.advanced(by: .seconds(15)))
+        let next = try XCTUnwrap(RecoveryPolicy.next(for: retry,
+            capacity: .init(processSaturated: true, localStallDeadline: nil), reservedAt: nil))
+        XCTAssertEqual(next.action, .reconcile)
+        XCTAssertEqual(now.duration(to: next.deadline), .seconds(15))
+    }
+
     func testNestedBackoffDistinguishesRetainingAndImposingDelay() throws {
         let url = try directory()
         let ancestor = TraceFileIO.canonicalPath(url.path)
