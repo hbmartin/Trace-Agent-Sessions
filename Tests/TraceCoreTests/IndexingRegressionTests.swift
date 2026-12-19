@@ -13438,6 +13438,23 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertFalse(keepsBackoff)
     }
 
+    func testDiscoveredSourceFileKeepsListingLayout() {
+        // The same fields occupy 120 or 136 bytes on different systems. Freeze the
+        // reference layout independently of the implementation, including the
+        // canonical path's fields and one optional reference for rare observations.
+        struct ListingLayout {
+            let agent: AgentKind
+            let root, url: URL
+            let format: SourceFormat
+            let canonicalPath, comparisonKey: String
+            let isCaseSensitive: Bool
+            let discoveryPath: String
+            let capturedRegularNonLink, useCanonicalLeafParent: Bool
+            let storage: AnyObject?
+        }
+        XCTAssertEqual(MemoryLayout<DiscoveredSourceFile>.stride, MemoryLayout<ListingLayout>.stride)
+    }
+
     func testDiscoveredSourceFileCapturesOnlyExistingListingParents() throws {
         let parent = try directory()
         let observedParent = TraceFileIO.canonicalPath(parent.path).path
@@ -13453,7 +13470,6 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(entry(parent.appendingPathComponent("deleted.jsonl")).listedParentPath, observedParent, "missing leaf")
         XCTAssertNil(entry(parent.appendingPathComponent("Gone/old.jsonl")).listedParentPath, "missing folder")
         XCTAssertNil(entry(present.appendingPathComponent("old.jsonl")).listedParentPath, "non-directory parent")
-        XCTAssertEqual(MemoryLayout<DiscoveredSourceFile>.stride, 120)
 
         // Entries listed in their canonical path's folder reuse that path and allocate nothing.
         let sibling = parent.appendingPathComponent("sibling.jsonl")
