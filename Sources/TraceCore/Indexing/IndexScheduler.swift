@@ -1292,6 +1292,9 @@ public actor IndexScheduler {
     private var preservingDeferredScope = false
     private var pendingUsesCommittedScope = false
     #if DEBUG
+    // Count admission, even if the operation has not started or is cancelled.
+    private(set) var nestedProbeAdmissionsForTesting = 0
+    var retryDueForTesting: Bool { readyRetryIndex != nil || hasRunnableNestedRetry }
     private(set) var nestedAvailabilityProbeCountForTesting = 0
     private(set) var armedRetryDelayForTesting: Duration?
     private var scheduledRetryWorkerStartForTesting: (@Sendable () async -> Void)?
@@ -2611,6 +2614,9 @@ public actor IndexScheduler {
         deferredNestedRetries[ancestor]?.state = .probing(id)
         deferredNestedRetries[ancestor]?.nextProbeAdmission = nil
         nestedProbes[id] = NestedProbe(operation: operation, reservedAt: clock.now)
+        #if DEBUG
+        nestedProbeAdmissionsForTesting += 1
+        #endif
         Self.nestedProbeQueue.addOperation(operation)
         return true
     }
