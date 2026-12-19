@@ -150,7 +150,7 @@ public actor IndexCoordinator {
     // failed leaves retain the last *successful* target, never a guessed spelling.
     private final class DiscoveredLinks {
         struct Entry { let location: String; let target: String?; let retiredKnownTarget: Bool; let unknownOwnership: Bool }
-        enum Observation { case file(String), unavailable, changed(String), nonRegular(authoritative: Bool) }
+        typealias Observation = LinkMembershipChange
         private final class Node {
             var children: [String: Node] = [:]
             var entry: Entry?
@@ -288,6 +288,16 @@ public actor IndexCoordinator {
 
         var root: SourceRoot { request.root }
         var mappingContext: SourceRootPathContext { request.context }
+
+        func shouldRemove(_ stored: IndexedSourcePath, isLive: Bool, coversWholeRoot: Bool) -> Bool {
+            if isLive { return false }
+            if !coversWholeRoot {
+                guard let relative = root.relativeScope(forStoredPath: stored.path, in: mappingContext),
+                      scannedScopes.contains(where: { $0.contains(relative) }) else { return false }
+            }
+            let scope = root.navigationScope(forStoredPath: stored.path, in: mappingContext)
+            return !uncoveredScopes.contains(where: { $0.contains(scope) })
+        }
     }
 
     private struct RootAvailabilityFailure {
@@ -424,7 +434,16 @@ public actor IndexCoordinator {
                 return .init(path: path, missing: missing)
             }
         }
-        let conflicts = linkGroups.filter { $0.value.evidence.count > 1 }
+        // Keep observation order at disputed sites. The grouped set is only
+        // an equivalence check and must not choose a winning target.
+        var conflicts: [RootRelativeScope: [DiscoveryFailureEvidence]] = [:]
+        if linkGroups.values.contains(where: { $0.evidence.count > 1 }) {
+            for entry in failures {
+                guard let site = entry.linkLocation?.relativeScope,
+                      let group = linkGroups[site], group.evidence.count > 1 else { continue }
+                conflicts[site, default: []].append(entry.failure.evidence)
+            }
+        }
         let unique = Set(failures.lazy.map(CoverageFailure.init).filter { failure in
             failure.linkSite.flatMap { conflicts[$0] } == nil
         })
@@ -459,14 +478,14 @@ public actor IndexCoordinator {
                 }
             }
             consume(.init(scope: scope, unavailable: scope.map(unavailableSubtrees.contains) ?? false,
-                conflicting: scope.flatMap { conflicts[$0]?.evidence } ?? [], priorTargets: priorTargets, noHistory: prior.isEmpty,
+                conflicting: scope.flatMap { conflicts[$0] } ?? [], priorTargets: priorTargets, noHistory: prior.isEmpty,
                 unknownOwner: prior.contains(where: \.unknownOwnership),
                 knownOrRetired: prior.contains { $0.target != nil || $0.retiredKnownTarget }, checks: checks))
         }
     }
 
     // Existing policy remains authoritative. This function never probes the filesystem.
-    private static func protectDiscoveryScopes(
+    static func protectDiscoveryScopes(
         _ history: CoverageHistory, root: SourceRoot, context: SourceRootPathContext,
         scanned: Set<RootRelativeScope>, exhaustiveMembership: Bool, uncovered: inout Set<RootRelativeScope>
     ) {
@@ -888,6 +907,14 @@ public actor IndexCoordinator {
     }
 
     #if DEBUG
+    private var compareNextScan = false
+    private(set) var scanComparisonForTesting: ScanComparison?
+
+    func compareNextScanForTesting() {
+        scanComparisonForTesting = nil
+        compareNextScan = true
+    }
+
     private var retryFailureForTesting: (@Sendable (RetryDiscoveryOutcome) -> Bool)?
 
     func setRetryFailureForTesting(_ classify: @escaping @Sendable (RetryDiscoveryOutcome) -> Bool) {
@@ -974,6 +1001,10 @@ public actor IndexCoordinator {
         let reconciliationPaths = reconciliationPaths.union(directoryInputs)
         var performedFullScan = false
         var commits = ScanCommits()
+        #if DEBUG
+        var comparison = compareNextScan ? ScanComparison() : nil
+        compareNextScan = false
+        #endif
         var retryFailuresByRoot: [TraceFileIO.CanonicalPath: RootRetryFailures] = [:]
         var nestedReconciliationBlockers: [TraceFileIO.CanonicalPath: Set<TraceFileIO.CanonicalPath>] = [:]
         var nestedBlockersWithAvailabilityFailures: Set<TraceFileIO.CanonicalPath> = []
@@ -1409,10 +1440,12 @@ public actor IndexCoordinator {
             }
 
             func absorbDiscoveryResult(
-                _ result: VerifiedDiscoveryResult, request: ScanRequest,
-                unavailableRoots: Set<TraceFileIO.CanonicalPath>
+                _ result: VerifiedDiscoveryResult, observations scan: ScanObservations, optional: Bool,
+                unavailable: Set<TraceFileIO.CanonicalPath>
             ) {
+                let request = scan.request
                 let root = request.root, mappingContext = request.context, scopes = request.scopes
+                let unavailableRoots = unavailable.subtracting(scan.excludedNestedRoots)
                 allFiles += result.files
                 var links: [String: String] = [:]
                 for file in result.files {
@@ -1423,6 +1456,10 @@ public actor IndexCoordinator {
                 }
                 let prior = linkMembership(for: root, in: mappingContext)
                 let scannedScopes = Set(scopes.map(\.relativeScope))
+                #if DEBUG
+                var plan = comparison == nil ? nil : ReconciliationPlan(request: request, result: result,
+                    unavailable: unavailable, visits: scan.visits)
+                #endif
                 var unavailableSubtrees: Set<RootRelativeScope> = []
                 var blockingNestedRoots: Set<TraceFileIO.CanonicalPath> = []
                 for path in unavailableRoots {
@@ -1441,8 +1478,21 @@ public actor IndexCoordinator {
                     unavailableSubtrees: unavailableSubtrees, linkGroups: linkGroups) { history in
                     Self.protectDiscoveryScopes(history, root: root, context: mappingContext, scanned: scannedScopes,
                         exhaustiveMembership: exhaustiveMembership, uncovered: &uncovered)
+                    #if DEBUG
+                    plan?.observe(history)
+                    comparison?.count(history)
+                    #endif
                 }
                 let preserved = Set(observations.map(\.relativeScope)).union(unavailableSubtrees).union(linkGroups.keys)
+                #if DEBUG
+                if let plan {
+                    comparison?.check(plan.protected == uncovered, "protected scopes and targets")
+                    comparison?.check(plan.blockers == blockingNestedRoots, "owner blockers")
+                    comparison?.check(plan.preserved == preserved && plan.exhaustive == exhaustiveMembership, "membership pruning")
+                    comparison?.capture(plan, optional: optional)
+                }
+                var changedSites = 0
+                #endif
                 prior.prune(scanned: scannedScopes, failed: preserved)
                 for (location, target) in links { prior.record(location: location, observation: .file(target)) }
                 for group in linkGroups.values {
@@ -1460,8 +1510,15 @@ public actor IndexCoordinator {
                         default: continue
                         }
                     }
+                    #if DEBUG
+                    comparison?.check(plan?.changes[location.relativeScope] == observation, "link membership change")
+                    changedSites += 1
+                    #endif
                     prior.record(location: location.scanPath.path, relativeScope: location.relativeScope, observation: observation)
                 }
+                #if DEBUG
+                comparison?.check(plan?.changes.count == changedSites, "link membership count")
+                #endif
                 discoveryAttempts.append(.init(
                     request: request, scannedScopes: scannedScopes,
                     failures: result.failures, uncoveredScopes: uncovered,
@@ -1484,10 +1541,11 @@ public actor IndexCoordinator {
                 for source in sources {
                     for root in source.roots {
                         try Task.checkCancellation()
-                        guard let context = mappingContexts[root.id] else { continue }
+                        guard let context = mappingContexts[root.id], let registered = rootIDs[root.id] else { continue }
                         let scope = root.rootScope(in: context)
                         try discover(source: source, request: .init(passID: status.passID, ordinal: pendingDiscovery.count,
-                            generation: status.checkpointContentGeneration, agent: source.agent, root: root, context: context,
+                            generation: status.checkpointContentGeneration, revision: status.mutationRevision,
+                            databaseRootID: registered, agent: source.agent, root: root, context: context,
                             requestedPaths: [scope.scanPath.path], scopes: [scope], lookupPaths: [scope.scanPath.path], widening: []))
                     }
                 }
@@ -1497,7 +1555,7 @@ public actor IndexCoordinator {
                     for source in sources {
                         for root in source.roots {
                             try Task.checkCancellation()
-                            guard let context = mappingContexts[root.id] else { continue }
+                            guard let context = mappingContexts[root.id], let registered = rootIDs[root.id] else { continue }
                             let membership = linkMembership(for: root, in: context)
                             var inputs: Set<String> = []
                             var widening: Set<ScanRequest.Widening> = []
@@ -1530,7 +1588,8 @@ public actor IndexCoordinator {
                                     return url.deletingLastPathComponent().path
                                 })
                             try discover(source: source, request: .init(passID: status.passID, ordinal: pendingDiscovery.count,
-                                generation: status.checkpointContentGeneration, agent: source.agent, root: root, context: context,
+                                generation: status.checkpointContentGeneration, revision: status.mutationRevision,
+                                databaseRootID: registered, agent: source.agent, root: root, context: context,
                                 requestedPaths: inputs, scopes: scopes, lookupPaths: discoveryScopes, widening: widening))
                         }
                     }
@@ -1604,18 +1663,23 @@ public actor IndexCoordinator {
                 if let issue = unavailableOwners[attempt.request.root.id], !result.observations.contains(issue.observation) {
                     result = .init(files: result.files, observations: result.observations + [issue.observation])
                 }
-                absorbDiscoveryResult(result, request: attempt.request,
-                    unavailableRoots: (unavailableRoots[attempt.request.root.agent] ?? []).subtracting(attempt.excludedNestedRoots))
+                absorbDiscoveryResult(result, observations: attempt, optional: absentOptionalRoots.contains(attempt.request.root.id),
+                    unavailable: unavailableRoots[attempt.request.root.agent] ?? [])
             }
             for (ownerID, issue) in unavailableOwners where !attemptedOwnerIDs.contains(ownerID)
                 && !absentOptionalRoots.contains(ownerID) {
                 guard let owner = rootsByID[ownerID], let source = sourcesByRootID[ownerID],
-                      let context = mappingContexts[ownerID] else { continue }
+                      let context = mappingContexts[ownerID], let registered = rootIDs[ownerID] else { continue }
                 // An availability observation can withhold coverage without
                 // replacing narrower errors or claiming successful enumeration.
                 let request = ScanRequest(passID: status.passID, ordinal: discoveryAttempts.count,
-                    generation: status.checkpointContentGeneration, agent: source.agent, root: owner, context: context,
+                    generation: status.checkpointContentGeneration, revision: status.mutationRevision,
+                    databaseRootID: registered, agent: source.agent, root: owner, context: context,
                     requestedPaths: [], scopes: [], lookupPaths: [], widening: [])
+                #if DEBUG
+                comparison?.capture(.init(request: request, result: .init(files: [], observations: [issue.observation]),
+                    unavailable: []), optional: false)
+                #endif
                 discoveryAttempts.append(.init(request: request, scannedScopes: [], failures: [issue.observation],
                     uncoveredScopes: [issue.observation.relativeScope], blockingNestedRoots: []))
             }
@@ -1726,13 +1790,14 @@ public actor IndexCoordinator {
                 }
                 attemptsByRootID[rootID] = attempt
                 let temporaryScopes = Set(failures.lazy.filter { $0.failure.pathIssue == .descriptorLimit }.map(\.relativeScope))
-                discoveryErrorReplacements.append(.init(
+                let replacement = DiscoveryErrorReplacement(
                     rootID: rootID,
                     scannedScopes: attempt.scannedScopes.filter { scope in
                         !temporaryScopes.contains { $0.intersects(scope) }
                     },
                     failures: failures.filter { $0.failure.pathIssue != .descriptorLimit }
-                ))
+                )
+                discoveryErrorReplacements.append(replacement)
                 for entry in attempt.failures {
                     let failure = entry.failure
                     let failedScope = entry.scanPath
@@ -1749,16 +1814,27 @@ public actor IndexCoordinator {
                     if firstDiscoveryError == nil { firstDiscoveryError = failure.message }
                     status.error = firstFileError ?? firstDiscoveryError
                 }
+                #if DEBUG
+                comparison?.qualify(attempt.request, replacement: replacement, token: existingReconciliationTokens[rootID],
+                    forcedBackoff: retryFailuresByRoot[ancestor]?.hasNonAbsenceDiscoveryFailure == true)
+                #endif
             }
             wholeRootBlockerViews = Set(activeRootsByPath.compactMap { path, ids in
                 ids.isSubset(of: wholeRootObservationIDs) ? path : nil
             })
+            #if DEBUG
+            comparison?.compareDiscovery(active: activeRootsByPath, requiring: requiringFullReconciliation,
+                existingTokens: existingReconciliationTokens, blockers: nestedReconciliationBlockers,
+                views: wholeRootBlockerViews, failed: status.failedReconciliationPaths)
+            #endif
             try await database.replaceDiscoveryErrors(discoveryErrorReplacements,
                 requiringFullReconciliation: requiringFullReconciliation,
                 expectedGeneration: status.checkpointContentGeneration)
-            status.failedReconciliationPaths = Self.minimalScopes(
-                status.failedReconciliationPaths
-            )
+            let canonicalFailures = status.failedReconciliationPaths.map(TraceFileIO.canonicalPath)
+            status.failedReconciliationPaths = Set(Self.minimalCanonicalScopes(canonicalFailures).map(\.path))
+            #if DEBUG
+            comparison?.canonicalize(canonicalFailures)
+            #endif
             var unverifiedFiles: Set<SourceFileKey> = []
             var uniqueFiles: [SourceFileKey: DiscoveredSourceFile] = [:]
             for file in allFiles {
@@ -1829,7 +1905,13 @@ public actor IndexCoordinator {
                     if outcome.changed { status.indexedFiles += 1 } else { status.unchangedFiles += 1 }
                     status.committedBytes += outcome.committedBytes
                     if !outcome.complete { unverifiedFiles.insert(key) }
-                    commits.record(.processed(complete: outcome.complete, changed: outcome.changed, committedBytes: outcome.committedBytes))
+                    let read = ScanReadOutcome.processed(complete: outcome.complete, changed: outcome.changed,
+                        committedBytes: outcome.committedBytes)
+                    commits.record(read)
+                    #if DEBUG
+                    comparison?.read(file, accepted: acceptedRootsByFile[key] ?? [], outcome: read,
+                        roots: rootsByID, contexts: mappingContexts)
+                    #endif
                 } catch is CancellationError { throw CancellationError() }
                 catch {
                     status.failedFiles += 1
@@ -1843,7 +1925,12 @@ public actor IndexCoordinator {
                     // its root. This affects checkpoint qualification only; the
                     // persisted error and navigation fact stay file-specific.
                     let descriptorLimited = hitDescriptorLimit(error)
-                    commits.record(.failed(descriptorLimited: descriptorLimited))
+                    let read = ScanReadOutcome.failed(descriptorLimited: descriptorLimited)
+                    commits.record(read)
+                    #if DEBUG
+                    comparison?.read(file, accepted: acceptedRootsByFile[key] ?? [], outcome: read,
+                        roots: rootsByID, contexts: mappingContexts)
+                    #endif
                     for acceptedRoot in acceptedRootsByFile[key] ?? [] {
                         guard let context = mappingContexts[acceptedRoot] else { continue }
                         retryFailuresByRoot[context.scanPath, default: .init()].filePaths.insert(file.url.path)
@@ -1934,17 +2021,18 @@ public actor IndexCoordinator {
                     let failedScopes = attempt.uncoveredScopes
                     let coversWholeRoot = attempt.scannedScopes.contains(where: \.isRoot)
                     if failedScopes.contains(where: \.isRoot) { continue }
-                    let context = attempt.mappingContext
+                    let live = liveByAgent[attempt.request.agent]
+                    // Processing can move a row between roots. Read the candidates
+                    // here, once, and compare before the original writer runs.
                     for stored in try await database.paths(agent: attempt.request.agent, rootID: rootID,
                         capturedScopes: coversWholeRoot ? nil : attempt.request.scopes.map(\.scanPath)) {
                         try Task.checkCancellation()
-                        if liveByAgent[attempt.request.agent]?.contains(storedPath: stored.path) == true { continue }
-                        let relative = attempt.root.relativeScope(forStoredPath: stored.path, in: context)
-                        if !coversWholeRoot {
-                            guard let relative, attempt.scannedScopes.contains(where: { $0.contains(relative) }) else { continue }
-                        }
-                        let navigationScope = attempt.root.navigationScope(forStoredPath: stored.path, in: context)
-                        if failedScopes.contains(where: { $0.contains(navigationScope) }) { continue }
+                        let isLive = live?.contains(storedPath: stored.path) == true
+                        let remove = attempt.shouldRemove(stored, isLive: isLive, coversWholeRoot: coversWholeRoot)
+                        #if DEBUG
+                        comparison?.compareRemoval(stored, rootID: rootID, isLive: isLive, legacy: remove)
+                        #endif
+                        guard remove else { continue }
                         try await database.deleteSource(id: stored.id)
                         commits.deletedSources += 1
                         await mutations.markChanged()
@@ -1955,6 +2043,9 @@ public actor IndexCoordinator {
                     }
                 }
                 try Task.checkCancellation()
+                #if DEBUG
+                comparison?.compareRecovery(completedReconciliation, progress: status, retries: retryFailuresByRoot)
+                #endif
                 if let generation = status.checkpointContentGeneration {
                     try await database.completeRootReconciliation(completedReconciliation, generation: generation)
                 }
@@ -2049,6 +2140,9 @@ public actor IndexCoordinator {
                 // provider scanning this directory cannot pay their obligations.
                 return .init(root: root, context: context, facts: facts)
             }
+            #if DEBUG
+            comparison?.finish(regions, completed: completedRootReconciliations, commits: commits)
+            #endif
             status.navigationCoverage = status.checkpointContentGeneration.map { .init(contentGeneration: $0, scope: scope, regions: regions, performedFullScan: fullScan) }
             status.phase = .complete
             status.currentPath = nil
@@ -2073,6 +2167,9 @@ public actor IndexCoordinator {
                 failures.succeeded("Session metadata")
             }
         }
+        #if DEBUG
+        if let comparison { scanComparisonForTesting = comparison }
+        #endif
         await progress(status)
         return .init(progress: status, commits: commits, performedFullScan: performedFullScan,
             retryReconciliationPaths: Set(retryFailuresByRoot.values.flatMap(\.reconciliationPaths)),
@@ -2098,10 +2195,6 @@ public actor IndexCoordinator {
         guard let counts else { return }
         status.unresolvedFailedFiles = counts.fileFailures
         status.unresolvedDiscoveryFailures = counts.discoveryFailures
-    }
-
-    private static func minimalScopes(_ paths: Set<String>) -> Set<String> {
-        Set(minimalCanonicalScopes(paths.map(TraceFileIO.canonicalPath)).map(\.path))
     }
 
     private static func minimalCanonicalScopes(
