@@ -1469,7 +1469,7 @@ final class IndexingRegressionTests: XCTestCase {
         let recovered = try await database.unresolvedRecoveryWork()
         XCTAssertFalse(recovered.reconciliationPaths.contains(source.roots[0].scanPath.path))
         await scheduler.stop()
-        try await clock.checkSuspension()
+        try await waitForNestedRetryCancellation(clock)
     }
 
     func testBlockedProbeDoesNotDelayAnotherDeferredAncestor() async throws {
@@ -1559,7 +1559,7 @@ final class IndexingRegressionTests: XCTestCase {
         try await waitForCondition { handled.withLock { $0 } == 2 }
         XCTAssertEqual(calls.withLock { Array($0.dropFirst()).sorted() }, [aPath, bPath].sorted())
         await scheduler.stop()
-        try await clock.checkSuspension()
+        try await waitForNestedRetryCancellation(clock)
     }
 
     func testNestedRetryRunsImmediatelyWhenWholeRootViewClearsOwners() async throws {
@@ -2577,14 +2577,7 @@ final class IndexingRegressionTests: XCTestCase {
         let tick = Duration.nanoseconds(1)
         if !advancesImmediately { await fixture.clock.advance(by: .milliseconds(1) + tick) }
         // No kick or additional watcher input. A restored owner must recover on its own.
-        do {
-            try await waitForCondition { fixture.published(2) == [42] }
-        } catch {
-            let pending = await fixture.retrySnapshot()
-            XCTFail("\(label) checks=\(checks()) walks=\(fixture.wholeScans(2) - walks) remaining=\(String(describing: pending?.remaining))")
-            throw error
-        }
-        await fixture.scheduler.waitUntilIdle()
+        try await waitForNestedReturn(fixture, label: label)
         let hits = try await fixture.database.search(query: "message 2").results
         let elapsed = wall.duration(to: .now)
         let latency = start.duration(to: fixture.clock.now) - (advancesImmediately ? .zero : tick)
@@ -2602,6 +2595,21 @@ final class IndexingRegressionTests: XCTestCase {
         print("RETRY_RETURN \(label) latency=\(latency) wall=\(elapsed) checks=\(checks()) " +
             "walks=\(fixture.wholeScans(2) - walks) hits=\(hits.count) pending=\(remaining != nil)")
         try await finishNestedRetryFixture(fixture, probes: fixture.probes.paths.count)
+    }
+
+    private func waitForNestedReturn(_ fixture: NestedRetryFixture, label: String) async throws {
+        // Dispatch is asynchronous. Once the worker starts, await its database
+        // work instead of polling a five-second wall timer through the scan.
+        do {
+            try await waitForCondition {
+                await fixture.scheduler.waitUntilIdle()
+                return fixture.published(2) == [42]
+            }
+        } catch {
+            let pending = await fixture.retrySnapshot()
+            XCTFail("\(label) pending=\(pending != nil) publications=\(fixture.published(2))")
+            throw error
+        }
     }
 
     func testDescendantLinkBackoffRequiresCurrentConfiguredRootAbsence() async throws {
@@ -2833,8 +2841,7 @@ final class IndexingRegressionTests: XCTestCase {
                 XCTAssertTrue(fixture.published(2).isEmpty)
                 await fixture.clock.advance(by: .seconds(5))
             }
-            try await waitForCondition { fixture.published(2) == [42] }
-            await fixture.scheduler.waitUntilIdle()
+            try await waitForNestedReturn(fixture, label: "\(scenario) directOnly=\(directOnly)")
             let settled = try await fixture.database.search(query: "message 2").results
             let pending = await fixture.scheduler.nestedRetrySnapshotForTesting(fixture.roots[2].path)
             XCTAssertEqual(settled.count, 1, "\(scenario)")
@@ -3149,11 +3156,15 @@ final class IndexingRegressionTests: XCTestCase {
         gate.releaseAll()
         try await waitForCondition { gate.handled.withLock { $0 } >= probes }
         try await Self.stopAndDrainNestedProbeScheduler(fixture.scheduler, gate: gate)
+        try await waitForNestedRetryCancellation(fixture.clock)
+    }
+
+    private func waitForNestedRetryCancellation(_ clock: TestClock<Duration>) async throws {
         // A canceled retry sleep removes itself from the clock asynchronously.
         let deadline = ContinuousClock.now + .seconds(5)
         while true {
             do {
-                try await fixture.clock.checkSuspension()
+                try await clock.checkSuspension()
                 return
             } catch is Clocks.SuspensionError where ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(10))
