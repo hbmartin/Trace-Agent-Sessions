@@ -1973,15 +1973,20 @@ public actor IndexDatabase {
         }
     }
 
-    func completeRootReconciliation(_ completed: [Int64: String], generation: IndexContentGeneration) throws {
-        guard !completed.isEmpty else { return }
-        try pool.write { db in
+    // A token replaced after discovery belongs to a newer observation.
+    // Return rejected roots so callers also withhold execution coverage.
+    func completeRootReconciliation(_ completed: [Int64: String], generation: IndexContentGeneration) throws -> Set<Int64> {
+        guard !completed.isEmpty else { return [] }
+        return try pool.write { db in
+            try Task.checkCancellation()
             guard try Self.readContentGeneration(db) == generation else { throw CancellationError() }
+            var rejected: Set<Int64> = []
             for (rootID, token) in completed {
-                // A different pass may have recorded a new failure during this scan.
                 try db.execute(sql: "UPDATE source_root SET full_reconciliation_token=NULL WHERE id=? AND full_reconciliation_token=?",
                     arguments: [rootID, token])
+                if db.changesCount != 1 { rejected.insert(rootID) }
             }
+            return rejected
         }
     }
 

@@ -187,25 +187,141 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
-    // Use the same pass for both policies, including the coordinator's live
-    // rechecks and post-ingestion SQLite candidates. Never replay an adapter.
+    // Capture only this pass's execution summary. The database and source
+    // assertions below check the committed behavior independently.
     private func checkingScan<T>(
         _ coordinator: IndexCoordinator, file: StaticString = #filePath, line: UInt = #line,
         _ run: () async -> T
     ) async -> T {
         #if DEBUG
-        await coordinator.compareNextScanForTesting()
+        await coordinator.recordNextScanForTesting()
         #endif
         let result = await run()
         #if DEBUG
-        let comparison = await coordinator.scanComparisonForTesting
-        XCTAssertEqual(comparison?.differences, [], file: file, line: line)
-        XCTAssertEqual(comparison?.finished, true, file: file, line: line)
+        let summary = await coordinator.scanReportForTesting
+        XCTAssertEqual(summary?.removals.count, summary?.commits.deletedSources, file: file, line: line)
+        XCTAssertEqual(summary?.finished, true, file: file, line: line)
         #endif
         return result
     }
 
     #if DEBUG
+    func testCleanupBoundariesPreserveRecoveryAndNavigationAcrossReopen() async throws {
+        enum Stop: CaseIterable { case before, during, beforeCompletion, superseded }
+        for stop in Stop.allCases {
+            let parent = try directory(), outer = parent.appendingPathComponent("outer")
+            let child = outer.appendingPathComponent("nested"), offline = parent.appendingPathComponent("offline")
+            try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+            let fixture = try makeExternalAncestryFixture(in: outer, targetDirectory: parent)
+            let url = parent.appendingPathComponent("index.sqlite")
+            let files = ["stale-a.jsonl", "stale-b.jsonl"].map { outer.appendingPathComponent($0) }
+            for (i, file) in files.enumerated() {
+                try Data(line(i + 2).replacingOccurrences(of: "\"session\"", with: "\"stale-\(i)\"").utf8).write(to: file)
+            }
+            let source = ClaudeCodeSource(roots: [outer, child]), db = try IndexDatabase(url: url)
+            let root = try XCTUnwrap(source.roots.first { $0.url.path == outer.path })
+            let coordinator = IndexCoordinator(database: db, sources: [source])
+            await coordinator.indexAll(scope: .proseOnly)
+            let original = try await db.search(query: "searchable")
+            let kept = try XCTUnwrap(original.results.first { $0.sourcePath == fixture.capturedTarget.path })
+            let reference = try XCTUnwrap(kept.navigationReference)
+            try FileManager.default.moveItem(at: child, to: offline)
+            let blocked = await coordinator.indexAllResult(scope: .proseOnly)
+            XCTAssertTrue(blocked.failedReconciliationPaths.contains(outer.path))
+            let pending = try await db.registerRootForDiscovery(root)
+            XCTAssertNotNil(pending.reconciliationToken)
+            try FileManager.default.moveItem(at: offline, to: child)
+            for file in files { try FileManager.default.removeItem(at: file) }
+
+            await coordinator.observeCleanupForTesting { boundary in
+                switch (stop, boundary) {
+                case (.before, .beforeRemoval), (.during, .afterRemoval), (.beforeCompletion, .beforeTokenCompletion):
+                    withUnsafeCurrentTask { $0?.cancel() }
+                case (.superseded, .beforeTokenCompletion):
+                    try await db.replaceDiscoveryErrors([], requiringFullReconciliation: [pending.id],
+                        expectedGeneration: db.contentGeneration)
+                default: break
+                }
+            }
+            let result = await Task { await coordinator.indexAllResult(scope: .proseOnly) }.value
+            if stop == .superseded {
+                XCTAssertEqual(result.phase, .complete)
+                XCTAssertTrue(result.failedReconciliationPaths.contains(outer.path))
+                XCTAssertFalse(try XCTUnwrap(result.navigationCoverage).covers(reference))
+            } else {
+                XCTAssertEqual(result.phase, .cancelled)
+                XCTAssertNil(result.navigationCoverage)
+            }
+
+            let reopened = try IndexDatabase(url: url)
+            let marker = try await reopened.registerRootForDiscovery(root)
+            XCTAssertNotNil(marker.reconciliationToken)
+            XCTAssertEqual(marker.reconciliationToken == pending.reconciliationToken, stop != .superseded)
+            let work = try await reopened.unresolvedRecoveryWork()
+            XCTAssertTrue(work.reconciliationPaths.contains(outer.path))
+            let intermediate = try await reopened.search(query: "searchable")
+            let deleted = stop == .before ? 0 : stop == .during ? 1 : 2
+            XCTAssertEqual(intermediate.results.count, 4 - deleted)
+            let retry = IndexCoordinator(database: reopened, sources: [source])
+            let completed = await retry.reconcile(paths: work.reconciliationPaths, scope: .proseOnly, activity: .subtreeRecovery)
+            XCTAssertEqual(completed.phase, .complete)
+            let final = try await reopened.search(query: "searchable")
+            XCTAssertEqual(Set(final.results.map(\.sourcePath)), [fixture.capturedTarget.path, fixture.unrelatedTarget.path])
+            XCTAssertEqual(final.results.count, 2)
+            let resolved = try await reopened.resolveNavigationReference(reference)
+            XCTAssertEqual(resolved?.anchorMessageID, kept.id)
+            let remaining = try await reopened.unresolvedRecoveryWork()
+            XCTAssertTrue(remaining.reconciliationPaths.isEmpty)
+        }
+    }
+
+    func testSharedLinksReadOnceAndPropagateFailureToEverySite() async throws {
+        let parent = try directory(), target = parent.appendingPathComponent("shared.txt")
+        try Data(line(1).utf8).write(to: target)
+        let roots = ["one", "two"].map { parent.appendingPathComponent($0) }
+        var aliases: [(URL, URL)] = []
+        for root in roots {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            for name in ["first.jsonl", "second.jsonl"] {
+                let link = root.appendingPathComponent(name)
+                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+                aliases.append((root, link))
+            }
+        }
+        let db = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+        let counter = ReadCounter(), adapter = ClaudeCodeSource(roots: roots)
+        let source = CountingSource(base: adapter, counter: counter)
+        let coordinator = IndexCoordinator(database: db, sources: [source])
+        let indexed = await coordinator.indexAllResult(scope: .proseOnly)
+        XCTAssertEqual(counter.value, 1)
+        XCTAssertEqual(indexed.totalFiles, 1)
+        let hits = try await db.search(query: "searchable")
+        XCTAssertEqual(hits.results.count, 1)
+
+        try Data(line(2).utf8).write(to: target, options: .atomic)
+        let failing = MutableSelectiveReadFailureSource(base: adapter, failures: MutableFailureSelection([target.lastPathComponent]))
+        let failed = await IndexCoordinator(database: db, sources: [failing]).indexAllResult(scope: .proseOnly)
+        XCTAssertEqual(failed.failedFiles, 1)
+        XCTAssertEqual(failed.failedReconciliationPaths, Set(roots.map(\.path)))
+        for (root, link) in aliases {
+            for path in [target.path, link.path] {
+                let reference = SessionNavigationReference(agent: adapter.agent.rawValue, root: root.path,
+                    path: path, externalSessionID: "session", anchorSourceKey: nil, anchorExternalID: nil)
+                XCTAssertTrue(try XCTUnwrap(indexed.navigationCoverage).covers(reference))
+                XCTAssertFalse(try XCTUnwrap(failed.navigationCoverage).covers(reference))
+            }
+        }
+        for (_, link) in aliases.dropLast() { try FileManager.default.removeItem(at: link) }
+        await coordinator.indexAll(scope: .proseOnly)
+        let retained = try await db.search(query: "searchable")
+        XCTAssertEqual(retained.results.count, 1)
+        try FileManager.default.removeItem(at: XCTUnwrap(aliases.last).1)
+        await coordinator.indexAll(scope: .proseOnly)
+        let removed = try await db.search(query: "searchable")
+        XCTAssertTrue(removed.results.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
+    }
+
     func testPlannedLeafCleanupKeepsOffsetsAndDeletesOnlyTheMissingFile() async throws {
         let root = try directory(), file = root.appendingPathComponent("ordinary.jsonl")
         let other = root.appendingPathComponent("sibling.jsonl")
@@ -225,8 +341,6 @@ final class IndexingRegressionTests: XCTestCase {
             try handle.close()
             let decoded = database.reconciliationRowsForTesting
             await checkingScan(coordinator) { await coordinator.refresh(paths: [file.path], scope: .proseOnly) }
-            let report = await coordinator.scanComparisonForTesting
-            XCTAssertEqual(report?.usesPlannedRemoval, true)
             XCTAssertEqual(database.reconciliationRowsForTesting - decoded, 1)
             let current = try await database.sourceState(agent: .claudeCode, path: file.path)
             XCTAssertEqual(current?.id, initial?.id)
@@ -238,15 +352,14 @@ final class IndexingRegressionTests: XCTestCase {
         try FileManager.default.removeItem(at: file)
         let decoded = database.reconciliationRowsForTesting
         await checkingScan(coordinator) { await coordinator.refresh(paths: [file.path], scope: .proseOnly) }
-        let report = await coordinator.scanComparisonForTesting
-        XCTAssertEqual(report?.usesPlannedRemoval, true)
+        let report = await coordinator.scanReportForTesting
         XCTAssertEqual(report?.commits.deletedSources, 1)
         XCTAssertEqual(database.reconciliationRowsForTesting - decoded, 1)
         let remaining = try await database.search(query: "searchable")
         XCTAssertEqual(remaining.results.map(\.sourcePath), [other.path])
     }
 
-    func testMixedLeafPassChoosesOneCleanupPolicy() async throws {
+    func testMixedLeafPassRetainsNestedAndLinkedTargets() async throws {
         for nested in [true, false] {
             let parent = try directory(), root = parent.appendingPathComponent("root")
             let inner = root.appendingPathComponent("inner")
@@ -268,8 +381,7 @@ final class IndexingRegressionTests: XCTestCase {
             await checkingScan(coordinator) {
                 await coordinator.refresh(paths: [file.path, second.path], scope: .proseOnly)
             }
-            let report = await coordinator.scanComparisonForTesting
-            XCTAssertEqual(report?.usesPlannedRemoval, false)
+            let report = await coordinator.scanReportForTesting
             XCTAssertEqual(report?.commits.deletedSources, 1)
             let rows = try await database.sessions()
             XCTAssertEqual(rows.map(\.sourcePath), [nested ? second.path : target.path])
@@ -492,15 +604,15 @@ final class IndexingRegressionTests: XCTestCase {
         for firstMissing in [false, true] {
             var plan = ReconciliationPlan(request: request,
                 result: .init(files: [], observations: [failures[0]]), unavailable: [])
-            var legacy = Set([alias.relativeScope])
+            var sawPresent = false
             for missing in [firstMissing, !firstMissing] {
                 let history = CoverageHistory(scope: alias.relativeScope, unavailable: false, conflicting: [],
                     priorTargets: [targets[0].path], noHistory: false, unknownOwner: false, knownOrRetired: true,
                     checks: [.fileLink(targets[0], .missing, prior: [.init(path: targets[0].path, missing: missing)])])
                 plan.observe(history)
-                IndexCoordinator.protectDiscoveryScopes(history, root: root, context: context, scanned: plan.scanned,
-                    exhaustiveMembership: false, uncovered: &legacy)
-                XCTAssertEqual(plan.protected, legacy)
+                sawPresent = sawPresent || !missing
+                XCTAssertEqual(plan.protected.contains(root.navigationScope(forStoredPath: targets[0].path, in: context)),
+                               sawPresent)
             }
             XCTAssertFalse(plan.removes(.init(id: 1, rootID: 7, path: targets[0].path), isLive: false))
             XCTAssertTrue(plan.removes(.init(id: 2, rootID: 7, path: targets[1].path), isLive: false))
@@ -512,11 +624,7 @@ final class IndexingRegressionTests: XCTestCase {
             conflicting: verified.observations.map(\.failure.evidence), priorTargets: [], noHistory: true,
             unknownOwner: false, knownOrRetired: false, checks: [])
         plan.observe(history)
-        var legacy = Set([alias.relativeScope])
-        IndexCoordinator.protectDiscoveryScopes(history, root: root, context: context, scanned: plan.scanned,
-            exhaustiveMembership: false, uncovered: &legacy)
-        XCTAssertEqual(plan.protected, legacy)
-        XCTAssertEqual(plan.changes[alias.relativeScope], .unavailable)
+        XCTAssertEqual(plan.changes[alias.relativeScope]?.change, .unavailable)
         XCTAssertFalse(plan.canFinish)
         for target in targets {
             XCTAssertTrue(plan.protected.contains(root.navigationScope(forStoredPath: target.path, in: context)))
@@ -541,20 +649,20 @@ final class IndexingRegressionTests: XCTestCase {
                 if update.phase == .complete { terminals.withLock { $0.append(update.passID) } }
             }
         }
-        let report = await coordinator.scanComparisonForTesting
-        let comparison = try XCTUnwrap(report)
-        let plan = try XCTUnwrap(comparison.plans[0])
-        XCTAssertEqual(plan.request.passID, result.passID)
-        XCTAssertEqual(plan.request.generation, database.contentGeneration)
-        XCTAssertEqual(plan.request.requestedPaths, [selected.path])
-        XCTAssertEqual(plan.request.lookupPaths, [root.path])
-        XCTAssertEqual(plan.request.widening, [.legacyParent])
-        XCTAssertEqual(plan.scanned.map(\.path), [selected.lastPathComponent])
-        XCTAssertFalse(plan.wholeView)
-        XCTAssertEqual(comparison.candidateCount, 1)
+        let report = await coordinator.scanReportForTesting
+        let summary = try XCTUnwrap(report)
+        let request = try XCTUnwrap(summary.requests.first)
+        XCTAssertEqual(request.passID, result.passID)
+        XCTAssertEqual(request.generation, database.contentGeneration)
+        XCTAssertEqual(request.requestedPaths, [selected.path])
+        XCTAssertEqual(request.lookupPaths, [root.path])
+        XCTAssertEqual(request.widening, [.legacyParent])
+        XCTAssertEqual(request.scopes.map(\.relativeScope.path), [selected.lastPathComponent])
+        XCTAssertFalse(request.scopes.contains(where: \.relativeScope.isRoot))
+        XCTAssertEqual(summary.candidateCount, 1)
         XCTAssertEqual(database.reconciliationRowsForTesting - before, 1)
-        XCTAssertEqual(comparison.removals, [try XCTUnwrap(previous).id])
-        XCTAssertEqual(comparison.commits.deletedSources, 1)
+        XCTAssertEqual(summary.removals, [try XCTUnwrap(previous).id])
+        XCTAssertEqual(summary.commits.deletedSources, 1)
         XCTAssertEqual(terminals.withLock { $0 }, [result.passID])
         let retained = try await database.sourceState(agent: adapter.agent, path: sibling.path)
         XCTAssertNotNil(retained)
@@ -590,9 +698,9 @@ final class IndexingRegressionTests: XCTestCase {
             await coordinator.refreshResult(paths: [partial.path], scope: .proseOnly)
         }
         XCTAssertTrue(try XCTUnwrap(next.navigationCoverage).covers(reference))
-        let comparison = await coordinator.scanComparisonForTesting
-        XCTAssertEqual(comparison?.commits.complete, 1)
-        XCTAssertEqual(comparison?.commits.committedBytes, Int64(tail.count + 1))
+        let summary = await coordinator.scanReportForTesting
+        XCTAssertEqual(summary?.commits.complete, 1)
+        XCTAssertEqual(summary?.commits.committedBytes, Int64(tail.count + 1))
     }
 
     func testScanPlanWithholdsOnlyTheStreamWithFailedExternalRead() async throws {
@@ -623,11 +731,11 @@ final class IndexingRegressionTests: XCTestCase {
                 onOrdinaryWorkCompleted: {}, checkpointReservations: [reservation])
             await scheduler.waitUntilIdle()
         }
-        let report = await coordinator.scanComparisonForTesting
-        let comparison = try XCTUnwrap(report)
-        XCTAssertEqual(comparison.commits.failed, 1)
-        XCTAssertEqual(comparison.failedPaths, [external.path])
-        XCTAssertEqual(comparison.failedReconciliation, [a.path])
+        let report = await coordinator.scanReportForTesting
+        let summary = try XCTUnwrap(report)
+        XCTAssertEqual(summary.commits.failed, 1)
+        XCTAssertEqual(summary.failedPaths, [external.path])
+        XCTAssertEqual(summary.failedReconciliation, [a.path])
         XCTAssertEqual(published.withLock { $0 }, ["b": [29]])
         failures.replace(with: [])
         await checkingScan(coordinator) {
@@ -880,8 +988,8 @@ final class IndexingRegressionTests: XCTestCase {
                 await coordinator.reconcile(paths: [sibling.path], scope: .proseOnly, activity: .fileChanges)
             }
             #if DEBUG
-            let comparison = await coordinator.scanComparisonForTesting
-            XCTAssertTrue(comparison?.plans.values.contains { $0.request.widening.contains(.knownLink) } == true)
+            let summary = await coordinator.scanReportForTesting
+            XCTAssertTrue(summary?.requests.contains { $0.widening.contains(.knownLink) } == true)
             #endif
             let retained = try await database.sessions()
             XCTAssertEqual(Set(retained.map(\.id)), Set(initial.map(\.id)))
@@ -5431,9 +5539,9 @@ final class IndexingRegressionTests: XCTestCase {
         for current in [coordinator, IndexCoordinator(database: database, sources: [source])] {
             await checkingScan(current) { await current.indexAll(scope: .proseOnly, progress: progress) }
             #if DEBUG
-            let comparison = await current.scanComparisonForTesting
-            XCTAssertEqual(comparison?.historyEntries, current === coordinator ? 1 : 0)
-            XCTAssertEqual(comparison?.checks, 1)
+            let summary = await current.scanReportForTesting
+            XCTAssertEqual(summary?.historyEntries, current === coordinator ? 1 : 0)
+            XCTAssertEqual(summary?.checks, 1)
             #endif
             let sessions = try await database.sessions()
             XCTAssertEqual(sessions.count, 1, "A temporarily missing target is not authoritative deletion")
@@ -12641,10 +12749,10 @@ final class IndexingRegressionTests: XCTestCase {
         let coordinator = IndexCoordinator(database: database, sources: [overlapping])
         await checkingScan(coordinator) { await coordinator.indexAll(scope: .proseOnly) }
         #if DEBUG
-        let comparison = await coordinator.scanComparisonForTesting
-        XCTAssertEqual(comparison?.candidatesByRoot, [nestedRootID: 1])
-        XCTAssertEqual(comparison?.commits.deletedSources, 0)
-        XCTAssertEqual(comparison?.commits.complete, 1)
+        let summary = await coordinator.scanReportForTesting
+        XCTAssertEqual(summary?.candidatesByRoot, [nestedRootID: 1])
+        XCTAssertEqual(summary?.commits.deletedSources, 0)
+        XCTAssertEqual(summary?.commits.complete, 1)
         #endif
         let reassignedState = try await database.sourceState(
             agent: .claudeCode, path: file.path
