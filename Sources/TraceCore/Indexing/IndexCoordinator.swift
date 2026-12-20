@@ -896,6 +896,39 @@ public actor IndexCoordinator {
         }
     }
 
+    /// Timing evidence only. All three outcomes still withhold discovery coverage.
+    enum RetryDiscoveryOutcome: Equatable {
+        case directAbsence, linkedRootAbsence, failure
+
+        init(_ entry: NormalizedDiscoveryFailure, isInAbsentRoot: (TraceFileIO.CanonicalPath) -> Bool) {
+            let failure = entry.failure
+            if failure.pathIssue == .descriptorLimit {
+                self = .failure
+            } else if failure.reportsRootAbsence {
+                self = .directAbsence
+            } else if entry.linkLocation != nil, let target = failure.retryAbsenceTarget, isInAbsentRoot(target) {
+                self = .linkedRootAbsence
+            } else {
+                self = .failure
+            }
+        }
+    }
+
+    #if DEBUG
+    private var retryFailureForTesting: (@Sendable (RetryDiscoveryOutcome) -> Bool)?
+
+    func setRetryFailureForTesting(_ classify: @escaping @Sendable (RetryDiscoveryOutcome) -> Bool) {
+        retryFailureForTesting = classify
+    }
+    #endif
+
+    private func countsAsRetryFailure(_ outcome: RetryDiscoveryOutcome) -> Bool {
+        #if DEBUG
+        if let retryFailureForTesting { return retryFailureForTesting(outcome) }
+        #endif
+        return outcome == .failure
+    }
+
     struct RootRetryFailures: Sendable {
         var filePaths: Set<String> = []
         var externalFilePaths: Set<String> = []
@@ -1622,11 +1655,7 @@ public actor IndexCoordinator {
                 [rootsByID[id]?.scanPath, mappingContexts[id]?.scanPath].compactMap { $0 }
             }
 
-            func reportsAbsence(_ entry: NormalizedDiscoveryFailure) -> Bool {
-                let failure = entry.failure
-                guard failure.pathIssue != .descriptorLimit else { return false }
-                if failure.reportsRootAbsence { return true }
-                guard entry.linkLocation != nil, let target = failure.retryAbsenceTarget else { return false }
+            func isInAbsentRoot(_ target: TraceFileIO.CanonicalPath) -> Bool {
                 if retryRoots == nil {
                     let groups = Dictionary(grouping: rootsByID.values.map { root in
                         (root: root, location: retryPathProbe.location(of: root.scanPath.path))
@@ -1725,7 +1754,8 @@ public actor IndexCoordinator {
                     status.failedFiles += 1
                     status.failedReconciliationPaths.insert(failedScope.path)
                     retryFailuresByRoot[ancestor, default: .init()].reconciliationPaths.insert(failedScope.path)
-                    if !reportsAbsence(entry) {
+                    let outcome = RetryDiscoveryOutcome(entry, isInAbsentRoot: isInAbsentRoot)
+                    if countsAsRetryFailure(outcome) {
                         retryFailuresByRoot[ancestor, default: .init()].hasNonAbsenceDiscoveryFailure = true
                     }
                     if firstDiscoveryError == nil { firstDiscoveryError = failure.message }
