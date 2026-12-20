@@ -388,6 +388,130 @@ final class IndexingRegressionTests: XCTestCase {
         }
     }
 
+    func testCleanupRejectsDiscoverySupersededBeforeCandidateSelection() async throws {
+        for separateConnection in [false, true] {
+            let folder = try directory(), root = folder.appendingPathComponent("sessions")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let path = root.appendingPathComponent("x.jsonl"), other = root.appendingPathComponent("y.jsonl")
+            try Data(line(1).utf8).write(to: path)
+            try Data(line(2).replacingOccurrences(of: "\"session\"", with: "\"other\"").utf8).write(to: other)
+            let url = folder.appendingPathComponent("index.sqlite")
+            let db = try IndexDatabase(url: url), source = ClaudeCodeSource(roots: [root])
+            let first = IndexCoordinator(database: db, sources: [source])
+            await first.indexAll(scope: .proseOnly)
+            let writer = try separateConnection ? IndexDatabase(url: url) : db
+            let second = IndexCoordinator(database: writer, sources: [source])
+            let replacement = Data(line(3).replacingOccurrences(of: "searchable", with: "replacement").utf8)
+            let published = OSAllocatedUnfairLock<SessionNavigationReference?>(initialState: nil)
+            try FileManager.default.moveItem(at: path, to: folder.appendingPathComponent("parked.jsonl"))
+            let result = await first.refreshResult(paths: [path.path, other.path], scope: .proseOnly) { update in
+                guard update.phase == .indexing, !FileManager.default.fileExists(atPath: path.path) else { return }
+                do {
+                    try replacement.write(to: path)
+                    let fresh = await second.refreshResult(paths: [path.path], scope: .proseOnly)
+                    XCTAssertEqual(fresh.phase, .complete)
+                    let hits = try await db.search(query: "replacement")
+                    XCTAssertEqual(hits.results.count, 1)
+                    published.withLock { $0 = hits.results.first?.navigationReference }
+                } catch { XCTFail("Concurrent refresh failed: \(error)") }
+            }
+            let bookmark = try XCTUnwrap(published.withLock { $0 })
+            XCTAssertEqual(result.phase, .complete)
+            XCTAssertEqual(result.failedReconciliationPaths, [root.path])
+            XCTAssertFalse(try XCTUnwrap(result.navigationCoverage).covers(bookmark))
+            let retained = try await db.search(query: "replacement")
+            XCTAssertEqual(retained.results.compactMap(\.navigationReference), [bookmark])
+            let saved = try await db.resolveNavigationReference(bookmark)
+            XCTAssertEqual(saved?.anchorMessageID, try XCTUnwrap(retained.results.first).id)
+            let pending = try await db.unresolvedRecoveryWork()
+            XCTAssertEqual(pending.reconciliationPaths, [root.path])
+            await first.indexAll(scope: .proseOnly)
+            let settled = try await db.unresolvedRecoveryWork()
+            XCTAssertTrue(settled.reconciliationPaths.isEmpty)
+            let recovered = try await db.search(query: "replacement")
+            XCTAssertEqual(recovered.results.map(\.id), retained.results.map(\.id))
+
+            // In serial order a real absence still deletes, then a fresh read reinserts.
+            try FileManager.default.removeItem(at: path)
+            await first.refresh(paths: [path.path], scope: .proseOnly)
+            let missing = try await db.search(query: "replacement")
+            XCTAssertTrue(missing.results.isEmpty)
+            try replacement.write(to: path)
+            await second.refresh(paths: [path.path], scope: .proseOnly)
+            let current = try await db.search(query: "replacement")
+            XCTAssertEqual(current.results.map(\.sourcePath), [path.path])
+        }
+    }
+
+    func testDuplicateCleanupDoesNotInvalidateTheRoot() async throws {
+        let root = try directory(), file = root.appendingPathComponent("gone.jsonl")
+        try Data(line(1).utf8).write(to: file)
+        let db = try IndexDatabase(url: root.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: db, sources: [ClaudeCodeSource(roots: [root])])
+        await coordinator.indexAll(scope: .proseOnly)
+        try FileManager.default.removeItem(at: file)
+        let deletions = OSAllocatedUnfairLock(initialState: 0)
+        await coordinator.observeCleanupForTesting { boundary in
+            if case let .beforeRemoval(candidate) = boundary {
+                try await db.deleteSource(id: candidate.id)
+                deletions.withLock { $0 += 1 }
+            }
+            if case .afterRemoval = boundary { XCTFail("Duplicate removal counted as a commit") }
+        }
+        let result = await coordinator.refreshResult(paths: [file.path], scope: .proseOnly)
+        XCTAssertEqual(deletions.withLock { $0 }, 1)
+        XCTAssertEqual(result.phase, .complete)
+        XCTAssertTrue(result.failedReconciliationPaths.isEmpty)
+        let recovery = try await db.unresolvedRecoveryWork()
+        XCTAssertTrue(recovery.reconciliationPaths.isEmpty)
+        let hits = try await db.search(query: "searchable")
+        XCTAssertTrue(hits.results.isEmpty)
+    }
+
+    func testInterruptedStaleLeafCleanupRetriesParentWithoutAnotherEvent() async throws {
+        let root = try directory(), old = root.appendingPathComponent("old.jsonl")
+        let moved = root.appendingPathComponent("moved.jsonl")
+        try Data(line(1).utf8).write(to: old)
+        let db = try IndexDatabase(url: root.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: db, sources: [ClaudeCodeSource(roots: [root])])
+        await coordinator.indexAll(scope: .proseOnly)
+        let before = try await db.search(query: "searchable")
+        let original = try XCTUnwrap(before.results.first)
+        try FileManager.default.moveItem(at: old, to: moved)
+        await coordinator.observeCleanupForTesting { boundary in
+            if case let .beforeRemoval(candidate) = boundary {
+                try await db.moveSource(id: candidate.id, rootID: candidate.rootID, path: moved.path)
+            }
+            if case .staleRemoval = boundary { throw CancellationError() }
+        }
+        let clock = TestClock<Duration>(), ledger = IndexCheckpointLedger()
+        ledger.seed(stream: "s", checkpoint: nil)
+        let values = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+        let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { _ in },
+            clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+                if let value = updates["s"] { values.withLock { $0.append(value.value) } }
+            })
+        addTeardownBlock { await scheduler.stop() }
+        await scheduler.waitUntilIdle()
+        let receipt = ledger.reserve(watermarks: ["s": 42], streamRoots: ["s": [root.path]],
+            hasIndexWork: true, paths: [old.path])
+        await scheduler.request(paths: [old.path], checkpointReservations: [receipt])
+        await scheduler.waitUntilIdle()
+        let pending = try await db.unresolvedRecoveryWork()
+        XCTAssertEqual(pending.reconciliationPaths, [root.path])
+        XCTAssertTrue(values.withLock { $0.isEmpty })
+        let retry = await scheduler.armedRetryDelayForTesting
+        XCTAssertEqual(retry, .seconds(5))
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { values.withLock { $0 == [42] } }
+        await scheduler.waitUntilIdle()
+        let settled = try await db.unresolvedRecoveryWork()
+        XCTAssertTrue(settled.reconciliationPaths.isEmpty)
+        let after = try await db.search(query: "searchable")
+        XCTAssertEqual(after.results.map(\.id), [original.id])
+        XCTAssertEqual(after.results.map(\.sourcePath), [moved.path])
+    }
+
     func testStaleRemovalRetainsMovedSourceAndRequiresFreshObservation() async throws {
         let root = try directory(), old = root.appendingPathComponent("old.jsonl")
         let moved = root.appendingPathComponent("moved.jsonl"), url = root.appendingPathComponent("index.sqlite")
@@ -431,9 +555,11 @@ final class IndexingRegressionTests: XCTestCase {
         let id = try await database.register(root: root)
         let rows = try await database.paths(agent: root.agent, rootID: id, capturedScopes: nil)
         let row = try XCTUnwrap(rows.first)
+        let passID = UUID()
+        try await database.beginDiscovery(passID)
         func request(_ generation: IndexContentGeneration, agent: AgentKind = .claudeCode,
                      owner: Int64? = nil) -> ScanRequest {
-            .init(passID: UUID(), ordinal: 0, generation: generation, revision: 0,
+            .init(passID: passID, ordinal: 0, generation: generation, revision: 0,
                   databaseRootID: owner ?? id, agent: agent, root: root, context: root.mappingContext,
                   requestedPaths: [folder.path], scopes: [root.rootScope], lookupPaths: [folder.path], widening: [])
         }
@@ -447,13 +573,14 @@ final class IndexingRegressionTests: XCTestCase {
         for (candidate, scan) in [(row, request(generation, agent: .codex)), (row, request(generation, owner: id + 1)),
                                   (wrongID, request(generation))] {
             let removed = try await database.removeMissingSource(candidate, for: scan)
-            XCTAssertFalse(removed)
+            XCTAssertEqual(removed, .stale)
         }
         let intact = try await database.search(query: "searchable")
         XCTAssertEqual(intact.results.count, 1)
         try await database.replaceSourceContents(id: row.id)
         let removed = try await database.removeMissingSource(row, for: request(generation))
-        XCTAssertFalse(removed)
+        XCTAssertEqual(removed, .stale)
+        await database.endDiscovery(passID)
         let current = try await database.sourceState(agent: root.agent, path: row.path)
         XCTAssertEqual(current?.id, row.id)
     }
@@ -2921,6 +3048,22 @@ final class IndexingRegressionTests: XCTestCase {
 
     // Grow the real timer by keeping both probe slots occupied. Only a due
     // verification can walk the target ancestor while those slots are held.
+    // At a fixed clock instant, a timer can still be waiting for actor admission
+    // and a dispatched operation can still be waiting for a probe thread.
+    private func assertNestedReturnPending(_ fixture: NestedRetryFixture, admissions: Int, walks: Int,
+                                           label: String) async {
+        await fixture.scheduler.waitUntilIdle()
+        let due = await fixture.scheduler.retryDueForTesting
+        let admitted = await fixture.scheduler.nestedProbeAdmissionsForTesting
+        let target = await fixture.retrySnapshot()
+        XCTAssertFalse(due, label)
+        XCTAssertEqual(admitted, admissions, label)
+        XCTAssertEqual(target?.remaining, .milliseconds(1), label)
+        XCTAssertFalse(fixture.probes.paths.contains(fixture.ownerPaths[2]), label)
+        XCTAssertEqual(fixture.wholeScans(2), walks, label)
+        XCTAssertTrue(fixture.published(2).isEmpty, label)
+    }
+
     private func prepareNestedInterval(_ fixture: NestedRetryFixture, interval: Int, stalled: Bool) async throws {
         if interval == 5 {
             if stalled {
@@ -2939,9 +3082,9 @@ final class IndexingRegressionTests: XCTestCase {
             let pending = await fixture.retrySnapshot()
             XCTAssertEqual(pending?.action, .verify)
             XCTAssertEqual(pending?.remaining, .seconds(delay))
+            let admissions = await fixture.scheduler.nestedProbeAdmissionsForTesting
             await fixture.clock.advance(by: .seconds(delay) - .milliseconds(1))
-            XCTAssertEqual(fixture.wholeScans(2), walks)
-            XCTAssertTrue(fixture.published(2).isEmpty)
+            await assertNestedReturnPending(fixture, admissions: admissions, walks: walks, label: "setup \(delay)s")
             // Settle setup at the exact deadline. Advancing past it can let a
             // finishing scan arm the next interval one tick before the clock stops.
             await fixture.clock.advance(by: .milliseconds(1))
@@ -3007,17 +3150,20 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(armed?.reconciliationPaths, before.reconciliationPaths, label)
         XCTAssertEqual(armed?.eventDuringProbe, false, label)
 
+        let admissions = await fixture.scheduler.nestedProbeAdmissionsForTesting
         await fixture.clock.advance(by: due - .milliseconds(1))
-        await fixture.scheduler.waitUntilIdle()
+        await assertNestedReturnPending(fixture, admissions: admissions, walks: walks, label: label)
         let early = try await fixture.database.search(query: "message 2")
         XCTAssertTrue(early.results.isEmpty, label)
-        XCTAssertEqual(checks(), 0, label)
-        XCTAssertEqual(fixture.wholeScans(2), walks, label)
-        XCTAssertTrue(fixture.published(2).isEmpty, label)
 
         let wall = ContinuousClock.now
-        if event == .justBefore { await notifyOwner() }
         let advancesImmediately = event == .justBefore && interval > 5 && !directOnly
+        if event == .justBefore {
+            await notifyOwner()
+            if !advancesImmediately {
+                await assertNestedReturnPending(fixture, admissions: admissions, walks: walks, label: label)
+            }
+        }
         // TestClock can enqueue a sleep at equality after advance has run. Cross
         // the exact deadline asserted above by one tick, as in the stall fixture.
         let tick = Duration.nanoseconds(1)
@@ -3026,8 +3172,10 @@ final class IndexingRegressionTests: XCTestCase {
         try await waitForNestedReturn(fixture, label: label)
         let hits = try await fixture.database.search(query: "message 2").results
         let elapsed = wall.duration(to: .now)
-        let latency = start.duration(to: fixture.clock.now) - (advancesImmediately ? .zero : tick)
-        XCTAssertEqual(latency, advancesImmediately ? due - .milliseconds(1) : due, label)
+        let latency = start.duration(to: try XCTUnwrap(fixture.publications(2).first?.instant, label))
+        let expected = advancesImmediately ? due - .milliseconds(1) : due
+        XCTAssertGreaterThanOrEqual(latency, expected, label)
+        XCTAssertLessThanOrEqual(latency, advancesImmediately ? expected : expected + tick, label)
         XCTAssertEqual(hits.map(\.sourcePath), [TraceFileIO.canonicalPath(file.path).path], label)
         if event == .justAfter {
             await fixture.clock.advance(by: .milliseconds(1) - tick)
@@ -3629,7 +3777,6 @@ final class IndexingRegressionTests: XCTestCase {
             }
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTAssertEqual(gate.timedOutPaths, [], "The test must release every held nested probe")
     }
 
     private func nestedRetryFixture(names: [String] = ["a", "b", "c"], heldOwners: Set<Int>, faultingRoot: Int? = nil,
@@ -3655,7 +3802,7 @@ final class IndexingRegressionTests: XCTestCase {
         let ledger = IndexCheckpointLedger()
         for name in names { ledger.seed(stream: name, checkpoint: nil) }
         let scans = OSAllocatedUnfairLock<[String: Set<UUID>]>(initialState: [:])
-        let checkpoints = OSAllocatedUnfairLock<[String: [UInt64]]>(initialState: [:])
+        let checkpoints = OSAllocatedUnfairLock<[String: [NestedRetryFixture.Publication]]>(initialState: [:])
         let markerPaths = markers.map { TraceFileIO.canonicalPath($0.path).path }
         let ownerPaths = owners.map { TraceFileIO.canonicalPath($0.path).path }
         let probes = NestedProbeGate(heldPaths: Set(heldOwners.map { ownerPaths[$0] }))
@@ -3664,8 +3811,11 @@ final class IndexingRegressionTests: XCTestCase {
                 scans.withLock { _ = $0[path, default: []].insert(update.passID) }
             }
         }, clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+            let instant = clock.now
             checkpoints.withLock { values in
-                for (stream, checkpoint) in updates { values[stream, default: []].append(checkpoint.value) }
+                for (stream, checkpoint) in updates {
+                    values[stream, default: []].append(.init(value: checkpoint.value, instant: instant))
+                }
             }
         })
         addTeardownBlock {
@@ -16750,7 +16900,11 @@ private struct NestedRetryFixture {
     let ledger: IndexCheckpointLedger
     let probes: NestedProbeGate
     let scans: OSAllocatedUnfairLock<[String: Set<UUID>]>
-    let checkpoints: OSAllocatedUnfairLock<[String: [UInt64]]>
+    struct Publication {
+        let value: UInt64
+        let instant: TestClock<Duration>.Instant
+    }
+    let checkpoints: OSAllocatedUnfairLock<[String: [Publication]]>
     let faultingSource: ProvenanceRaceSource?
 
     func deferOwners(_ indices: [Int], checkpoints: [Int] = []) async {
@@ -16786,7 +16940,8 @@ private struct NestedRetryFixture {
     }
 
     func wholeScans(_ index: Int) -> Int { scans.withLock { $0[markerPaths[index]]?.count ?? 0 } }
-    func published(_ index: Int) -> [UInt64] { checkpoints.withLock { $0[roots[index].lastPathComponent] ?? [] } }
+    func publications(_ index: Int) -> [Publication] { checkpoints.withLock { $0[roots[index].lastPathComponent] ?? [] } }
+    func published(_ index: Int) -> [UInt64] { publications(index).map(\.value) }
 }
 
 private final class NestedProbeGate: Sendable {
@@ -16795,20 +16950,22 @@ private final class NestedProbeGate: Sendable {
     private struct ProbeObservations {
         var paths: [String] = []
         var held: Set<String> = []
-        var timedOut: Set<String> = []
     }
 
     private let heldPaths: Set<String>
-    private let holding = OSAllocatedUnfairLock(initialState: true)
-    private let release = DispatchSemaphore(value: 0)
+    private let release = DispatchGroup()
     private let observations = OSAllocatedUnfairLock(initialState: ProbeObservations())
     let handled = OSAllocatedUnfairLock(initialState: 0)
 
-    init(heldPaths: Set<String>) { self.heldPaths = heldPaths }
+    private let holding = OSAllocatedUnfairLock(initialState: true)
+
+    init(heldPaths: Set<String>) {
+        self.heldPaths = heldPaths
+        release.enter()
+    }
 
     var paths: [String] { observations.withLock { $0.paths } }
     var heldProbePaths: Set<String> { observations.withLock { $0.held } }
-    var timedOutPaths: Set<String> { observations.withLock { $0.timedOut } }
 
     func install(on scheduler: IndexScheduler, reportUnavailableOnFirstProbeOf firstUnavailableOwner: String? = nil,
                  holdFirstUnavailable: Bool = false) async throws {
@@ -16826,11 +16983,9 @@ private final class NestedProbeGate: Sendable {
             if reportUnavailable && !holdFirstUnavailable { return false }
             if self.heldPaths.contains(path), self.holding.withLock({ $0 }) {
                 self.observations.withLock { _ = $0.held.insert(path) }
-                // The held negative result spans an indexing pass as well as the event handoff.
-                let timeout: DispatchTimeInterval = .seconds(reportUnavailable ? 120 : 20)
-                if self.release.wait(timeout: .now() + timeout) == .timedOut {
-                    self.observations.withLock { _ = $0.timedOut.insert(path) }
-                }
+                // Only explicit release (also registered in XCTest teardown)
+                // frees capacity. Wall-clock watchdogs belong on the test driver.
+                self.release.wait()
             }
             return !reportUnavailable && NestedDirectoryStatus.observe(path).isDirectory
         }
@@ -16842,9 +16997,7 @@ private final class NestedProbeGate: Sendable {
             defer { holding = false }
             return holding
         }
-        if wasHolding {
-            for _ in heldPaths { release.signal() }
-        }
+        if wasHolding { release.leave() }
     }
 }
 
