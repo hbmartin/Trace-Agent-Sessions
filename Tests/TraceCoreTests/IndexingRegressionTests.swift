@@ -257,11 +257,18 @@ final class IndexingRegressionTests: XCTestCase {
         let ledger = IndexCheckpointLedger(), clock = TestClock<Duration>()
         for stream in ["A", "B"] { ledger.seed(stream: stream, checkpoint: nil) }
         let published = OSAllocatedUnfairLock(initialState: [String: [UInt64]]())
+        let origin = clock.now
+        let retryStarts = OSAllocatedUnfairLock<[Duration]>(initialState: [])
+        let aPublications = OSAllocatedUnfairLock<[Duration]>(initialState: [])
         let terminal = OSAllocatedUnfairLock<IndexNavigationCoverage?>(initialState: nil)
         func scheduler(_ reader: IndexCoordinator) -> IndexScheduler {
             IndexScheduler(coordinator: reader, scope: .proseOnly, progress: { update in
                 if update.phase == .complete { terminal.withLock { $0 = update.navigationCoverage } }
             }, retryDelay: .seconds(delay), clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { marks in
+                if marks["A"] != nil {
+                    let elapsed = origin.duration(to: clock.now)
+                    aPublications.withLock { $0.append(elapsed) }
+                }
                 published.withLock { all in
                     for (stream, mark) in marks { all[stream, default: []].append(mark.value) }
                 }
@@ -306,6 +313,11 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(saved?.anchorMessageID, anchor.id)
         let cold = IndexCoordinator(database: reopened, sources: sources)
         let last = scheduler(cold)
+        addTeardownBlock { if !(await last.stoppingForTesting) { await last.stop() } }
+        await last.setScheduledRetryWorkerStartForTesting {
+            let elapsed = origin.duration(to: clock.now)
+            retryStarts.withLock { $0.append(elapsed) }
+        }
         // Force one ordinary retry after reopening. With no further watcher
         // events, only the selected deadline can drive the final cleanup.
         // Failing the entire walk would also arm the independent five-second
@@ -320,12 +332,29 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertEqual(scheduled, .seconds(delay))
         let blocked = try await reopened.unresolvedRecoveryWork()
         XCTAssertTrue(blocked.reconciliationPaths.contains(outer.path))
+        let deadline = origin.duration(to: clock.now) + .seconds(delay)
         await clock.advance(by: .seconds(delay - 1))
+        await last.waitUntilIdle()
+        let due = await last.retryDueForTesting
+        XCTAssertFalse(due)
+        XCTAssertTrue(retryStarts.withLock { $0.isEmpty })
+        XCTAssertTrue(aPublications.withLock { $0.isEmpty })
         XCTAssertEqual(published.withLock { $0 }, ["B": [29]])
+        let early = try await reopened.unresolvedRecoveryWork()
+        XCTAssertTrue(early.reconciliationPaths.contains(outer.path))
         // Cross the deadline even if the timer task registers its sleep at equality.
         await clock.advance(by: .seconds(1) + .nanoseconds(1))
         try await waitForCondition { published.withLock { $0["A"] != nil } }
         await last.waitUntilIdle()
+        let starts = retryStarts.withLock { $0 }
+        let publications = aPublications.withLock { $0 }
+        XCTAssertEqual(starts.count, 1)
+        XCTAssertEqual(publications.count, 1)
+        let start = try XCTUnwrap(starts.first)
+        let publication = try XCTUnwrap(publications.first)
+        XCTAssertGreaterThanOrEqual(start, deadline)
+        XCTAssertLessThanOrEqual(start, publication)
+        XCTAssertLessThanOrEqual(publication, deadline + .nanoseconds(1))
         await last.stop()
         XCTAssertEqual(published.withLock { $0 }, ["B": [29], "A": [17]])
         let remaining = try await reopened.unresolvedRecoveryWork()
