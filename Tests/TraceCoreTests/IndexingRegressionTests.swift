@@ -206,6 +206,273 @@ final class IndexingRegressionTests: XCTestCase {
     }
 
     #if DEBUG
+    func testPlannedLeafCleanupKeepsOffsetsAndDeletesOnlyTheMissingFile() async throws {
+        let root = try directory(), file = root.appendingPathComponent("ordinary.jsonl")
+        let other = root.appendingPathComponent("sibling.jsonl")
+        let first = Data(line(1).utf8), second = Data(line(2).utf8)
+        try first.write(to: file)
+        try Data(line(3).utf8).write(to: other)
+        let database = try IndexDatabase(url: root.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: database, sources: [ClaudeCodeSource(roots: [root])])
+        await coordinator.indexAll(scope: .proseOnly)
+        let initial = try await database.sourceState(agent: .claudeCode, path: file.path)
+        let original = try await database.search(query: "searchable")
+        let originalID = try XCTUnwrap(original.results.first { $0.sourcePath == file.path }?.id)
+        for (data, offset) in [(Data(second.dropLast()), first.count), (Data([10]), first.count + second.count)] {
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: data)
+            try handle.close()
+            let decoded = database.reconciliationRowsForTesting
+            await checkingScan(coordinator) { await coordinator.refresh(paths: [file.path], scope: .proseOnly) }
+            let report = await coordinator.scanComparisonForTesting
+            XCTAssertEqual(report?.usesPlannedRemoval, true)
+            XCTAssertEqual(database.reconciliationRowsForTesting - decoded, 1)
+            let current = try await database.sourceState(agent: .claudeCode, path: file.path)
+            XCTAssertEqual(current?.id, initial?.id)
+            XCTAssertEqual(current?.scannedBytes, Int64(offset))
+            let hits = try await database.search(query: "searchable")
+            XCTAssertTrue(hits.results.contains { $0.id == originalID })
+            XCTAssertEqual(hits.results.count, offset == first.count ? 2 : 3)
+        }
+        try FileManager.default.removeItem(at: file)
+        let decoded = database.reconciliationRowsForTesting
+        await checkingScan(coordinator) { await coordinator.refresh(paths: [file.path], scope: .proseOnly) }
+        let report = await coordinator.scanComparisonForTesting
+        XCTAssertEqual(report?.usesPlannedRemoval, true)
+        XCTAssertEqual(report?.commits.deletedSources, 1)
+        XCTAssertEqual(database.reconciliationRowsForTesting - decoded, 1)
+        let remaining = try await database.search(query: "searchable")
+        XCTAssertEqual(remaining.results.map(\.sourcePath), [other.path])
+    }
+
+    func testMixedLeafPassChoosesOneCleanupPolicy() async throws {
+        for nested in [true, false] {
+            let parent = try directory(), root = parent.appendingPathComponent("root")
+            let inner = root.appendingPathComponent("inner")
+            try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+            let file = root.appendingPathComponent("gone.jsonl"), target = parent.appendingPathComponent("target.txt")
+            let second = inner.appendingPathComponent("reachable.jsonl")
+            try Data(line(1).utf8).write(to: file)
+            if nested {
+                try Data(line(2).utf8).write(to: second)
+            } else {
+                try Data(line(2).utf8).write(to: target)
+                try FileManager.default.createSymbolicLink(at: second, withDestinationURL: target)
+            }
+            let source = ClaudeCodeSource(roots: nested ? [root, inner] : [root])
+            let database = try IndexDatabase(url: parent.appendingPathComponent("index.sqlite"))
+            let coordinator = IndexCoordinator(database: database, sources: [source])
+            await coordinator.indexAll(scope: .proseOnly)
+            try FileManager.default.removeItem(at: file)
+            await checkingScan(coordinator) {
+                await coordinator.refresh(paths: [file.path, second.path], scope: .proseOnly)
+            }
+            let report = await coordinator.scanComparisonForTesting
+            XCTAssertEqual(report?.usesPlannedRemoval, false)
+            XCTAssertEqual(report?.commits.deletedSources, 1)
+            let rows = try await database.sessions()
+            XCTAssertEqual(rows.map(\.sourcePath), [nested ? second.path : target.path])
+        }
+    }
+
+    func testCleanupRejectsDiscoverySupersededBeforeCandidateSelection() async throws {
+        for separateConnection in [false, true] {
+            let folder = try directory(), root = folder.appendingPathComponent("sessions")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let path = root.appendingPathComponent("x.jsonl"), other = root.appendingPathComponent("y.jsonl")
+            try Data(line(1).utf8).write(to: path)
+            try Data(line(2).replacingOccurrences(of: "\"session\"", with: "\"other\"").utf8).write(to: other)
+            let url = folder.appendingPathComponent("index.sqlite")
+            let db = try IndexDatabase(url: url), source = ClaudeCodeSource(roots: [root])
+            let first = IndexCoordinator(database: db, sources: [source])
+            await first.indexAll(scope: .proseOnly)
+            let writer = try separateConnection ? IndexDatabase(url: url) : db
+            let second = IndexCoordinator(database: writer, sources: [source])
+            let replacement = Data(line(3).replacingOccurrences(of: "searchable", with: "replacement").utf8)
+            let published = OSAllocatedUnfairLock<SessionNavigationReference?>(initialState: nil)
+            try FileManager.default.moveItem(at: path, to: folder.appendingPathComponent("parked.jsonl"))
+            let result = await first.refreshResult(paths: [path.path, other.path], scope: .proseOnly) { update in
+                guard update.phase == .indexing, !FileManager.default.fileExists(atPath: path.path) else { return }
+                do {
+                    try replacement.write(to: path)
+                    let fresh = await second.refreshResult(paths: [path.path], scope: .proseOnly)
+                    XCTAssertEqual(fresh.phase, .complete)
+                    let hits = try await db.search(query: "replacement")
+                    XCTAssertEqual(hits.results.count, 1)
+                    published.withLock { $0 = hits.results.first?.navigationReference }
+                } catch { XCTFail("Concurrent refresh failed: \(error)") }
+            }
+            let bookmark = try XCTUnwrap(published.withLock { $0 })
+            XCTAssertEqual(result.phase, .complete)
+            XCTAssertEqual(result.failedReconciliationPaths, [root.path])
+            XCTAssertFalse(try XCTUnwrap(result.navigationCoverage).covers(bookmark))
+            let retained = try await db.search(query: "replacement")
+            XCTAssertEqual(retained.results.compactMap(\.navigationReference), [bookmark])
+            let saved = try await db.resolveNavigationReference(bookmark)
+            XCTAssertEqual(saved?.anchorMessageID, try XCTUnwrap(retained.results.first).id)
+            let pending = try await db.unresolvedRecoveryWork()
+            XCTAssertEqual(pending.reconciliationPaths, [root.path])
+            await first.indexAll(scope: .proseOnly)
+            let settled = try await db.unresolvedRecoveryWork()
+            XCTAssertTrue(settled.reconciliationPaths.isEmpty)
+            let recovered = try await db.search(query: "replacement")
+            XCTAssertEqual(recovered.results.map(\.id), retained.results.map(\.id))
+
+            // In serial order a real absence still deletes, then a fresh read reinserts.
+            try FileManager.default.removeItem(at: path)
+            await first.refresh(paths: [path.path], scope: .proseOnly)
+            let missing = try await db.search(query: "replacement")
+            XCTAssertTrue(missing.results.isEmpty)
+            try replacement.write(to: path)
+            await second.refresh(paths: [path.path], scope: .proseOnly)
+            let current = try await db.search(query: "replacement")
+            XCTAssertEqual(current.results.map(\.sourcePath), [path.path])
+        }
+    }
+
+    func testDuplicateCleanupDoesNotInvalidateTheRoot() async throws {
+        let root = try directory(), file = root.appendingPathComponent("gone.jsonl")
+        try Data(line(1).utf8).write(to: file)
+        let db = try IndexDatabase(url: root.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: db, sources: [ClaudeCodeSource(roots: [root])])
+        await coordinator.indexAll(scope: .proseOnly)
+        try FileManager.default.removeItem(at: file)
+        let deletions = OSAllocatedUnfairLock(initialState: 0)
+        await coordinator.observeCleanupForTesting { boundary in
+            if case let .beforeRemoval(candidate) = boundary {
+                try await db.deleteSource(id: candidate.id)
+                deletions.withLock { $0 += 1 }
+            }
+            if case .afterRemoval = boundary { XCTFail("Duplicate removal counted as a commit") }
+        }
+        let result = await coordinator.refreshResult(paths: [file.path], scope: .proseOnly)
+        XCTAssertEqual(deletions.withLock { $0 }, 1)
+        XCTAssertEqual(result.phase, .complete)
+        XCTAssertTrue(result.failedReconciliationPaths.isEmpty)
+        let recovery = try await db.unresolvedRecoveryWork()
+        XCTAssertTrue(recovery.reconciliationPaths.isEmpty)
+        let hits = try await db.search(query: "searchable")
+        XCTAssertTrue(hits.results.isEmpty)
+    }
+
+    func testInterruptedStaleLeafCleanupRetriesParentWithoutAnotherEvent() async throws {
+        let root = try directory(), old = root.appendingPathComponent("old.jsonl")
+        let moved = root.appendingPathComponent("moved.jsonl")
+        try Data(line(1).utf8).write(to: old)
+        let db = try IndexDatabase(url: root.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: db, sources: [ClaudeCodeSource(roots: [root])])
+        await coordinator.indexAll(scope: .proseOnly)
+        let before = try await db.search(query: "searchable")
+        let original = try XCTUnwrap(before.results.first)
+        try FileManager.default.moveItem(at: old, to: moved)
+        await coordinator.observeCleanupForTesting { boundary in
+            if case let .beforeRemoval(candidate) = boundary {
+                try await db.moveSource(id: candidate.id, rootID: candidate.rootID, path: moved.path)
+            }
+            if case .staleRemoval = boundary { throw CancellationError() }
+        }
+        let clock = TestClock<Duration>(), ledger = IndexCheckpointLedger()
+        ledger.seed(stream: "s", checkpoint: nil)
+        let values = OSAllocatedUnfairLock<[UInt64]>(initialState: [])
+        let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { _ in },
+            clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { updates in
+                if let value = updates["s"] { values.withLock { $0.append(value.value) } }
+            })
+        addTeardownBlock { await scheduler.stop() }
+        await scheduler.waitUntilIdle()
+        let receipt = ledger.reserve(watermarks: ["s": 42], streamRoots: ["s": [root.path]],
+            hasIndexWork: true, paths: [old.path])
+        await scheduler.request(paths: [old.path], checkpointReservations: [receipt])
+        await scheduler.waitUntilIdle()
+        let pending = try await db.unresolvedRecoveryWork()
+        XCTAssertEqual(pending.reconciliationPaths, [root.path])
+        XCTAssertTrue(values.withLock { $0.isEmpty })
+        let retry = await scheduler.armedRetryDelayForTesting
+        XCTAssertEqual(retry, .seconds(5))
+        await clock.advance(by: .seconds(5) + .nanoseconds(1))
+        try await waitForCondition { values.withLock { $0 == [42] } }
+        await scheduler.waitUntilIdle()
+        let settled = try await db.unresolvedRecoveryWork()
+        XCTAssertTrue(settled.reconciliationPaths.isEmpty)
+        let after = try await db.search(query: "searchable")
+        XCTAssertEqual(after.results.map(\.id), [original.id])
+        XCTAssertEqual(after.results.map(\.sourcePath), [moved.path])
+    }
+
+    func testStaleRemovalRetainsMovedSourceAndRequiresFreshObservation() async throws {
+        let root = try directory(), old = root.appendingPathComponent("old.jsonl")
+        let moved = root.appendingPathComponent("moved.jsonl"), url = root.appendingPathComponent("index.sqlite")
+        try Data(line(1).utf8).write(to: old)
+        let source = ClaudeCodeSource(roots: [root]), database = try IndexDatabase(url: url)
+        let coordinator = IndexCoordinator(database: database, sources: [source])
+        await coordinator.indexAll(scope: .proseOnly)
+        let hits = try await database.search(query: "searchable")
+        let original = try XCTUnwrap(hits.results.first)
+        let reference = try XCTUnwrap(original.navigationReference)
+        try FileManager.default.moveItem(at: old, to: moved)
+        await coordinator.observeCleanupForTesting { boundary in
+            guard case let .beforeRemoval(candidate) = boundary else { return }
+            try await database.moveSource(id: candidate.id, rootID: candidate.rootID, path: moved.path)
+        }
+        let stale = await coordinator.refreshResult(paths: [old.path], scope: .proseOnly)
+        XCTAssertEqual(stale.phase, .complete)
+        XCTAssertEqual(stale.failedReconciliationPaths, [root.path])
+        XCTAssertFalse(try XCTUnwrap(stale.navigationCoverage).covers(reference))
+        let reopened = try IndexDatabase(url: url)
+        let pending = try await reopened.unresolvedRecoveryWork()
+        XCTAssertEqual(pending.reconciliationPaths, [root.path])
+        let retained = try await reopened.search(query: "searchable")
+        XCTAssertEqual(retained.results.map(\.id), [original.id])
+        XCTAssertEqual(retained.results.first?.sourcePath, moved.path)
+        let recovered = await IndexCoordinator(database: reopened, sources: [source]).reconcile(
+            paths: pending.reconciliationPaths, scope: .proseOnly, activity: .subtreeRecovery)
+        XCTAssertEqual(recovered.phase, .complete)
+        let done = try await reopened.unresolvedRecoveryWork()
+        XCTAssertTrue(done.reconciliationPaths.isEmpty)
+        let after = try await reopened.search(query: "searchable")
+        XCTAssertEqual(after.results.map(\.id), [original.id])
+    }
+
+    func testCleanupRejectsStaleGenerationAndChangedRowIdentity() async throws {
+        let folder = try directory(), file = folder.appendingPathComponent("source.jsonl")
+        try Data(line(1).utf8).write(to: file)
+        let source = ClaudeCodeSource(roots: [folder]), root = try XCTUnwrap(source.roots.first)
+        let database = try IndexDatabase(url: folder.appendingPathComponent("index.sqlite"))
+        await IndexCoordinator(database: database, sources: [source]).indexAll(scope: .proseOnly)
+        let id = try await database.register(root: root)
+        let rows = try await database.paths(agent: root.agent, rootID: id, capturedScopes: nil)
+        let row = try XCTUnwrap(rows.first)
+        let passID = UUID()
+        try await database.beginDiscovery(passID)
+        func request(_ generation: IndexContentGeneration, agent: AgentKind = .claudeCode,
+                     owner: Int64? = nil) -> ScanRequest {
+            .init(passID: passID, ordinal: 0, generation: generation, revision: 0,
+                  databaseRootID: owner ?? id, agent: agent, root: root, context: root.mappingContext,
+                  requestedPaths: [folder.path], scopes: [root.rootScope], lookupPaths: [folder.path], widening: [])
+        }
+        let generation = database.contentGeneration
+        do {
+            _ = try await database.removeMissingSource(row, for: request(generation.advanced()))
+            XCTFail("A stale generation must cancel before writing")
+        } catch is CancellationError {}
+        var wrongID = IndexedSourcePath(id: row.id + 1, rootID: id, path: row.path)
+        wrongID.revision = row.revision
+        for (candidate, scan) in [(row, request(generation, agent: .codex)), (row, request(generation, owner: id + 1)),
+                                  (wrongID, request(generation))] {
+            let removed = try await database.removeMissingSource(candidate, for: scan)
+            XCTAssertEqual(removed, .stale)
+        }
+        let intact = try await database.search(query: "searchable")
+        XCTAssertEqual(intact.results.count, 1)
+        try await database.replaceSourceContents(id: row.id)
+        let removed = try await database.removeMissingSource(row, for: request(generation))
+        XCTAssertEqual(removed, .stale)
+        await database.endDiscovery(passID)
+        let current = try await database.sourceState(agent: root.agent, path: row.path)
+        XCTAssertEqual(current?.id, row.id)
+    }
+
     func testScanPlanUsesEveryObservationBeforeDeduplicatingWarnings() throws {
         let folder = try directory(), root = SourceRoot(agent: .claudeCode, url: folder)
         let context = root.mappingContext

@@ -104,9 +104,13 @@ struct DiscoveryErrorReplacement: Sendable {
 }
 
 struct IndexedSourcePath: Sendable {
+    struct Revision: Sendable {
+        let device, inode, contentGeneration, scannedBytes: Int64
+    }
     let id: Int64
     let rootID: Int64
     let path: String
+    var revision: Revision?
 }
 
 enum CodexNameUpdatePolicy: Equatable, Sendable {
@@ -212,9 +216,17 @@ private final class ReconciliationFunctions: Sendable {
 
 public actor IndexDatabase {
     private struct SourcePathKey: Hashable, Sendable { let agent: String; let rootID: Int64 }
-    private struct SourcePathCacheContext: Equatable, Sendable {
+    private struct WriterVersion: Equatable, Sendable {
         let connection: ObjectIdentifier
         let dataVersion: Int
+
+        init(_ db: Database) throws {
+            connection = ObjectIdentifier(db)
+            guard let version = try Int.fetchOne(db, sql: "PRAGMA data_version") else {
+                throw DatabaseError(resultCode: .SQLITE_ERROR, message: "Missing writer data version")
+            }
+            dataVersion = version
+        }
     }
     private struct SourcePathMembership: Sendable {
         let key: SourcePathKey
@@ -222,7 +234,7 @@ public actor IndexDatabase {
     }
     // Counts, not path copies: retained state is bounded by configured roots.
     private var nonASCIIPathCounts: [SourcePathKey: Int] = [:]
-    private var sourcePathCacheContext: SourcePathCacheContext?
+    private var sourcePathCacheContext: WriterVersion?
     private nonisolated let reconciliationFunctions: ReconciliationFunctions
 
     private nonisolated static func sourcePathMembership(id: Int64, in db: Database) throws -> SourcePathMembership? {
@@ -1264,19 +1276,88 @@ public actor IndexDatabase {
         }
     }
 
+    // SQLite reports commits on other connections, but not our own writer.
+    // Two coordinators sharing this actor can interleave during discovery or
+    // ingestion. Neither can then rely on absence until a fresh pass. Never
+    // hold a database transaction or a permit across a progress callback.
+    private var activeDiscoveries: Set<UUID> = []
+    private var exclusiveDiscovery: WriterVersion?
+
+    func beginDiscovery(_ passID: UUID) throws {
+        exclusiveDiscovery = activeDiscoveries.isEmpty
+            ? try pool.writeWithoutTransaction { try WriterVersion($0) } : nil
+        activeDiscoveries.insert(passID)
+    }
+
+    func endDiscovery(_ passID: UUID) {
+        activeDiscoveries.remove(passID)
+        if activeDiscoveries.isEmpty { exclusiveDiscovery = nil }
+    }
+
+    enum RemovalResult: Sendable { case removed, alreadyAbsent, stale }
+
+    func removeMissingSource(_ candidate: IndexedSourcePath, for request: ScanRequest) throws -> RemovalResult {
+        guard let generation = request.generation, let revision = candidate.revision else { throw CancellationError() }
+        let discovery = activeDiscoveries.contains(request.passID) ? exclusiveDiscovery : nil
+        return try changingSourcePaths(ids: [candidate.id]) { db in
+            try Task.checkCancellation()
+            guard try Self.readContentGeneration(db) == generation else { throw CancellationError() }
+            let matches = try Bool.fetchOne(db, sql: """
+                SELECT EXISTS (
+                    SELECT 1 FROM source_file f JOIN source_root r ON r.id=f.root_id
+                    WHERE f.id=? AND f.root_id=? AND f.agent=? AND f.path=? COLLATE BINARY
+                      AND r.agent=f.agent AND r.path=? COLLATE BINARY AND r.enabled=1
+                      AND f.dev=? AND f.inode=? AND f.content_generation=? AND f.scanned_bytes=?
+                )
+                """, arguments: [candidate.id, request.databaseRootID, request.agent.rawValue, candidate.path,
+                                 request.root.url.path, revision.device, revision.inode,
+                                 revision.contentGeneration, revision.scannedBytes])
+            // A vanished row is a no-op only if neither the ID nor its
+            // agent/path has been reused and the requested root is still valid.
+            if matches == false, candidate.rootID == request.databaseRootID,
+               try Bool.fetchOne(db, sql: """
+                   SELECT EXISTS (
+                       SELECT 1 FROM source_root WHERE id=? AND agent=? AND path=? COLLATE BINARY AND enabled=1
+                   ) AND NOT EXISTS (
+                       SELECT 1 FROM source_file WHERE id=? OR (agent=? AND path=? COLLATE BINARY)
+                   )
+                   """, arguments: [request.databaseRootID, request.agent.rawValue, request.root.url.path,
+                                    candidate.id, request.agent.rawValue, candidate.path]) == true {
+                return (.alreadyAbsent, [])
+            }
+            guard candidate.rootID == request.databaseRootID, matches == true,
+                  let discovery, try WriterVersion(db) == discovery else {
+                // Invalidate the earlier observation durably, even if this was a
+                // leaf request. A stale pass cannot finish the new token.
+                try db.execute(sql: """
+                    UPDATE source_root SET full_reconciliation_token=?
+                    WHERE id=? AND agent=? AND path=? COLLATE BINARY AND enabled=1
+                    """, arguments: [UUID().uuidString, request.databaseRootID,
+                                     request.agent.rawValue, request.root.url.path])
+                return (.stale, [])
+            }
+            try deleteSourceRow(id: candidate.id, in: db)
+            return (.removed, [])
+        }
+    }
+
     func deleteSource(id: Int64) throws {
         try changingSourcePaths(ids: [id]) { db in
-            try db.execute(
-                sql: "DELETE FROM message_fts WHERE rowid IN (SELECT id FROM message WHERE source_file_id=?)",
-                arguments: [id]
-            )
-            try db.execute(sql: "DELETE FROM usage_daily")
-            try db.execute(sql: "DELETE FROM source_file WHERE id=?", arguments: [id])
-            try Self.markRollupsDirty(db)
-            try deleteOrphanedProjects(db: db)
-            try db.execute(sql: "DELETE FROM source_move_alias WHERE source_file_id=?", arguments: [id])
+            try deleteSourceRow(id: id, in: db)
             return ((), [])
         }
+    }
+
+    private func deleteSourceRow(id: Int64, in db: Database) throws {
+        try db.execute(
+            sql: "DELETE FROM message_fts WHERE rowid IN (SELECT id FROM message WHERE source_file_id=?)",
+            arguments: [id]
+        )
+        try db.execute(sql: "DELETE FROM usage_daily")
+        try db.execute(sql: "DELETE FROM source_file WHERE id=?", arguments: [id])
+        try Self.markRollupsDirty(db)
+        try deleteOrphanedProjects(db: db)
+        try db.execute(sql: "DELETE FROM source_move_alias WHERE source_file_id=?", arguments: [id])
     }
 
     func deleteSource(agent: AgentKind, path: String) throws {
@@ -1926,7 +2007,10 @@ public actor IndexDatabase {
         let readRows: @Sendable (Database, Bool) throws -> [IndexedSourcePath] = { db, skipFallback in
             guard try Int64.fetchOne(db, sql: "SELECT id FROM source_root WHERE id=? AND agent=?", arguments: [rootID, agent.rawValue]) != nil else { return [] }
             var rows: [Row] = [], seen: Set<Int64> = []
-            let base = "SELECT id, root_id, path FROM source_file WHERE agent=? AND root_id=?"
+            let base = """
+                SELECT id, root_id, path, dev, inode, content_generation, scanned_bytes
+                FROM source_file WHERE agent=? AND root_id=?
+                """
             func collect(_ suffix: String, _ arguments: StatementArguments) throws {
                 for row in try Row.fetchAll(db, sql: base + suffix, arguments: arguments) {
                     if seen.insert(row["id"]).inserted { rows.append(row) }
@@ -1963,7 +2047,12 @@ public actor IndexDatabase {
             let rowCount = rows.count
             self.reconciliationRows.withLock { $0 += rowCount }
             #endif
-            return rows.map { IndexedSourcePath(id: $0["id"], rootID: $0["root_id"], path: $0["path"]) }
+            return rows.map {
+                var candidate = IndexedSourcePath(id: $0["id"], rootID: $0["root_id"], path: $0["path"])
+                candidate.revision = .init(device: $0["dev"], inode: $0["inode"],
+                    contentGeneration: $0["content_generation"], scannedBytes: $0["scanned_bytes"])
+                return candidate
+            }
         }
         // Ordinary insensitive and Unicode requests keep their existing reader
         // path. Only ASCII-sensitive requests need the qualified count cache.
@@ -1974,13 +2063,12 @@ public actor IndexDatabase {
         let snapshotHook = reconciliationSnapshotHookForTesting
         #endif
         let (result, context, count) = try pool.writeWithoutTransaction { db in
-            var output: ([IndexedSourcePath], SourcePathCacheContext, Int?)?
+            var output: ([IndexedSourcePath], WriterVersion, Int?)?
             try db.inTransaction(.deferred) {
                 // Establish the snapshot before data_version. Other connections
                 // may commit meanwhile; this version stays fixed until COMMIT.
                 let rootExists = try Int64.fetchOne(db, sql: "SELECT id FROM source_root WHERE id=? AND agent=?", arguments: [rootID, agent.rawValue]) != nil
-                let context = SourcePathCacheContext(connection: ObjectIdentifier(db),
-                    dataVersion: try Int.fetchOne(db, sql: "PRAGMA data_version") ?? 0)
+                let context = try WriterVersion(db)
                 guard rootExists else { output = ([], context, nil); return .commit }
                 let count: Int
                 if context == priorContext, let priorCount { count = priorCount }
