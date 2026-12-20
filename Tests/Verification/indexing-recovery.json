@@ -1,0 +1,9 @@
+[
+  "TraceUITests/TraceUITests/testOnboardingRadiosAndScopePersistence",
+  "TraceUITests/TraceUITests/testSessionNavigationScrollRestorationAndRestart",
+  "TraceUITests/TraceUITests/testLiveAppendRetainsHydratedTranscriptRows",
+  "TraceUITests/TraceUITests/testTranscriptBottomFollowsLiveAppendOnlyWhilePinned",
+  "TraceUITests/TraceUITests/testMissingSearchTargetWithUnrelatedFailureShowsReader",
+  "TraceUITests/TraceUITests/testAutomaticResetCommitRestoresReaderAndBookmark",
+  "TraceUITests/TraceUITests/testWatcherReplacementDuringSubmittedStartupResumesLiveChanges"
+]

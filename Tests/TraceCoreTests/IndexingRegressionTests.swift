@@ -206,6 +206,308 @@ final class IndexingRegressionTests: XCTestCase {
     }
 
     #if DEBUG
+    func testTwoStreamsKeepTheBookmarkUntilParentCleanupAcrossRetryIntervals() async throws {
+        for delay in [5, 30] {
+            try await checkParentRecovery(delay: delay)
+        }
+    }
+
+    private func checkParentRecovery(delay: Int) async throws {
+        let folder = try directory(), outer = folder.appendingPathComponent("outer")
+        let child = outer.appendingPathComponent("child"), other = folder.appendingPathComponent("codex")
+        let sibling = outer.appendingPathComponent("sibling"), parked = folder.appendingPathComponent("offline")
+        for url in [child, sibling, other] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        let local = child.appendingPathComponent("child.jsonl"), linked = folder.appendingPathComponent("linked.txt")
+        let gone = sibling.appendingPathComponent("gone.jsonl"), present = sibling.appendingPathComponent("present.jsonl")
+        for (i, url) in [local, linked, gone, present].enumerated() {
+            let content = line(i).replacingOccurrences(of: "\"session\"", with: "\"fixture-\(i)\"")
+            try Data(content.utf8).write(to: url)
+        }
+        try FileManager.default.createSymbolicLink(at: child.appendingPathComponent("outside.jsonl"), withDestinationURL: linked)
+        // A known link widens the sibling event to a parent walk without
+        // scheduling a second, successful walk of the child in the same pass.
+        try FileManager.default.createSymbolicLink(at: sibling.appendingPathComponent("alias.jsonl"), withDestinationURL: present)
+        let rollout = other.appendingPathComponent("rollout-independent.jsonl")
+        let meta = #"{"type":"session_meta","timestamp":1700000000000,"payload":{"id":"other","cwd":"/tmp/other"}}"#
+        try Data((meta + "\n").utf8).write(to: rollout)
+        let url = folder.appendingPathComponent("index.sqlite")
+        let db = try IndexDatabase(url: url)
+        let source = ProvenanceRaceSource(root: outer, nestedRoots: [child])
+        let sources: [any SessionSource] = [source, CodexSource(root: other)]
+        let coordinator = IndexCoordinator(database: db, sources: sources)
+        await coordinator.indexAll(scope: .proseOnly)
+        let hits = try await db.search(query: "searchable")
+        let anchor = try XCTUnwrap(hits.results.first { $0.sourcePath == local.path })
+        let bookmark = try XCTUnwrap(anchor.navigationReference)
+        let linkedID = try XCTUnwrap(hits.results.first { $0.sourcePath == linked.path }?.id)
+        XCTAssertTrue(hits.results.contains { $0.sourcePath == gone.path })
+        try FileManager.default.removeItem(at: gone)
+        let item = #"{"type":"response_item","timestamp":1700000000001,"payload":{"type":"message","id":"second","role":"user","content":[{"type":"input_text","text":"searchable independent"}]}}"#
+        try appendFixture(item + "\n", to: rollout)
+        source.fault.withLock {
+            $0 = .aroundDiscovery(before: {
+                try FileManager.default.moveItem(at: child, to: parked)
+            }, after: { _ in
+                try FileManager.default.moveItem(at: parked, to: child)
+            })
+        }
+
+        let ledger = IndexCheckpointLedger(), clock = TestClock<Duration>()
+        for stream in ["A", "B"] { ledger.seed(stream: stream, checkpoint: nil) }
+        let published = OSAllocatedUnfairLock(initialState: [String: [UInt64]]())
+        let origin = clock.now
+        let retryStarts = OSAllocatedUnfairLock<[Duration]>(initialState: [])
+        let aPublications = OSAllocatedUnfairLock<[Duration]>(initialState: [])
+        let terminal = OSAllocatedUnfairLock<IndexNavigationCoverage?>(initialState: nil)
+        func scheduler(_ reader: IndexCoordinator) -> IndexScheduler {
+            IndexScheduler(coordinator: reader, scope: .proseOnly, progress: { update in
+                if update.phase == .complete { terminal.withLock { $0 = update.navigationCoverage } }
+            }, retryDelay: .seconds(delay), clock: clock, checkpointLedger: ledger, didCompleteCheckpoints: { marks in
+                if marks["A"] != nil {
+                    let elapsed = origin.duration(to: clock.now)
+                    aPublications.withLock { $0.append(elapsed) }
+                }
+                published.withLock { all in
+                    for (stream, mark) in marks { all[stream, default: []].append(mark.value) }
+                }
+            })
+        }
+        let first = scheduler(coordinator)
+        let paths: Set<String> = [sibling.path, other.path]
+        let receipt = ledger.reserve(watermarks: ["A": 17, "B": 29], streamRoots: ["A": [outer.path], "B": [other.path]],
+            hasIndexWork: true, reconciliationPaths: paths)
+        await first.request(reconciliationPaths: paths, checkpointReservations: [receipt], navigationWork: [])
+        await first.waitUntilIdle()
+        XCTAssertEqual(published.withLock { $0 }, ["B": [29]])
+        let retained = try await db.search(query: "searchable")
+        XCTAssertEqual(Set(retained.results.map(\.sourcePath)), [local.path, linked.path, present.path, rollout.path])
+        XCTAssertEqual(retained.results.first { $0.sourcePath == linked.path }?.id, linkedID)
+        let health = try await db.sourceHealth()
+        XCTAssertNotNil(health.first { $0.rootPath == child.path }?.error)
+        XCTAssertNil(health.first { $0.rootPath == outer.path }?.error)
+        XCTAssertFalse(try XCTUnwrap(terminal.withLock { $0 }).covers(bookmark))
+        let owner = try XCTUnwrap(source.roots.first { $0.url.path == outer.path })
+        let pending = try await db.registerRootForDiscovery(owner)
+        XCTAssertNotNil(pending.reconciliationToken)
+        await first.stop()
+
+        let extra = line(8).replacingOccurrences(of: "\"session\"", with: "\"fixture-0\"")
+        try appendFixture(extra, to: local)
+        await coordinator.refresh(paths: [local.path], scope: .proseOnly)
+        let state = try await db.sourceState(agent: .claudeCode, path: local.path)
+        XCTAssertEqual(state?.scannedBytes, Int64(try Data(contentsOf: local).count))
+        let before = try await db.registerRootForDiscovery(owner)
+        XCTAssertEqual(before.reconciliationToken, pending.reconciliationToken)
+        let interrupted = await Task {
+            await coordinator.reconcile(paths: [outer.path], scope: .proseOnly, activity: .subtreeRecovery) { update in
+                if update.phase == .reconciling { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+        }.value
+        XCTAssertEqual(interrupted.phase, .cancelled)
+        let reopened = try IndexDatabase(url: url)
+        let work = try await reopened.unresolvedRecoveryWork()
+        XCTAssertTrue(work.reconciliationPaths.contains(outer.path))
+        let saved = try await reopened.resolveNavigationReference(bookmark)
+        XCTAssertEqual(saved?.anchorMessageID, anchor.id)
+        let cold = IndexCoordinator(database: reopened, sources: sources)
+        let last = scheduler(cold)
+        addTeardownBlock { if !(await last.stoppingForTesting) { await last.stop() } }
+        await last.setScheduledRetryWorkerStartForTesting {
+            let elapsed = origin.duration(to: clock.now)
+            retryStarts.withLock { $0.append(elapsed) }
+        }
+        // Force one ordinary retry after reopening. With no further watcher
+        // events, only the selected deadline can drive the final cleanup.
+        // Failing the entire walk would also arm the independent five-second
+        // nested probe. Leave the child's visit intact and fail its sibling.
+        let failure = DiscoveryFailure(agent: source.agent, root: outer, path: sibling.path,
+            message: "Interrupted sibling enumeration", requestedScopePath: outer.path)
+        source.fault.withLock { $0 = .additionalFailure(failure) }
+        await last.request(reconciliationPaths: work.reconciliationPaths)
+        await last.waitUntilIdle()
+        source.fault.withLock { $0 = .none }
+        let scheduled = await last.armedRetryDelayForTesting
+        XCTAssertEqual(scheduled, .seconds(delay))
+        let blocked = try await reopened.unresolvedRecoveryWork()
+        XCTAssertTrue(blocked.reconciliationPaths.contains(outer.path))
+        let deadline = origin.duration(to: clock.now) + .seconds(delay)
+        await clock.advance(by: .seconds(delay - 1))
+        await last.waitUntilIdle()
+        let due = await last.retryDueForTesting
+        XCTAssertFalse(due)
+        XCTAssertTrue(retryStarts.withLock { $0.isEmpty })
+        XCTAssertTrue(aPublications.withLock { $0.isEmpty })
+        XCTAssertEqual(published.withLock { $0 }, ["B": [29]])
+        let early = try await reopened.unresolvedRecoveryWork()
+        XCTAssertTrue(early.reconciliationPaths.contains(outer.path))
+        // Cross the deadline even if the timer task registers its sleep at equality.
+        await clock.advance(by: .seconds(1) + .nanoseconds(1))
+        try await waitForCondition { published.withLock { $0["A"] != nil } }
+        await last.waitUntilIdle()
+        let starts = retryStarts.withLock { $0 }
+        let publications = aPublications.withLock { $0 }
+        XCTAssertEqual(starts.count, 1)
+        XCTAssertEqual(publications.count, 1)
+        let start = try XCTUnwrap(starts.first)
+        let publication = try XCTUnwrap(publications.first)
+        XCTAssertGreaterThanOrEqual(start, deadline)
+        XCTAssertLessThanOrEqual(start, publication)
+        XCTAssertLessThanOrEqual(publication, deadline + .nanoseconds(1))
+        await last.stop()
+        XCTAssertEqual(published.withLock { $0 }, ["B": [29], "A": [17]])
+        let remaining = try await reopened.unresolvedRecoveryWork()
+        XCTAssertTrue(remaining.reconciliationPaths.isEmpty)
+        let resolved = try await reopened.resolveNavigationReference(bookmark)
+        XCTAssertEqual(resolved?.anchorMessageID, anchor.id)
+        XCTAssertTrue(try XCTUnwrap(terminal.withLock { $0 }).covers(bookmark))
+        let settled = try await reopened.search(query: "searchable")
+        XCTAssertEqual(settled.results.count, 5)
+        XCTAssertEqual(settled.results.first { $0.sourcePath == linked.path }?.id, linkedID)
+        let difference = try await cleanIndexDifference(reopened, coordinator: cold, sources: sources, in: folder)
+        XCTAssertNil(difference, "Retry interval \(delay)")
+    }
+
+    private func appendFixture(_ text: String, to file: URL) throws {
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(text.utf8))
+    }
+
+    // SQLite IDs and checkpoint generations are local to a database. Compare
+    // stable identities, source offsets and the content reached via each locator.
+    private func cleanIndexDifference(_ db: IndexDatabase, coordinator: IndexCoordinator,
+                                      sources: [any SessionSource], in folder: URL) async throws -> String? {
+        func snapshot(_ database: IndexDatabase, _ reader: IndexCoordinator) async throws -> [String] {
+            var rows: [String] = []
+            for session in try await database.sessions() {
+                let reference = try XCTUnwrap(session.navigationReference)
+                let key = [session.agent.rawValue, reference.root, session.sourcePath, reference.externalSessionID]
+                let state = try await database.sourceState(agent: session.agent, path: session.sourcePath)
+                let source = try XCTUnwrap(state)
+                rows.append((["session"] + key + [session.projectCanonicalKey, session.title, String(session.messageCount),
+                    String(source.scannedBytes), String(session.hadError)]).joined(separator: "|"))
+                for message in try await database.messages(sessionID: session.id) {
+                    let value = try await reader.hydrate(message)
+                    let identity = try XCTUnwrap(message.navigationIdentity)
+                    let content = [value.sections.prose, value.sections.toolInvocation, value.sections.toolOutput,
+                                   value.sections.reasoning, String(value.sections.hasNonTextContent)]
+                    let details = [identity.sourceKey, identity.externalID ?? "", String(message.timestampMilliseconds),
+                                   message.role.rawValue, message.prefix, String(value.hasError)]
+                    rows.append((["message"] + key + details + content).joined(separator: "|"))
+                }
+            }
+            let search = try await database.search(query: "searchable")
+            for hit in search.results {
+                let ref = try XCTUnwrap(hit.navigationReference)
+                rows.append(["hit", ref.agent, ref.root, ref.path, ref.externalSessionID,
+                             ref.anchorExternalID ?? "", ref.anchorSourceKey ?? ""].joined(separator: "|"))
+            }
+            for day in try await database.usage(fromDay: nil, throughDay: nil, includeSidechains: true) {
+                let usage = [day.inputTokens, day.outputTokens, day.cacheReadTokens, day.cacheWriteTokens, day.reasoningTokens]
+                rows.append(["usage", day.day, day.projectName, day.model, String(day.isSidechain),
+                             usage.map { String($0) }.joined(separator: ",")].joined(separator: "|"))
+            }
+            return rows.sorted()
+        }
+        let clean = try IndexDatabase(url: folder.appendingPathComponent("clean.sqlite"))
+        let reader = IndexCoordinator(database: clean, sources: sources)
+        let indexed = await reader.indexAllResult(scope: .proseOnly)
+        guard indexed.phase == .complete, indexed.failedFiles == 0 else { return "clean scan" }
+        let actual = try await snapshot(db, coordinator)
+        let expected = try await snapshot(clean, reader)
+        guard !expected.isEmpty else { return "empty clean index" }
+        for kind in ["session", "message", "hit", "usage"] {
+            let prefix = kind + "|"
+            if actual.filter({ $0.hasPrefix(prefix) }) != expected.filter({ $0.hasPrefix(prefix) }) {
+                return "clean index mismatch in \(kind)"
+            }
+        }
+        return nil
+    }
+
+    private enum RecoveryEvent: String, CaseIterable { case append, disappear, restore, reopen, refresh }
+
+    func testSeededRecoverySequencesKeepStableIdentitiesAndSettle() async throws {
+        // Enumerate subsequences by length on failure. Keep the same order
+        // and replay on a fresh filesystem and database each time.
+        for seed: UInt64 in [17, 29, 73, 101] {
+            var state = seed
+            let events = (0..<6).map { _ -> RecoveryEvent in
+                state = state &* 6364136223846793005 &+ 1
+                return RecoveryEvent.allCases[Int((state >> 32) % UInt64(RecoveryEvent.allCases.count))]
+            }
+            print("RECOVERY_SEED \(seed) \(events.map(\.rawValue))")
+            if let failure = try await replayRecovery(events) {
+                for length in 0...events.count {
+                    for mask in 0..<(1 << events.count) where mask.nonzeroBitCount == length {
+                        let sample = events.indices.compactMap { mask & (1 << $0) == 0 ? nil : events[$0] }
+                        if try await replayRecovery(sample) == failure {
+                            XCTFail("Seed \(seed) reproduced \(failure) with \(sample.map(\.rawValue))")
+                            return
+                        }
+                    }
+                }
+                XCTFail("Seed \(seed) failed once with \(failure) in \(events.map(\.rawValue))")
+                return
+            }
+        }
+    }
+
+    private func replayRecovery(_ events: [RecoveryEvent]) async throws -> String? {
+        let folder = try directory(), parent = folder.appendingPathComponent("parent")
+        let child = parent.appendingPathComponent("child"), parked = folder.appendingPathComponent("parked")
+        try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+        let file = child.appendingPathComponent("session.jsonl")
+        let first = #"{"type":"assistant","uuid":"initial","sessionId":"session","cwd":"/tmp/TraceExample","timestamp":1700000000000,"message":{"id":"response","model":"claude-sonnet-5","content":"searchable initial","usage":{"input_tokens":13,"output_tokens":7}}}"#
+        try Data((first + "\n").utf8).write(to: file)
+        let link = child.appendingPathComponent("target.jsonl"), target = folder.appendingPathComponent("linked.txt")
+        try Data(line(42).replacingOccurrences(of: "\"session\"", with: "\"linked\"").utf8).write(to: target)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let url = folder.appendingPathComponent("index.sqlite")
+        let sources = [ClaudeCodeSource(roots: [parent, child])]
+        var db = try IndexDatabase(url: url)
+        var reader = IndexCoordinator(database: db, sources: sources)
+        await reader.indexAll(scope: .proseOnly)
+        let original = try await db.search(query: "searchable")
+        guard original.results.count == 2 else { return "initial content" }
+        let ids = Set(original.results.map(\.id))
+        var online = true, count = 2
+        for (index, event) in events.enumerated() {
+            switch event {
+            case .disappear where online:
+                try FileManager.default.moveItem(at: child, to: parked)
+                online = false
+            case .restore where !online:
+                try FileManager.default.moveItem(at: parked, to: child)
+                online = true
+            case .append where online:
+                try appendFixture(line(100 + index), to: file)
+                count += 1
+            case .reopen:
+                db = try IndexDatabase(url: url)
+                reader = IndexCoordinator(database: db, sources: sources)
+            default: break
+            }
+            let scan = await reader.indexAllResult(scope: .proseOnly)
+            guard scan.phase == .complete else { return "pass completion" }
+            let hits = try await db.search(query: "searchable")
+            guard hits.results.count == count, ids.isSubset(of: Set(hits.results.map(\.id))) else { return "identity or count" }
+            let work = try await db.unresolvedRecoveryWork()
+            if work.reconciliationPaths.contains(parent.path) == online { return "parent obligation" }
+            if !FileManager.default.fileExists(atPath: target.path) { return "provider file" }
+        }
+        if !online { try FileManager.default.moveItem(at: parked, to: child) }
+        let settled = await reader.indexAllResult(scope: .proseOnly)
+        let remaining = try await db.unresolvedRecoveryWork()
+        guard settled.failedFiles == 0, remaining.reconciliationPaths.isEmpty else { return "recovery" }
+        let usage = try await db.usage(fromDay: nil, throughDay: nil, includeSidechains: true)
+        guard usage.map(\.inputTokens).reduce(0, +) == 13 else { return "usage" }
+        return try await cleanIndexDifference(db, coordinator: reader, sources: sources, in: folder)
+    }
+
     func testCleanupBoundariesPreserveRecoveryAndNavigationAcrossReopen() async throws {
         enum Stop: CaseIterable { case before, during, beforeCompletion, superseded }
         for stop in Stop.allCases {
@@ -17153,8 +17455,10 @@ private final class ProvenanceRaceSource: SessionSource, NestedRootTrackingSourc
         case let .providedFailure(failure):
             return .init(files: result.files, failures: [failure])
         case let .additionalFailure(failure):
-            // Keep real discovery failures, such as a missing root, beside the provided one.
-            return .init(files: result.files, failures: result.failures + [failure])
+            // Preserve real failures, preflight evidence and nested visits.
+            var augmented = result
+            augmented.failures.append(failure)
+            return augmented
         case let .declared(files):
             return .init(files: files)
         case let .result(replacement):
