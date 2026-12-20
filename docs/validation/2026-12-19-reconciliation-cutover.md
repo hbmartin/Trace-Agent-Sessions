@@ -4,17 +4,24 @@ The [phase 4 comparison](2026-12-19-scan-reconciliation.md) evaluated both polic
 
 ## Review boundaries
 
-* **5a** at `da5df8f` changes the decision to remove a missing row for unambiguous file refreshes. A single ambiguous scope, shared target, overlapping root, link, recovery obligation or widened lookup keeps the entire pass on the original implementation. A focused test checks both routes.
+* **5a** in #177 changes the decision to remove a missing row for unambiguous file refreshes. A single ambiguous scope, shared target, overlapping root, link, recovery obligation or widened lookup keeps the entire pass on the original implementation. A focused test checks both routes.
 * **5b** extends the same decision to nested roots and links. This commit retires the route selector, duplicate policy and Debug comparison. Returning to 5a restores the old path for those cases. There is no schema migration.
 
 ## What can change
 
+* Before discovery the database records the SQLite writer connection and its data version. The version detects commits from another connection. When coordinators share one writer, overlapping discovery passes both lose permission to delete. A contested deletion keeps the row and requests a fresh root scan. This is conservative even when the other writer was working on an unrelated path. There is no open transaction across discovery or callbacks.
 * The writer checks the index generation, provider, registered root, row ID, exact path, device, inode, content generation and byte offset in the deletion transaction. A generation mismatch cancels the old pass. A row moved or updated after selection stays indexed and the root needs a fresh observation. Only successful deletes count. They still update search, membership and rollups through the existing transaction.
 * One reader serves a shared provider and target. A failed or incomplete read withholds navigation coverage at every verified link site, including aliases the selected reader did not use. A different provider retains its own reader.
 * The plan considers all failure observations and prior link membership before pruning history. A partial scan may add blockers. A whole-root view can replace them. Cleanup completion separately requires sufficient coverage and a matching pending token. A superseded token leaves the root pending and withholds coverage.
-* Explicit root removal, rebuilds, format changes, metadata, ingestion, scheduling and publication keep their previous paths.
+* If another writer already removed a candidate, cleanup checks both its ID and provider/path under a valid root. When both are absent there is no deletion to count or root scan to request. A mismatch that leaves either identity in use still requires recovery.
+* A rejected removal can persist a parent token just before cancellation or failure. The scheduler carries that parent into the retry of the interrupted request. The original delay and retry budget still apply. An unrelated narrow refresh cannot clear the token.
+* Explicit root removal, rebuilds, format changes, metadata and ingestion keep their previous paths.
 
 ## Verification
+
+The #177 review follow-up reproduced three failures before the fix. A refresh that paused after observing an absence lost a newer indexed result, a duplicate removal requested a root walk, and an interrupted leaf retry left the parent token pending. All eight focused tests passed after the fix, including both writer configurations, the serial deletion control, bookmark resolution, and same-session recovery without a watcher event.
+
+### Original cutover checks
 
 These checks used synthetic fixtures and disposable SQLite indexes on arm64 macOS with Xcode 27.3. Logs are local to `build/phase5/`. The focused and broader batches overlap.
 
