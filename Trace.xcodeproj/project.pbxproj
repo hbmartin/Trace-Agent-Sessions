@@ -19,9 +19,12 @@
 		1D965EF68C1C17289E545565 /* TracePerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02A9764F959F37F58FA2A43 /* TracePerformanceTests.swift */; };
 		22B2D780973FC46EB8E62E64 /* IndexingRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1872877A13B62D78BB3AB3F6 /* IndexingRegressionTests.swift */; };
 		2497C0F4E1D96CE7A439B915 /* ClaudeCodeSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B66D9553398A2F8F9EFC838 /* ClaudeCodeSource.swift */; };
+		24D97B9A4439156FBBDA96EE /* IndexingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 438E3D2615D1DB41E0B85CD5 /* IndexingService.swift */; };
+		26EE2CC1A2739E4DD0F7E102 /* IndexingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 438E3D2615D1DB41E0B85CD5 /* IndexingService.swift */; };
 		270ECAD0ACCD2F7FA2CDC433 /* TraceCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F763FD1CC357584A864B27A3 /* TraceCore.framework */; };
 		29D2CF01D186E781E10E8FE4 /* CodexMetadataWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A7C67334BF5034D5451C16 /* CodexMetadataWatcher.swift */; };
 		2C34136414E1C856B97A3652 /* SessionMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 229724F1ECAA29496B3E06EE /* SessionMetadata.swift */; };
+		2CB14005DFE999476E540B33 /* SourceRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15EE18207758B06B23856601 /* SourceRouting.swift */; };
 		2D848C1B08F08137AEDAA86B /* HotkeyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88B40F01667E66C1CE0D5275 /* HotkeyController.swift */; };
 		2DF4711DB42704E2F2CE2D9D /* rollout-fixture.jsonl in Resources */ = {isa = PBXBuildFile; fileRef = 5C2D6CE86FA6FC4FB5F7DC5B /* rollout-fixture.jsonl */; };
 		2E602D898697C4AC56BF63DA /* __Snapshots__ in Resources */ = {isa = PBXBuildFile; fileRef = 57E20657DBD5FDD15DED6576 /* __Snapshots__ */; };
@@ -276,6 +279,7 @@
 		013780A1BA1BFB64087FA374 /* session-fixture.jsonl */ = {isa = PBXFileReference; path = "session-fixture.jsonl"; sourceTree = "<group>"; };
 		0C6430785963F888B6AD12AD /* SessionSearchModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionSearchModel.swift; sourceTree = "<group>"; };
 		1365B1C70DABA98C161304B6 /* TraceSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceSnapshotTests.swift; sourceTree = "<group>"; };
+		15EE18207758B06B23856601 /* SourceRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceRouting.swift; sourceTree = "<group>"; };
 		169CBE04FDE93C4ACDB06B8B /* TracePerformanceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TracePerformanceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1872877A13B62D78BB3AB3F6 /* IndexingRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndexingRegressionTests.swift; sourceTree = "<group>"; };
 		20CD15A2E48FB03ACAE4F643 /* FSEventsWatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FSEventsWatcherTests.swift; sourceTree = "<group>"; };
@@ -290,6 +294,7 @@
 		3BBB4282ABF0B9307A7EF6AA /* SidebarRevealProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarRevealProgress.swift; sourceTree = "<group>"; };
 		3C65768F1CFB7EA7215AC68F /* CodexRefreshBenchmark */ = {isa = PBXFileReference; includeInIndex = 0; path = CodexRefreshBenchmark; sourceTree = BUILT_PRODUCTS_DIR; };
 		40D304B0178CF2311F8B051E /* CostsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CostsView.swift; sourceTree = "<group>"; };
+		438E3D2615D1DB41E0B85CD5 /* IndexingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndexingService.swift; sourceTree = "<group>"; };
 		508D531A224A2E5F86921202 /* SidebarRevealProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarRevealProgressTests.swift; sourceTree = "<group>"; };
 		51457FB547A5373BB7D38D8D /* TraceAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TraceAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		51706FFDCA9A0DCB076F4CFA /* SearchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchViews.swift; sourceTree = "<group>"; };
@@ -658,6 +663,7 @@
 				7DD40CCF48B9AAAD65FA7170 /* Components.swift */,
 				40D304B0178CF2311F8B051E /* CostsView.swift */,
 				88B40F01667E66C1CE0D5275 /* HotkeyController.swift */,
+				438E3D2615D1DB41E0B85CD5 /* IndexingService.swift */,
 				F05B6EA410FA9F0A964F81FA /* MainView.swift */,
 				292C891DC2C4684794440700 /* NativeScrollView.swift */,
 				6CEFE8D2D240E43E5EED79BC /* NavigationState.swift */,
@@ -683,6 +689,7 @@
 				ECB72926B52408B5AAB8B6FD /* RecoveryPolicy.swift */,
 				5C406649EF9389898A569B57 /* ScanReconciliation.swift */,
 				229724F1ECAA29496B3E06EE /* SessionMetadata.swift */,
+				15EE18207758B06B23856601 /* SourceRouting.swift */,
 			);
 			path = Indexing;
 			sourceTree = "<group>";
@@ -1164,6 +1171,7 @@
 				2C34136414E1C856B97A3652 /* SessionMetadata.swift in Sources */,
 				86C34898D759E2A93689BA86 /* SessionSource.swift in Sources */,
 				E06445DDBAAAC360007DCBCE /* SidebarRevealProgress.swift in Sources */,
+				2CB14005DFE999476E540B33 /* SourceRouting.swift in Sources */,
 				CD8FD943230A3B0762DF054D /* TracePerformance.swift in Sources */,
 				E28CC1CD1AA43661CE5FDEDB /* TraceTestHooks.swift in Sources */,
 				9C58E47138B7E1C362B723CD /* TranscriptMarkdown.swift in Sources */,
@@ -1187,6 +1195,7 @@
 				6E4225128671D762CEB40AFE /* Components.swift in Sources */,
 				CCAA206F2B4313BB5CFDF706 /* CostsView.swift in Sources */,
 				DCA8B57C2452EA01447661F8 /* HotkeyController.swift in Sources */,
+				26EE2CC1A2739E4DD0F7E102 /* IndexingService.swift in Sources */,
 				62013E0BC39762E82670129A /* MainView.swift in Sources */,
 				B1642B3CC22086D802DA1768 /* NativeScrollView.swift in Sources */,
 				70B4EF4C0FB483F676409D6D /* NavigationState.swift in Sources */,
@@ -1220,6 +1229,7 @@
 				791276313D717792604088A1 /* Components.swift in Sources */,
 				15E5DABD5D8CD645D4AE6D58 /* CostsView.swift in Sources */,
 				2D848C1B08F08137AEDAA86B /* HotkeyController.swift in Sources */,
+				24D97B9A4439156FBBDA96EE /* IndexingService.swift in Sources */,
 				11046E00F32F744000340DA0 /* MainView.swift in Sources */,
 				84DDF5CFB2BE342F2701162F /* NativeScrollView.swift in Sources */,
 				6DA5C2351BC750C93F32FD92 /* NavigationState.swift in Sources */,
