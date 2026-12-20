@@ -1175,6 +1175,9 @@ public actor IndexScheduler {
     private var preservingDeferredScope = false
     private var pendingUsesCommittedScope = false
     #if DEBUG
+    // Count admission, even if the operation has not started or is cancelled.
+    private(set) var nestedProbeAdmissionsForTesting = 0
+    var retryDueForTesting: Bool { readyRetryIndex != nil || hasRunnableNestedRetry }
     private(set) var nestedAvailabilityProbeCountForTesting = 0
     private(set) var armedRetryDelayForTesting: Duration?
     private var scheduledRetryWorkerStartForTesting: (@Sendable () async -> Void)?
@@ -1771,6 +1774,9 @@ public actor IndexScheduler {
                     content: executionResult.generation, scope: executionResult.scope ?? batch.scope, activity: batch.activity))
             } else {
                 checkpointLedger.finishExecution(coverage)
+                // A cancelled leaf can already have persisted a parent token.
+                // Carry that debt through retry or configuration replacement.
+                batch.reconciliationPaths.formUnion(executionResult.staleCleanupPaths)
             }
             if batch.generation == configurationGeneration { checkpointLedger.releaseReset(installationID) }
             guard !stopping else { return }
@@ -2417,6 +2423,9 @@ public actor IndexScheduler {
         deferredNestedRetries[ancestor]?.schedule.state = .probing(id)
         deferredNestedRetries[ancestor]?.schedule.nextProbeAdmission = nil
         nestedProbes[id] = NestedProbe(operation: operation, reservedAt: clock.now)
+        #if DEBUG
+        nestedProbeAdmissionsForTesting += 1
+        #endif
         Self.nestedProbeQueue.addOperation(operation)
         return true
     }

@@ -4,7 +4,7 @@
 
 ## Results
 
-These are delays on the scheduler's virtual clock, in seconds. The burst is three events for another file under the returned owner. All 50 trials used a real directory, JSONL file, symlink, index and search query.
+These are checkpoint publication delays on the scheduler's virtual clock, rounded to milliseconds. The burst is three events for another file under the returned owner. All 50 trials used a real directory, JSONL file, symlink, index and search query.
 
 | Interval | Burst, current | Burst, direct only | Added wait | No event, either | Stalled probes with burst, either |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -16,14 +16,14 @@ These are delays on the scheduler's virtual clock, in seconds. The burst is thre
 
 A matching event 1 ms before the scheduled deadline saved 1 ms under the current policy for intervals above five seconds. At five seconds the cooldown applied to both. An event 1 ms after the deadline found the work already complete in every trial.
 
-Every return had one ancestor walk, one matching search result, one publication of checkpoint 42 and zero outstanding retries for the target after recovery. With free capacity the scheduler checked the owner once. With both slots occupied it verified the ancestor at the deadline without a separate target probe. Before the armed deadline the test checked for an empty search result and a held checkpoint. It verified the final path after recovery. Search and publication were observed at the same virtual instant. Their wall-clock order within a scan was not measured.
+Every return had one ancestor walk, one matching search result, one publication of checkpoint 42 and zero outstanding retries for the target after recovery. With free capacity the scheduler checked the owner once. With both slots occupied it verified the ancestor at the deadline without a separate target probe. Before the armed deadline the test checked for an empty search result and a held checkpoint. It verified the final path after recovery. The callback captured the virtual instant of publication. The search ran after the scan settled.
 
 In the [13 link scenarios](links.csv), seven target deadlines moved from five seconds to ten. These cover an absent owner, an absent default, a non-directory ancestor, an unmounted alias, a stale nested owner, a case-sensitive owner and a firmlink. The other six already waited ten seconds. All 26 runs finished with one search hit and one checkpoint publication. Two details matter.
 
 * The event named the returned transcript itself in `absentOwner`. Both variants made it searchable immediately, while the parent checkpoint waited for recovery. A slower probe need not delay an ordinary file refresh.
 * In `staleNestedOwner` the shared timer still woke at five seconds under the direct-only policy. The target ancestor was due at ten. Reading the shared clock alone understates the change.
 
-The [return measurements](returns.csv) include two wall-time samples from immediately before triggering recovery through observing publication, waiting for idle and querying the index. The medians for the current policy were 0.02040 s and 0.02840 s. The medians for the direct-only policy were 0.01976 s and 0.02853 s. These samples include scheduling and polling on a heavily loaded machine. They cannot establish an I/O cost or performance regression. The 55 seconds above is entirely scheduled waiting. It is specific to a return at the start of a 60-second interval with a five-second cooldown. It is not a bound on real-world recovery.
+The [return measurements](returns.csv) list both callback timestamps as elapsed seconds at nanosecond precision. Wall samples cover triggering recovery, publication, waiting for idle and querying the index. The medians for the current policy were 0.02516 s and 0.03723 s. The medians for the direct-only policy were 0.02302 s and 0.05057 s. These samples include scheduling and polling on a heavily loaded machine. They cannot establish an I/O cost or performance regression. The 55 seconds above is entirely scheduled waiting. It is specific to a return at the start of a 60-second interval with a five-second cooldown. It is not a bound on real-world recovery.
 
 ## Reference
 
@@ -51,9 +51,11 @@ Run these selectors in the Trace scheme under `TraceCoreTests/IndexingRegression
 * `testDescendantLinkBackoffRequiresCurrentConfiguredRootAbsence` and `testDirectAbsenceOnlyDescendantLinkBackoff`
 * `testNestedReturnAtFiveSeconds`, `testNestedReturnAtTenSeconds`, `testNestedReturnAtTwentySeconds`, `testNestedReturnAtFortySeconds` and `testNestedReturnAtSixtySeconds`
 
-The link tests emit `RETRY_LINK` rows and the interval tests emit `RETRY_RETURN` rows. The first wall sample uses the seven test methods and fixture helpers in a standalone XCTest bundle linked to Debug TraceCore. That run used the default test clock settings. The second uses the final Xcode-built TraceCoreTests bundle via `xcrun xctest` with `TASK_MEGA_YIELD_COUNT=0` to avoid waiting for background yields under high load. This setting affects how the test executor yields between steps. The scheduler deadlines and assertions are identical. For each run, the paired comparison checks 26 unique link rows and 50 unique return rows. The virtual times, checks, walks, hit counts and pending-work results must agree across runs.
+The link tests emit `RETRY_LINK` rows and the interval tests emit `RETRY_RETURN` rows. Both runs use the Xcode-built Debug TraceCoreTests bundle via `xcrun xctest`. Run one uses `TASK_MEGA_YIELD_COUNT=0` and run two uses `TASK_MEGA_YIELD_COUNT=1`. Each run verifies 26 unique link rows and 50 unique return rows. The link results, checks, walks, hit counts and pending-work results must agree across runs.
 
-The test asserts the exact armed deadline. During setup only, it asks the scheduler to process work already due at the current instant, keeping each subsequent interval exact. During measurement the clock crosses the deadline by one nanosecond because TestClock accepts a new sleep at equality. The reported delay excludes that tick. No extra request starts the measured recovery. An event arriving early enough to cause an immediate probe needs no extra tick.
+The fixture holds occupied probe slots until explicit release, including teardown on failure. At one millisecond before each deadline it drains active work and checks for due retries, probe admissions, owner checks, ancestor walks and publication. It checks again after an event that should leave the deadline unchanged. Counting admission before enqueueing a probe covers delayed operation starts.
+
+The test asserts the exact armed deadline. During setup it asks the scheduler to process work already due. During measurement the clock crosses the deadline by one nanosecond because TestClock accepts a new sleep at equality. The callback must run at the deadline or within that tick. The CSV retains the observed tick. Immediate recovery after a matching event must publish at the event instant. No extra request starts the measured recovery.
 
 ## Verification history
 
