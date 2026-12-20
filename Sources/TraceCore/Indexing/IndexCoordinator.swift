@@ -909,7 +909,7 @@ public actor IndexCoordinator {
 
     #if DEBUG
     enum CleanupBoundary: Sendable {
-        case beforeRemoval(IndexedSourcePath), afterRemoval, beforeTokenCompletion
+        case beforeRemoval(IndexedSourcePath), afterRemoval, staleRemoval, beforeTokenCompletion
     }
     private var cleanupProbe: (@Sendable (CleanupBoundary) async throws -> Void)?
     func observeCleanupForTesting(_ probe: (@Sendable (CleanupBoundary) async throws -> Void)?) {
@@ -970,6 +970,7 @@ public actor IndexCoordinator {
         // A whole-root view can replace old blockers before cleanup can finish.
         let wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath>
         let completedRootReconciliations: Set<TraceFileIO.CanonicalPath>
+        let staleCleanupPaths: Set<String>
     }
 
     /// Scheduler execution shares one permit and one reset-commit observer for
@@ -1019,6 +1020,7 @@ public actor IndexCoordinator {
         var nestedBlockersWithAvailabilityFailures: Set<TraceFileIO.CanonicalPath> = []
         var wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath> = []
         var completedRootReconciliations: Set<TraceFileIO.CanonicalPath> = []
+        var staleCleanupPaths: Set<String> = []
         var status = IndexProgress(phase: .discovering)
         status.checkpointContentGeneration = database.contentGeneration
         status.activity = activity
@@ -1105,6 +1107,7 @@ public actor IndexCoordinator {
                 )
             }
             var rootIDs: [String: Int64] = [:]
+            try await database.beginDiscovery(status.passID)
             var existingReconciliationTokens: [Int64: String] = [:]
             var rootsByID: [String: SourceRoot] = [:]
             var sourcesByRootID: [String: any SessionSource] = [:]
@@ -2062,7 +2065,7 @@ public actor IndexCoordinator {
                     let plan = ordinaryPass ? attempt.ordinaryPlan : nil
                     // Processing can move a row between roots. Read candidates
                     // once, after ingestion and before the guarded write.
-                    for stored in try await database.paths(agent: attempt.request.agent, rootID: rootID,
+                    candidates: for stored in try await database.paths(agent: attempt.request.agent, rootID: rootID,
                         capturedScopes: coversWholeRoot ? nil : attempt.request.scopes.map(\.scanPath)) {
                         try Task.checkCancellation()
                         let isLive = live?.contains(storedPath: stored.path) == true
@@ -2080,9 +2083,16 @@ public actor IndexCoordinator {
                         try Task.checkCancellation()
                         #endif
                         if let plan {
-                            guard try await database.removeMissingSource(stored, for: plan.request) else {
+                            switch try await database.removeMissingSource(stored, for: plan.request) {
+                            case .removed: break
+                            case .alreadyAbsent: continue
+                            case .stale:
                                 staleRoots.insert(attempt.root.id)
-                                break
+                                staleCleanupPaths.insert(plan.request.context.scanPath.path)
+                                #if DEBUG
+                                try await cleanupProbe?(.staleRemoval)
+                                #endif
+                                break candidates
                             }
                         } else {
                             try await database.deleteSource(id: stored.id)
@@ -2222,6 +2232,7 @@ public actor IndexCoordinator {
             status.phase = .failed
             status.error = safeIndexDescription(error, operation: "Index pass", fallback: "Could not update the index. Try again.")
         }
+        await database.endDiscovery(status.passID)
         status.indexChanged = await mutations.hasChanges()
         status.mutationRevision = await mutations.version()
         let counts = try? await database.unresolvedSourceFailureCounts()
@@ -2246,7 +2257,8 @@ public actor IndexCoordinator {
             nestedReconciliationBlockers: nestedReconciliationBlockers,
             nestedBlockersWithAvailabilityFailures: nestedBlockersWithAvailabilityFailures,
             wholeRootBlockerViews: wholeRootBlockerViews,
-            completedRootReconciliations: completedRootReconciliations)
+            completedRootReconciliations: completedRootReconciliations,
+            staleCleanupPaths: staleCleanupPaths)
     }
 
     private func safeIndexDescription(_ error: Error, operation: String, fallback: String) -> String {

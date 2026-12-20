@@ -1908,6 +1908,9 @@ public actor IndexScheduler {
             }
             if result.phase != .complete {
                 checkpointLedger.finishExecution(committedCoverage ?? checkpointCoverage)
+                // A cancelled leaf can already have persisted a parent token.
+                // Carry that debt through retry or configuration replacement.
+                batch.reconciliationPaths.formUnion(executionResult.staleCleanupPaths)
             }
             if batch.generation == configurationGeneration { checkpointLedger.releaseReset(installationID) }
             guard !stopping else { return }
