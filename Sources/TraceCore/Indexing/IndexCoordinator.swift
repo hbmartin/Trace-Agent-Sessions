@@ -807,7 +807,7 @@ public actor IndexCoordinator {
 
     #if DEBUG
     enum CleanupBoundary: Sendable {
-        case beforeRemoval(IndexedSourcePath), afterRemoval, beforeTokenCompletion
+        case beforeRemoval(IndexedSourcePath), afterRemoval, staleRemoval, beforeTokenCompletion
     }
     private var cleanupProbe: (@Sendable (CleanupBoundary) async throws -> Void)?
     func observeCleanupForTesting(_ probe: (@Sendable (CleanupBoundary) async throws -> Void)?) {
@@ -868,6 +868,7 @@ public actor IndexCoordinator {
         // A whole-root view can replace old blockers before cleanup can finish.
         let wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath>
         let completedRootReconciliations: Set<TraceFileIO.CanonicalPath>
+        let staleCleanupPaths: Set<String>
     }
 
     /// Scheduler execution shares one permit and one reset-commit observer for
@@ -917,6 +918,8 @@ public actor IndexCoordinator {
         var nestedBlockersWithAvailabilityFailures: Set<TraceFileIO.CanonicalPath> = []
         var wholeRootBlockerViews: Set<TraceFileIO.CanonicalPath> = []
         var completedRootReconciliations: Set<TraceFileIO.CanonicalPath> = []
+        // Persisted parent debt survives interruption before normal completion.
+        var staleRoots: [String: TraceFileIO.CanonicalPath] = [:]
         var status = IndexProgress(phase: .discovering)
         status.checkpointContentGeneration = database.contentGeneration
         status.activity = activity
@@ -1003,6 +1006,7 @@ public actor IndexCoordinator {
                 )
             }
             var rootIDs: [String: Int64] = [:]
+            try await database.beginDiscovery(status.passID)
             var existingReconciliationTokens: [Int64: String] = [:]
             var rootsByID: [String: SourceRoot] = [:]
             var sourcesByRootID: [String: any SessionSource] = [:]
@@ -1830,7 +1834,6 @@ public actor IndexCoordinator {
                 await progress(status)
             }
             try Task.checkCancellation()
-            var staleRoots: Set<String> = []
             if !plans.isEmpty {
                 if fullScan || !reconciliationPaths.isEmpty {
                     status.phase = .reconciling
@@ -1848,7 +1851,7 @@ public actor IndexCoordinator {
                     let live = liveByAgent[request.agent]
                     // A read may have reassigned ownership. Query only after
                     // ingestion, and validate each candidate again in the writer.
-                    for stored in try await database.paths(agent: request.agent, rootID: rootID,
+                    candidates: for stored in try await database.paths(agent: request.agent, rootID: rootID,
                         capturedScopes: plan.wholeRoot ? nil : request.scopes.map(\.scanPath)) {
                         try Task.checkCancellation()
                         #if DEBUG
@@ -1859,9 +1862,15 @@ public actor IndexCoordinator {
                         try await cleanupProbe?(.beforeRemoval(stored))
                         try Task.checkCancellation()
                         #endif
-                        guard try await database.removeMissingSource(stored, for: request) else {
-                            staleRoots.insert(request.root.id)
-                            break
+                        switch try await database.removeMissingSource(stored, for: request) {
+                        case .removed: break
+                        case .alreadyAbsent: continue
+                        case .stale:
+                            staleRoots[request.root.id] = request.context.scanPath
+                            #if DEBUG
+                            try await cleanupProbe?(.staleRemoval)
+                            #endif
+                            break candidates
                         }
                         commits.deletedSources += 1
                         await mutations.markChanged()
@@ -1870,7 +1879,7 @@ public actor IndexCoordinator {
                         try await cleanupProbe?(.afterRemoval)
                         #endif
                     }
-                    guard !staleRoots.contains(request.root.id), plan.canFinish else { continue }
+                    guard staleRoots[request.root.id] == nil, plan.canFinish else { continue }
                     if let token = existingReconciliationTokens[rootID] { completedReconciliation[rootID] = token }
                     completedRootIDs.insert(request.root.id)
                 }
@@ -1882,13 +1891,12 @@ public actor IndexCoordinator {
                 if let generation = status.checkpointContentGeneration {
                     let rejected = try await database.completeRootReconciliation(completedReconciliation, generation: generation)
                     for id in rejected {
-                        guard let owner = plansByRootID[id]?.request.root.id else { continue }
-                        completedRootIDs.remove(owner)
-                        staleRoots.insert(owner)
+                        guard let request = plansByRootID[id]?.request else { continue }
+                        completedRootIDs.remove(request.root.id)
+                        staleRoots[request.root.id] = request.context.scanPath
                     }
                 }
-                for id in staleRoots {
-                    guard let path = mappingContexts[id]?.scanPath else { continue }
+                for path in staleRoots.values {
                     wholeRootBlockerViews.remove(path)
                     status.failedReconciliationPaths.insert(path.path)
                     retryFailuresByRoot[path, default: .init()].reconciliationPaths.insert(path.path)
@@ -1963,7 +1971,7 @@ public actor IndexCoordinator {
             try Task.checkCancellation()
             let regions = rootsByID.values.compactMap { root -> IndexNavigationCoverage.Region? in
                 guard let context = mappingContexts[root.id] else { return nil }
-                if staleRoots.contains(root.id) {
+                if staleRoots[root.id] != nil {
                     let scope = root.rootScope(in: context).relativeScope
                     return .init(root: root, context: context, facts: [scope: .init(order: 0, covered: false)])
                 }
@@ -2005,6 +2013,7 @@ public actor IndexCoordinator {
             status.phase = .failed
             status.error = safeIndexDescription(error, operation: "Index pass", fallback: "Could not update the index. Try again.")
         }
+        await database.endDiscovery(status.passID)
         status.indexChanged = await mutations.hasChanges()
         status.mutationRevision = await mutations.version()
         let counts = try? await database.unresolvedSourceFailureCounts()
@@ -2034,7 +2043,8 @@ public actor IndexCoordinator {
             nestedReconciliationBlockers: nestedReconciliationBlockers,
             nestedBlockersWithAvailabilityFailures: nestedBlockersWithAvailabilityFailures,
             wholeRootBlockerViews: wholeRootBlockerViews,
-            completedRootReconciliations: completedRootReconciliations)
+            completedRootReconciliations: completedRootReconciliations,
+            staleCleanupPaths: Set(staleRoots.values.map(\.path)))
     }
 
     private func safeIndexDescription(_ error: Error, operation: String, fallback: String) -> String {
