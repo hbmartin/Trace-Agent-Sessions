@@ -6698,6 +6698,35 @@ final class IndexingRegressionTests: XCTestCase {
         await scheduler.stop()
     }
 
+    func testNavigationIsPaidBeforeTerminalProgressAndOrdinaryCompletionRunsOnce() async throws {
+        let root = try directory(), file = root.appendingPathComponent("session.jsonl")
+        try Data(line(1).utf8).write(to: file)
+        let db = try IndexDatabase(url: root.appendingPathComponent("index.sqlite"))
+        let coordinator = IndexCoordinator(database: db, sources: [ClaudeCodeSource(roots: [root])])
+        await coordinator.indexAll(scope: .proseOnly)
+        let sessions = try await db.sessions()
+        let reference = try XCTUnwrap(sessions.first?.navigationReference)
+        let navigation = IndexNavigationWorkLedger()
+        let work = navigation.reserve(canonicalPaths: [TraceFileIO.canonicalPath(file.path)], canonicalReconciliationPaths: [])
+        let terminal = OSAllocatedUnfairLock(initialState: [Bool]())
+        let acknowledgements = OSAllocatedUnfairLock(initialState: 0)
+        try FileManager.default.removeItem(at: file)
+        let scheduler = IndexScheduler(coordinator: coordinator, scope: .proseOnly, progress: { update in
+            guard update.phase == .complete, let coverage = update.navigationCoverage else { return }
+            let paid = navigation.permitsAbsence(reference, coverage: coverage)
+            terminal.withLock { $0.append(paid) }
+        })
+        await scheduler.request(paths: [file.path], onOrdinaryWorkCompleted: { acknowledgements.withLock { $0 += 1 } },
+            checkpointReservations: [], navigationWork: work)
+        await scheduler.waitUntilIdle()
+        XCTAssertEqual(terminal.withLock { $0 }, [true])
+        await scheduler.request(reconcile: true)
+        await scheduler.waitUntilIdle()
+        XCTAssertEqual(acknowledgements.withLock { $0 }, 1)
+        XCTAssertEqual(navigation.countsForTesting["activeExecutions"], 0)
+        await scheduler.stop()
+    }
+
     func testScheduledCoveragePaysDefinitivelyUnclaimedProvider() async throws {
         let root = try directory(), file = root.appendingPathComponent("session.jsonl")
         try Data(line(1).utf8).write(to: file)

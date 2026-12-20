@@ -76,6 +76,30 @@ struct ScanCommits: Sendable {
     }
 }
 
+// Mutable only while the coordinator holds the pass permit. The scheduler
+// consumes the frozen evidence, independently of public progress formatting.
+struct ScanEvidence: Sendable {
+    enum Outcome: Sendable { case complete, failed, cancelled }
+    var generation: IndexContentGeneration
+    var scope: IndexScope?
+    var failedPaths: Set<String> = []
+    var failedReconciliationPaths: Set<String> = []
+    var navigation: IndexNavigationCoverage?
+
+    func progress(_ presentation: IndexProgress, commits: ScanCommits) -> IndexProgress {
+        var value = presentation
+        value.checkpointContentGeneration = generation
+        value.checkpointScope = scope
+        value.navigationCoverage = navigation
+        value.failedPaths = failedPaths
+        value.failedReconciliationPaths = failedReconciliationPaths
+        value.indexedFiles = commits.changed
+        value.unchangedFiles = commits.complete + commits.incomplete - commits.changed
+        value.committedBytes = commits.committedBytes
+        return value
+    }
+}
+
 enum LinkMembershipChange: Equatable, Sendable {
     case file(String), unavailable, changed(String), nonRegular(authoritative: Bool)
 }
