@@ -5,6 +5,30 @@ import GRDB
 @testable import TraceCore
 import XCTest
 
+extension TestClock {
+    enum RetrySleepState { case registered, idle }
+
+    // Use only with a dedicated retry clock. An idle worker may still have a
+    // timer task registering its sleep, and cancellation removes it asynchronously.
+    // A sleep registered at the current instant needs another clock advance.
+    func waitForRetrySleep(_ expected: RetrySleepState, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while true {
+            do {
+                try await checkSuspension()
+                if expected == .idle { return }
+            } catch is Clocks.SuspensionError {
+                if expected == .registered { return }
+            }
+            guard ContinuousClock.now < deadline else {
+                XCTFail("Timed out waiting for retry sleep to be \(expected)", file: file, line: line)
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+}
+
 final class IndexClockTests: XCTestCase, @unchecked Sendable {
     private func directory() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("TraceIndexClock-\(UUID())")
@@ -34,7 +58,7 @@ final class IndexClockTests: XCTestCase, @unchecked Sendable {
             didComplete: { _, watermarks in await recorder.complete(watermarks) })
         addTeardownBlock {
             await scheduler.stop()
-            try await clock.checkSuspension()
+            try await clock.waitForRetrySleep(.idle)
         }
         await scheduler.request(reconcile: true, watermarks: ["failed-volume": 10])
         await scheduler.waitUntilIdle()
@@ -86,8 +110,9 @@ final class IndexClockTests: XCTestCase, @unchecked Sendable {
     func testStopCancelsRetryAndRejectsNewRequests() async throws {
         let clock = TestClock()
         let (scheduler, _, recorder) = try await failedScheduler(clock: clock)
+        try await clock.waitForRetrySleep(.registered)
         await scheduler.stop()
-        try await clock.checkSuspension()
+        try await clock.waitForRetrySleep(.idle)
         await clock.advance(by: .seconds(10))
         await scheduler.request(reconcile: true, watermarks: ["failed-volume": 30])
         await scheduler.waitUntilIdle()

@@ -2341,7 +2341,7 @@ final class IndexingRegressionTests: XCTestCase {
         let recovered = try await database.unresolvedRecoveryWork()
         XCTAssertFalse(recovered.reconciliationPaths.contains(source.roots[0].scanPath.path))
         await scheduler.stop()
-        try await waitForNestedRetryCancellation(clock)
+        try await clock.waitForRetrySleep(.idle)
     }
 
     func testBlockedProbeDoesNotDelayAnotherDeferredAncestor() async throws {
@@ -2431,7 +2431,7 @@ final class IndexingRegressionTests: XCTestCase {
         try await waitForCondition { handled.withLock { $0 } == 2 }
         XCTAssertEqual(calls.withLock { Array($0.dropFirst()).sorted() }, [aPath, bPath].sorted())
         await scheduler.stop()
-        try await waitForNestedRetryCancellation(clock)
+        try await clock.waitForRetrySleep(.idle)
     }
 
     func testNestedRetryRunsImmediatelyWhenWholeRootViewClearsOwners() async throws {
@@ -4133,20 +4133,7 @@ final class IndexingRegressionTests: XCTestCase {
         gate.releaseAll()
         try await waitForCondition { gate.handled.withLock { $0 } >= probes }
         try await Self.stopAndDrainNestedProbeScheduler(fixture.scheduler, gate: gate)
-        try await waitForNestedRetryCancellation(fixture.clock)
-    }
-
-    private func waitForNestedRetryCancellation(_ clock: TestClock<Duration>) async throws {
-        // A canceled retry sleep removes itself from the clock asynchronously.
-        let deadline = ContinuousClock.now + .seconds(5)
-        while true {
-            do {
-                try await clock.checkSuspension()
-                return
-            } catch is Clocks.SuspensionError where ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(10))
-            }
-        }
+        try await fixture.clock.waitForRetrySleep(.idle)
     }
 
     private static func stopAndDrainNestedProbeScheduler(_ scheduler: IndexScheduler, gate: NestedProbeGate) async throws {
@@ -9073,10 +9060,12 @@ final class IndexingRegressionTests: XCTestCase {
             onRebuildDeferred: {}, onOrdinaryWorkCompleted: { covered.withLock { $0 += 1 } })
         await scheduler.waitUntilIdle()
         XCTAssertEqual(terminal.withLock { $0 }, 1)
+        try await clock.waitForRetrySleep(.registered)
         await clock.advance(by: .seconds(5))
         try await waitForCondition { terminal.withLock { $0 } == 2 }
         await scheduler.waitUntilIdle()
         XCTAssertEqual(committed.withLock { $0 }, 1)
+        try await clock.waitForRetrySleep(.registered)
         await clock.advance(by: .seconds(5))
         try await waitForCondition { terminal.withLock { $0 } == 3 }
         await scheduler.waitUntilIdle()
@@ -9087,7 +9076,8 @@ final class IndexingRegressionTests: XCTestCase {
         let retained = await scheduler.retainedOrdinaryReceiptCountForTesting
         XCTAssertEqual(retained, 1, "continuations retain one ordinary receipt rather than doubling it")
         XCTAssertEqual(covered.withLock { $0 }, 0, "a permanent failure cannot acknowledge coverage")
-        await scheduler.stop(); try await clock.checkSuspension()
+        await scheduler.stop()
+        try await clock.waitForRetrySleep(.idle)
     }
 
     func testOrdinaryEventsWithoutCallbacksRetainNoCompletionReceipts() async throws {
@@ -9106,7 +9096,8 @@ final class IndexingRegressionTests: XCTestCase {
         await gate.release(); await scheduler.waitUntilIdle()
         let retained = await scheduler.retainedOrdinaryReceiptCountForTesting
         XCTAssertEqual(retained, 0, "live events without callbacks must not accumulate empty completion receipts on failure")
-        await scheduler.stop(); try await clock.checkSuspension()
+        await scheduler.stop()
+        try await clock.waitForRetrySleep(.idle)
     }
 
     func testNewerCheckpointWaitsForOlderOrdinaryFallback() async throws {
@@ -9291,6 +9282,7 @@ final class IndexingRegressionTests: XCTestCase {
             await scheduler.request(rebuild: true, onRebuildReset: { callbacks.withLock { $0 += 1 } })
             await scheduler.waitUntilIdle()
             XCTAssertEqual(callbacks.withLock { $0 }, fault == .rollback ? 0 : 1)
+            try await clock.waitForRetrySleep(.registered)
             await clock.advance(by: .milliseconds(4_999))
             XCTAssertEqual(callbacks.withLock { $0 }, fault == .rollback ? 0 : 1)
             await clock.advance(by: .milliseconds(1))
@@ -9302,7 +9294,7 @@ final class IndexingRegressionTests: XCTestCase {
             let storedScope = try await database.storedIndexScope()
             XCTAssertEqual(storedScope, .everything)
             await scheduler.stop()
-            try await clock.checkSuspension()
+            try await clock.waitForRetrySleep(.idle)
         }
     }
 
@@ -11714,6 +11706,7 @@ final class IndexingRegressionTests: XCTestCase {
         if parkDormant {
             let retryFinished = expectation(description: "Retry finishes before checking dormant coverage")
             await progress.observeNextTerminal(retryFinished)
+            try await clock.waitForRetrySleep(.registered)
             await clock.advance(by: .seconds(5))
             await fulfillment(of: [retryFinished], timeout: 5)
             await scheduler.waitUntilIdle()
@@ -11731,7 +11724,7 @@ final class IndexingRegressionTests: XCTestCase {
         XCTAssertFalse(values.contains { $0.watermarks["volume"] != nil },
                        "rebuild must retain the failed root's coverage mapping")
         await scheduler.stop()
-        try await clock.checkSuspension()
+        try await clock.waitForRetrySleep(.idle)
     }
 
     func testFailedFileRecoveryDoesNotBlockLaterHealthyFile() async throws {
